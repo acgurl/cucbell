@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,27 +16,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +60,10 @@ import com.acgurl.cucbell.parsing.TodoUpload
 import com.acgurl.cucbell.parsing.formatFileSize
 import com.acgurl.cucbell.parsing.formatScorePercentage
 import com.acgurl.cucbell.parsing.todoTypeLabel
+import com.acgurl.cucbell.ui.components.BellCard
+import com.acgurl.cucbell.ui.components.BellMetaRow
+import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 
 sealed interface TodoDetailLoadState {
@@ -62,9 +73,9 @@ sealed interface TodoDetailLoadState {
 }
 
 /**
- * 畅课待办详情底部面板：先即时渲染本地元数据，再异步填充活动说明、附件列表与畅课网页跳转。
+ * 畅课待办详情底部面板：FlowRow 标签 + 结构化元数据卡 + 清晰主次操作区。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TodoDetailSheet(
     todo: TodoEntity,
@@ -92,38 +103,38 @@ fun TodoDetailSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 顶部元数据行：课程名 + 类型标签 + 锁定/关闭状态 + 刷新按钮
+            // 顶部元数据行
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     todo.courseName?.takeIf { it.isNotBlank() }?.let { course ->
                         Text(
                             text = course,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        StatusChip(
+                        BellPill(
                             text = todoTypeLabel(detail?.type ?: todo.type),
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         if (todo.isLocked == true) {
-                            StatusChip(
+                            BellPill(
                                 text = "已锁定",
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 leadingIcon = {
                                     Icon(
@@ -135,13 +146,13 @@ fun TodoDetailSheet(
                             )
                         }
                         if (detail?.isClosed == true) {
-                            StatusChip(
+                            BellPill(
                                 text = "已关闭",
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         } else if (isOverdue) {
-                            StatusChip(
+                            BellPill(
                                 text = "已截止",
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -163,19 +174,14 @@ fun TodoDetailSheet(
             // 标题
             Text(
                 text = detail?.title ?: todo.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmall,
             )
 
             // 关键时间与要求卡片
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            BellCard(shape = RoundedCornerShape(18.dp)) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val dueText = todo.endAtEpoch?.let { Dates.formatFullLocalDateTime(it) } ?: "无截止时间"
                     val relText = Dates.formatRelativeRemaining(todo.endAtEpoch, nowEpoch)
@@ -192,11 +198,11 @@ fun TodoDetailSheet(
                             )
                             Text(
                                 text = dueText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.titleSmall.tabular(),
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        StatusChip(
+                        BellPill(
                             text = relText,
                             containerColor = if (isOverdue) {
                                 MaterialTheme.colorScheme.errorContainer
@@ -223,18 +229,37 @@ fun TodoDetailSheet(
                         }
 
                         if (startEpoch != null || scoreText != null || criterionText != null || submitText != null) {
-                            HorizontalDivider()
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            )
                             startEpoch?.let {
-                                DetailMetaRow(label = "开始时间", value = Dates.formatFullLocalDateTime(it))
+                                BellMetaRow(
+                                    icon = Icons.Default.PlayArrow,
+                                    label = "开始时间",
+                                    value = Dates.formatFullLocalDateTime(it),
+                                )
                             }
                             scoreText?.let {
-                                DetailMetaRow(label = "成绩占比", value = it)
+                                BellMetaRow(
+                                    icon = Icons.Default.Grade,
+                                    label = "成绩占比",
+                                    value = it,
+                                )
                             }
                             criterionText?.let {
-                                DetailMetaRow(label = "完成要求", value = it)
+                                BellMetaRow(
+                                    icon = Icons.Default.AssignmentTurnedIn,
+                                    label = "完成要求",
+                                    value = it,
+                                )
                             }
                             submitText?.let {
-                                DetailMetaRow(label = "提交记录", value = it)
+                                BellMetaRow(
+                                    icon = Icons.Default.UploadFile,
+                                    label = "提交记录",
+                                    value = it,
+                                )
                             }
                         }
                     }
@@ -245,7 +270,7 @@ fun TodoDetailSheet(
             Text(
                 text = stringResource(R.string.todos_detail_section_desc),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             when (loadState) {
@@ -272,11 +297,11 @@ fun TodoDetailSheet(
                 is TodoDetailLoadState.Error -> {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
@@ -304,11 +329,7 @@ fun TodoDetailSheet(
                 is TodoDetailLoadState.Loaded -> {
                     val desc = loadState.detail.description
                     if (desc.isNotBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        BellCard(shape = RoundedCornerShape(16.dp)) {
                             SelectionContainer {
                                 Text(
                                     text = desc,
@@ -333,7 +354,7 @@ fun TodoDetailSheet(
                         Text(
                             text = "附件（${loadState.detail.uploads.size}）",
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (upload in loadState.detail.uploads) {
@@ -348,49 +369,49 @@ fun TodoDetailSheet(
                 }
             }
 
-            // 底部操作区：实况小窗 + 重要标记 + 在畅课打开
-            if (!isOverdue && todo.endAtEpoch != null) {
-                OutlinedButton(
-                    onClick = onShowLiveIsland,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
+            // 底部主次操作区
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.todo_live_pin_button))
-                }
-            }
+                    FilledTonalButton(
+                        onClick = onToggleImportant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (todo.isImportant) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (todo.isImportant) "已标重要" else "标记重要")
+                    }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onToggleImportant,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (todo.isImportant) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (todo.isImportant) "已标重要" else "标记重要")
+                    if (!isOverdue && todo.endAtEpoch != null) {
+                        OutlinedButton(
+                            onClick = onShowLiveIsland,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.todo_live_pin_button))
+                        }
+                    }
                 }
 
                 Button(
                     onClick = onOpenInBrowser,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(48.dp),
                 ) {
                     Icon(
@@ -403,54 +424,8 @@ fun TodoDetailSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
-    }
-}
-
-@Composable
-private fun StatusChip(
-    text: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
-    leadingIcon: (@Composable () -> Unit)? = null,
-) {
-    Surface(
-        color = containerColor,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.extraSmall,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            leadingIcon?.invoke()
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetailMetaRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-        )
     }
 }
 
@@ -460,15 +435,14 @@ private fun AttachmentRow(
     loading: Boolean,
     onClick: () -> Unit,
 ) {
-    OutlinedCard(
-        onClick = onClick,
-        enabled = !loading,
-        modifier = Modifier.fillMaxWidth(),
+    BellCard(
+        onClick = if (loading) null else onClick,
+        shape = RoundedCornerShape(14.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -490,7 +464,7 @@ private fun AttachmentRow(
                 formatFileSize(upload.size)?.let { sizeText ->
                     Text(
                         text = sizeText,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

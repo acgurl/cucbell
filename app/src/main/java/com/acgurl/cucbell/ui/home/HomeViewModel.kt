@@ -13,6 +13,7 @@ import com.acgurl.cucbell.data.db.SyncStateEntity
 import com.acgurl.cucbell.data.db.TodoEntity
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.TodoUpload
+import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
 import com.acgurl.cucbell.ui.todos.TodoDetailLoadState
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import com.acgurl.cucbell.util.Dates
@@ -38,12 +39,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val semester: SemesterEntity? = null,
         val currentWeek: Int = 0,
         val todayEvents: List<ClassEventEntity> = emptyList(),
+        val currentClass: ClassEventEntity? = null,
         val nextClass: ClassEventEntity? = null,
+        val tomorrowFirstClass: ClassEventEntity? = null,
         val nextAlarm: AlarmLedgerEntity? = null,
         val writtenAlarmCount: Int = 0,
         val pendingAlarmCount: Int = 0,
         val upcomingTodos: List<TodoEntity> = emptyList(),
         val activeTodoCount: Int = 0,
+        val overdueTodoCount: Int = 0,
         val bkjwLastSync: Long? = null,
         val lmsLastSync: Long? = null,
         val needsRenew: Boolean = false,
@@ -78,15 +82,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val db = AppGraph.database
+    private val initialToday = LocalDate.now()
+    private val todayDateStr = Dates.format(initialToday)
+    private val tomorrowDateStr = Dates.format(initialToday.plusDays(1))
 
     private val coreFlow = combine(
         db.studentProfileDao().observeProfile(),
         db.semesterDao().observeCurrent(),
-        db.classEventDao().observeByDate(Dates.today()),
+        db.classEventDao().observeInDateRange(todayDateStr, tomorrowDateStr),
         db.todoDao().observeAll(),
         db.alarmLedgerDao().observeAll(),
-    ) { profile, semester, todayEvents, todos, ledger ->
-        CoreSnapshot(profile, semester, todayEvents, todos, ledger)
+    ) { profile, semester, rangeEvents, todos, ledger ->
+        CoreSnapshot(profile, semester, rangeEvents, todos, ledger)
     }
 
     private val syncMetaFlow = combine(
@@ -106,9 +113,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val currentWeek = core.semester?.termStart?.let { Dates.parse(it) }
             ?.let { Dates.weekNumberOf(today, it) } ?: 0
 
-        val nextClass = core.todayEvents.firstOrNull { ev ->
+        val todayEvents = core.rangeEvents.filter { it.date == todayDateStr }
+        val tomorrowFirstClass = core.rangeEvents.firstOrNull { it.date == tomorrowDateStr }
+
+        val currentClass = todayEvents.firstOrNull { ev ->
             val start = Dates.parseLocalTime(ev.startTime)
-            start != null && !start.isBefore(nowTime)
+            val end = Dates.parseLocalTime(ev.endTime)
+            start != null && end != null && !nowTime.isBefore(start) && nowTime.isBefore(end)
+        }
+        val nextClass = todayEvents.firstOrNull { ev ->
+            val start = Dates.parseLocalTime(ev.startTime)
+            start != null && start.isAfter(nowTime)
         }
 
         val upcomingActiveAlarms = core.ledger.filter {
@@ -118,6 +133,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val nextAlarm = upcomingActiveAlarms.minByOrNull { it.triggerAtEpoch }
 
         val activeTodos = core.todos.filter { it.endAtEpoch == null || it.endAtEpoch > nowEpoch }
+        val overdueTodoCount = core.todos.count { it.endAtEpoch != null && it.endAtEpoch <= nowEpoch }
         val selectedTodo = detail.selectedId?.let { id ->
             core.todos.firstOrNull { it.id == id } ?: detail.fallback
         }
@@ -128,13 +144,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             profile = core.profile,
             semester = core.semester,
             currentWeek = currentWeek,
-            todayEvents = core.todayEvents,
+            todayEvents = todayEvents,
+            currentClass = currentClass,
             nextClass = nextClass,
+            tomorrowFirstClass = tomorrowFirstClass,
             nextAlarm = nextAlarm,
             writtenAlarmCount = upcomingActiveAlarms.count { it.status == AlarmLedgerEntity.STATUS_WRITTEN },
             pendingAlarmCount = upcomingActiveAlarms.count { it.status == AlarmLedgerEntity.STATUS_PENDING },
             upcomingTodos = activeTodos.take(5),
             activeTodoCount = activeTodos.size,
+            overdueTodoCount = overdueTodoCount,
             bkjwLastSync = stateMap[SyncStateEntity.KEY_BKJW_LAST_SYNC]?.value?.toLongOrNull(),
             lmsLastSync = stateMap[SyncStateEntity.KEY_LMS_LAST_SYNC]?.value?.toLongOrNull(),
             needsRenew = stateMap[SyncStateEntity.KEY_NEEDS_RENEW]?.value == "true",
@@ -257,6 +276,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun showTodoInLiveIsland(todo: TodoEntity, context: Context) {
+        val result = TodoLiveNotificationManager.postTodoReminder(
+            context = context,
+            todo = todo,
+            offsetHours = null,
+            liveUpdatesEnabled = true,
+        )
+        statusMessageState.value = when {
+            result.reason == "missing_post_notifications" -> "请先在系统设置中授予通知权限"
+            result.reason == "expired_or_no_deadline" -> "该待办已截止或无截止时间，无法弹出实况小窗"
+            !result.posted -> "弹出实况小窗失败，请检查系统通知设置"
+            result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出到系统灵动岛 / 实况小窗"
+            result.liveUpdateRequested -> "已弹出高优先级倒计时提醒（可在设置页开启系统实况通知权限）"
+            else -> "已弹出高优先级倒计时提醒"
+        }
+    }
+
     private fun fetchTodoDetail(todo: TodoEntity, forceRefresh: Boolean) {
         detailJob?.cancel()
         detailLoadState.value = TodoDetailLoadState.Loading
@@ -285,7 +321,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private data class CoreSnapshot(
         val profile: StudentProfileEntity?,
         val semester: SemesterEntity?,
-        val todayEvents: List<ClassEventEntity>,
+        val rangeEvents: List<ClassEventEntity>,
         val todos: List<TodoEntity>,
         val ledger: List<AlarmLedgerEntity>,
     )

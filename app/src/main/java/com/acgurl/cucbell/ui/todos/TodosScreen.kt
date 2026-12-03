@@ -1,53 +1,85 @@
 package com.acgurl.cucbell.ui.todos
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.TodoEntity
 import com.acgurl.cucbell.parsing.todoTypeLabel
 import com.acgurl.cucbell.sync.TodoIngestor
+import com.acgurl.cucbell.ui.components.BellCard
+import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 
+private enum class TodoFilter(val label: String) {
+    ALL("全部"),
+    ACTIVE("未截止"),
+    IMPORTANT("重要"),
+    OVERDUE("已过期"),
+}
+
 /**
- * 畅课待办页（设计 §8.1 / M4）：按已过期/今天/明天/本周/更晚分组展示，支持查看详情与标记「重要」。
+ * 畅课待办页（视觉层级重构版）：
+ * 顶部状态摘要 + 筛选芯片栏 + 语义色条分组卡片 + 详情 BottomSheet。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +93,23 @@ fun TodosScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var selectedFilter by rememberSaveable { mutableStateOf(TodoFilter.ALL) }
+
+    val allTodos = remember(state.groups) { state.groups.values.flatten() }
+    val overdueCount = state.groups[TodoIngestor.TodoGroup.OVERDUE]?.size ?: 0
+    val activeCount = state.totalCount - overdueCount
+    val importantCount = remember(allTodos) { allTodos.count { it.isImportant } }
+
+    val filteredGroups = remember(state.groups, selectedFilter) {
+        when (selectedFilter) {
+            TodoFilter.ALL -> state.groups
+            TodoFilter.ACTIVE -> state.groups.filterKeys { it != TodoIngestor.TodoGroup.OVERDUE }
+            TodoFilter.IMPORTANT -> state.groups
+                .mapValues { (_, list) -> list.filter { it.isImportant } }
+                .filterValues { it.isNotEmpty() }
+            TodoFilter.OVERDUE -> state.groups.filterKeys { it == TodoIngestor.TodoGroup.OVERDUE }
+        }
+    }
 
     LaunchedEffect(deepLinkTodoId) {
         val id = deepLinkTodoId
@@ -83,13 +132,40 @@ fun TodosScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(text = stringResource(R.string.todos_title)) },
-                actions = {
-                    IconButton(onClick = { viewModel.refresh(context) }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.home_refresh),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                title = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.todos_title),
+                            style = MaterialTheme.typography.titleLarge,
                         )
+                        if (state.totalCount > 0) {
+                            Text(
+                                text = "$activeCount 项未截止 · $importantCount 项重要",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { viewModel.refresh(context) },
+                        enabled = !state.syncing,
+                    ) {
+                        if (state.syncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.home_refresh),
+                            )
+                        }
                     }
                 },
             )
@@ -104,51 +180,86 @@ fun TodosScreen(
         ) {
             if (state.totalCount == 0) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.todos_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    BellEmptyState(
+                        icon = Icons.Default.Checklist,
+                        title = stringResource(R.string.todos_empty),
+                        subtitle = "下拉刷新以从畅课平台同步最新待办",
                     )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    state.groups.forEach { (group, groupItems) ->
-                        item(
-                            key = "header_${group.name}",
-                            contentType = "group_header",
+                    item(key = "filter_chips", contentType = "filter") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
                         ) {
-                            Text(
-                                text = "${group.title}（${groupItems.size}）",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (group == TodoIngestor.TodoGroup.OVERDUE) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                            items(
+                                items = TodoFilter.entries,
+                                key = { it.name },
+                            ) { filter ->
+                                val count = when (filter) {
+                                    TodoFilter.ALL -> state.totalCount
+                                    TodoFilter.ACTIVE -> activeCount
+                                    TodoFilter.IMPORTANT -> importantCount
+                                    TodoFilter.OVERDUE -> overdueCount
+                                }
+                                FilterChip(
+                                    selected = selectedFilter == filter,
+                                    onClick = { selectedFilter = filter },
+                                    label = {
+                                        Text(
+                                            text = "${filter.label} $count",
+                                            style = MaterialTheme.typography.labelLarge.tabular(),
+                                        )
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    if (filteredGroups.isEmpty()) {
+                        item(key = "filtered_empty", contentType = "empty") {
+                            BellEmptyState(
+                                icon = Icons.Default.FilterList,
+                                title = "当前筛选下暂无待办",
+                                subtitle = "可切换上方「全部」查看所有待办",
                             )
                         }
+                    } else {
+                        filteredGroups.entries.forEachIndexed { groupIdx, (group, groupItems) ->
+                            item(
+                                key = "header_${group.name}",
+                                contentType = "group_header",
+                            ) {
+                                BellSectionHeader(
+                                    title = group.title,
+                                    count = groupItems.size,
+                                    accentColor = groupAccentColor(group),
+                                    modifier = Modifier.padding(top = if (groupIdx == 0) 4.dp else 10.dp),
+                                )
+                            }
 
-                        items(
-                            items = groupItems,
-                            key = { "todo_${it.id}" },
-                            contentType = { "todo_item" },
-                        ) { todo ->
-                            TodoItemCard(
-                                todo = todo,
-                                isOverdue = group == TodoIngestor.TodoGroup.OVERDUE,
-                                onClick = { viewModel.openTodoDetail(todo) },
-                                onToggleImportant = { viewModel.toggleImportant(todo, context) },
-                            )
+                            items(
+                                items = groupItems,
+                                key = { "todo_${it.id}" },
+                                contentType = { "todo_item" },
+                            ) { todo ->
+                                TodoItemCard(
+                                    todo = todo,
+                                    group = group,
+                                    accentColor = groupAccentColor(group),
+                                    onClick = { viewModel.openTodoDetail(todo) },
+                                    onToggleImportant = { viewModel.toggleImportant(todo, context) },
+                                )
+                            }
                         }
                     }
                 }
@@ -173,32 +284,53 @@ fun TodosScreen(
 }
 
 @Composable
+private fun groupAccentColor(group: TodoIngestor.TodoGroup): Color = when (group) {
+    TodoIngestor.TodoGroup.OVERDUE -> MaterialTheme.colorScheme.error
+    TodoIngestor.TodoGroup.TODAY -> MaterialTheme.colorScheme.error
+    TodoIngestor.TodoGroup.TOMORROW -> MaterialTheme.colorScheme.tertiary
+    TodoIngestor.TodoGroup.THIS_WEEK -> MaterialTheme.colorScheme.primary
+    TodoIngestor.TodoGroup.LATER, TodoIngestor.TodoGroup.NO_DEADLINE -> MaterialTheme.colorScheme.outline
+}
+
+@Composable
 private fun TodoItemCard(
     todo: TodoEntity,
-    isOverdue: Boolean,
+    group: TodoIngestor.TodoGroup,
+    accentColor: Color,
     onClick: () -> Unit,
     onToggleImportant: () -> Unit,
 ) {
+    val isOverdue = group == TodoIngestor.TodoGroup.OVERDUE
+    val isUrgent = isOverdue || group == TodoIngestor.TodoGroup.TODAY
     val containerColor = if (isOverdue) {
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
 
-    Card(
+    BellCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = RoundedCornerShape(16.dp),
+        containerColor = containerColor,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
+                .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accentColor),
+            )
+
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -209,73 +341,76 @@ private fun TodoItemCard(
                             text = course,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        Text(
-                            text = todoTypeLabel(todo.type),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = todo.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f, fill = false),
+                    BellPill(
+                        text = todoTypeLabel(todo.type),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (todo.isLocked == true) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "已锁定",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
+
+                Text(
+                    text = todo.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
                 val dueStr = todo.endAtEpoch?.let { Dates.formatLocalDateTime(it) } ?: "无截止时间"
                 val relStr = Dates.formatRelativeRemaining(todo.endAtEpoch)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
                     Text(
-                        text = "截止：$dueStr",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = dueStr,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Surface(
-                        color = if (isOverdue) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                    Spacer(modifier = Modifier.weight(1f))
+                    BellPill(
+                        text = relStr,
+                        containerColor = when {
+                            isUrgent -> MaterialTheme.colorScheme.errorContainer
+                            group == TodoIngestor.TodoGroup.TOMORROW -> MaterialTheme.colorScheme.tertiaryContainer
+                            else -> MaterialTheme.colorScheme.secondaryContainer
                         },
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        Text(
-                            text = relStr,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOverdue) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
+                        contentColor = when {
+                            isUrgent -> MaterialTheme.colorScheme.onErrorContainer
+                            group == TodoIngestor.TodoGroup.TOMORROW -> MaterialTheme.colorScheme.onTertiaryContainer
+                            else -> MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                    )
                 }
             }
 
-            IconButton(onClick = onToggleImportant) {
+            IconButton(
+                onClick = onToggleImportant,
+                modifier = Modifier.padding(end = 4.dp),
+            ) {
                 Icon(
                     imageVector = if (todo.isImportant) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     contentDescription = stringResource(

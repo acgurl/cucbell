@@ -97,4 +97,9 @@ class TimetableViewModel(application: Application) : AndroidViewModel(applicatio
     fun backToCurrentWeek() {
         selectedWeekOverride.value = null
     }
+
+    fun selectWeek(week: Int) {
+        val total = uiState.value.totalWeeks.coerceAtLeast(1)
+        selectedWeekOverride.value = week.coerceIn(1, total)
+    }
 }
