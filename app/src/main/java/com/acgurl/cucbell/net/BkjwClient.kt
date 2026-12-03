@@ -1,0 +1,319 @@
+package com.acgurl.cucbell.net
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+
+/**
+ * 教务（金智 jwapp）客户端（v2.0 D11，对照引擎 bkjw.js/timetable.js 同构翻译）。
+ *
+ * - POST .do 表单接口 → JSON 信封校验（code=='0' / datas[key].rows / extParams）；
+ * - 403 → 角色初始化三连（壳页 APPID → getAppConfig → changeAppRole）后重试；
+ * - 401 / 落地 sso / loginURL / 登录 HTML → [UpstreamException.SessionExpired]，
+ *   由上层引导前台 WebView 续期（设计 §4.3/D12，不在后台重放 CAS）。
+ */
+class BkjwClient(
+    private val client: OkHttpClient,
+    private val origin: String = ORIGIN,
+) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    @Volatile private var shellHtml: String? = null
+    @Volatile private var studentId: String? = null
+    @Volatile private var currentTermCache: RawTermRow? = null
+
+    /** 清理全部会话与学期缓存（登出、切换账号或重新登录后必须调用）。 */
+    fun clearSessionCache() {
+        shellHtml = null
+        studentId = null
+        currentTermCache = null
+    }
+
+    /** 清理学期缓存（每次全量同步时拉取最新当前学期，支持跨学期切换）。 */
+    fun clearTermCache() {
+        currentTermCache = null
+    }
+
+    /** 教务壳页（含学号/APPID 的页面）。 */
+    fun shellUrl(app: String = APP): String = "$origin/dtjwapp/sys/$app/*default/index.do"
+
+    // ---- 学期与教学周 ----
+
+    suspend fun currentTerm(forceRefresh: Boolean = false): RawTermRow {
+        if (!forceRefresh) {
+            currentTermCache?.let { return it }
+        }
+        val row = post<RawTermRow>(APP, "/modules/jshkcb/dqxnxq.do", emptyMap(), "dqxnxq")
+            .firstOrNull()
+            ?: throw UpstreamException.UpstreamFailure("无法获取当前学年学期")
+        currentTermCache = row
+        return row
+    }
+
+    suspend fun weekFor(termCode: String, date: String): RawWeekRow? {
+        val (xn, xq) = splitTerm(termCode)
+        return post<RawWeekRow>(APP, "/modules/jshkcb/dqzc.do", mapOf("XN" to xn, "XQ" to xq, "RQ" to date), "dqzc")
+            .firstOrNull()
+    }
+
+    /** 学期配置（termStart = XQKSRQ，ZZC 总周数，ZJXZC 教学周数）。 */
+    suspend fun termConfig(termCode: String): RawTermConfigRow? {
+        val (xn, xq) = splitTerm(termCode)
+        return post<RawTermConfigRow>(APP, "/modules/xskcb/cxxljc.do", mapOf("XN" to xn, "XQ" to xq), "cxxljc")
+            .firstOrNull()
+    }
+
+    // ---- 学籍 ----
+
+    suspend fun profile(studentId: String): RawProfileRow? =
+        post<RawProfileRow>(APP, "/modules/xskcb/cxxsjbxx.do", mapOf("XH" to studentId), "cxxsjbxx")
+            .firstOrNull()
+
+    /** 壳页正则提取学号（对齐引擎 extractStudentId 四模式；SessionExpired 绝不吞掉）。 */
+    suspend fun resolveStudentId(): String? {
+        studentId?.let { return it }
+        val html = try {
+            fetchShell()
+        } catch (expired: UpstreamException.SessionExpired) {
+            throw expired
+        } catch (_: Throwable) {
+            return null
+        }
+        extractStudentId(html)?.let { studentId = it }
+        return studentId
+    }
+
+    // ---- 课表 ----
+
+    suspend fun scheduleRows(termCode: String): List<RawScheduleRow> =
+        post<RawScheduleRow>(APP, "/modules/xskcb/cxxszhxqkb.do", mapOf("XNXQDM" to termCode), "cxxszhxqkb")
+
+    suspend fun periodRows(): List<RawPeriodRow> =
+        post<RawPeriodRow>(APP, "/modules/jshkcb/jc.do", emptyMap(), "jc")
+
+    suspend fun periodConfig(termCode: String): RawTermConfigRow? {
+        val (xn, xq) = splitTerm(termCode)
+        return post<RawTermConfigRow>(APP, "/modules/jshkcb/cxjcs.do", mapOf("XN" to xn, "XQ" to xq), "cxjcs")
+            .firstOrNull()
+    }
+
+    // ---- 调停补 ----
+
+    suspend fun adjustmentRows(termCode: String): List<RawAdjustRow> =
+        post<RawAdjustRow>(
+            APP,
+            "/modules/xskcb/xsdkkc.do",
+            mapOf("XNXQDM" to termCode, "*order" to "-SQSJ"),
+            "xsdkkc",
+        )
+
+    // ---- 协议执行核心（对齐引擎 bkjw.js postApp/postOnce/selectAppRole）----
+
+    private suspend inline fun <reified T> post(
+        app: String,
+        path: String,
+        params: Map<String, String>,
+        key: String,
+    ): List<T> {
+        var roleRetried = false
+        while (true) {
+            val body = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
+            val request = Request.Builder()
+                .url("$origin/dtjwapp/sys/$app$path")
+                .post(body)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                .build()
+            val response = asTransport { UpstreamHttp.execute(client, request) }
+            response.use {
+                if (it.code == 401) throw UpstreamException.SessionExpired("教务会话已过期")
+                if (LoginDetection.isSsoUrl(it.request.url.toString())) {
+                    throw UpstreamException.SessionExpired("教务会话已过期（跳转统一认证）")
+                }
+                if (it.code == 403) {
+                    if (!roleRetried) {
+                        ensureAppRole(app)
+                        roleRetried = true
+                        continue
+                    }
+                    throw UpstreamException.UpstreamFailure(
+                        "教务接口拒绝访问（HTTP 403），当前账号可能没有该功能的权限",
+                    )
+                }
+                return postOnceChecked(it, key)
+            }
+        }
+    }
+
+    /** 响应体校验（引擎 postOnce 后半段：HTTP 2xx / HTML / loginURL / code / extParams 全套判定）。 */
+    private suspend inline fun <reified T> postOnceChecked(response: Response, key: String): List<T> {
+        val text = asTransport { response.body.string() }
+        val trimmed = text.trim()
+        if (trimmed.startsWith("<")) {
+            if (LoginDetection.isLoginHtml(trimmed)) {
+                throw UpstreamException.SessionExpired("教务会话已过期（返回登录页）")
+            }
+            if (response.code !in 200..299) {
+                throw UpstreamException.UpstreamFailure("教务接口返回 HTTP ${response.code}")
+            }
+            throw UpstreamException.UpstreamFailure("教务接口返回了 HTML 页面")
+        }
+        if (response.code !in 200..299) {
+            throw UpstreamException.UpstreamFailure("教务接口返回 HTTP ${response.code}")
+        }
+        if (trimmed.isEmpty()) throw UpstreamException.UpstreamFailure("教务接口返回了空响应")
+        val envelope = runCatching { json.decodeFromString<BkjwEnvelope<T>>(trimmed) }
+            .getOrElse { throw UpstreamException.UpstreamFailure("教务接口返回了无法解析的数据") }
+        envelope.loginUrl?.let { throw UpstreamException.SessionExpired("教务会话已过期") }
+        val data = envelope.datas?.get(key)
+        if (envelope.code != "0") {
+            val extMsg = data?.extParams?.msg?.takeIf { it.isNotBlank() }
+            val envMsg = envelope.msg?.takeIf { it.isNotBlank() }
+            throw UpstreamException.UpstreamFailure(extMsg ?: envMsg ?: "教务接口返回失败")
+        }
+        if (data == null) {
+            throw UpstreamException.UpstreamFailure("教务接口返回结构异常")
+        }
+        data.extParams?.let { ext ->
+            if (ext.code != null && ext.code != 1) {
+                throw UpstreamException.UpstreamFailure(ext.msg ?: "教务接口返回失败")
+            }
+        }
+        return data.rows.orEmpty()
+    }
+
+    /** 壳页 GET：学号/APPID 的载体，会话失效探测同 postOnce。 */
+    private suspend fun fetchShell(app: String = APP, forceRefresh: Boolean = false): String {
+        if (!forceRefresh) {
+            shellHtml?.let { return it }
+        }
+        val request = Request.Builder().url(shellUrl(app)).get()
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .build()
+        val response = asTransport { UpstreamHttp.execute(client, request) }
+        response.use {
+            val finalUrl = it.request.url.toString()
+            val text = asTransport { it.body.string() }
+            if (it.code == 401 || it.code == 403 || LoginDetection.isSsoUrl(finalUrl) ||
+                LoginDetection.isLoginHtml(text)
+            ) {
+                throw UpstreamException.SessionExpired("教务会话已过期（壳页落地登录页）")
+            }
+            if (it.code !in 200..299) {
+                throw UpstreamException.UpstreamFailure("教务壳页返回 HTTP ${it.code}")
+            }
+            extractStudentId(text)?.let { id -> studentId = id }
+            shellHtml = text
+            return text
+        }
+    }
+
+    /** 403 角色初始化三连（引擎 selectAppRole）。SessionExpired 绝不吞掉。 */
+    private suspend fun ensureAppRole(app: String) {
+        val html = fetchShell(app, forceRefresh = true)
+        val appId = extractAppId(html) ?: return
+        val authBase = "$origin/dtjwapp/sys/funauthapp/api"
+
+        // 1. getAppConfig 取角色菜单
+        val configRequest = Request.Builder()
+            .url("$authBase/getAppConfig/$app-$appId.do")
+            .get()
+            .build()
+        val configText = asTransport { UpstreamHttp.execute(client, configRequest) }.use { r ->
+            if (r.code == 401 || LoginDetection.isSsoUrl(r.request.url.toString())) {
+                throw UpstreamException.SessionExpired("教务会话已过期")
+            }
+            val bodyText = asTransport { r.body.string() }
+            if (LoginDetection.isLoginHtml(bodyText)) {
+                throw UpstreamException.SessionExpired("教务会话已过期")
+            }
+            if (r.code != 200) return
+            bodyText
+        }
+        val config = runCatching { json.decodeFromString<RawAppConfig>(configText) }.getOrNull() ?: return
+        val roles = config.appHeader?.dropMenu.orEmpty()
+        val role = roles.firstOrNull { it.active == true } ?: roles.firstOrNull() ?: return
+        val roleId = role.id ?: return
+
+        // 2. changeAppRole 选中角色
+        val roleBody = FormBody.Builder().add("selectedRoleId", roleId).build()
+        val roleRequest = Request.Builder()
+            .url("$authBase/changeAppRole/$app/$roleId.do")
+            .post(roleBody)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            .build()
+        val resultText = asTransport { UpstreamHttp.execute(client, roleRequest) }.use { r ->
+            if (r.code == 401 || LoginDetection.isSsoUrl(r.request.url.toString())) {
+                throw UpstreamException.SessionExpired("教务会话已过期")
+            }
+            val bodyText = asTransport { r.body.string() }
+            if (LoginDetection.isLoginHtml(bodyText)) {
+                throw UpstreamException.SessionExpired("教务会话已过期")
+            }
+            if (r.code != 200) return
+            bodyText
+        }
+        runCatching { json.decodeFromString<RawChangeRoleResult>(resultText) }.getOrNull()
+    }
+
+    /** 壳页正则提取学号（对齐引擎 extractStudentId 四模式；internal 供 JVM 单测）。 */
+    internal fun extractStudentId(html: String): String? {
+        val patterns = listOf(
+            Regex("""["']?XH["']?\s*[:=]\s*["']?(\d{6,20})""", RegexOption.IGNORE_CASE),
+            Regex("""["']?(?:userId|studentId|studentNo|studentCode)["']?\s*[:=]\s*["']?(\d{6,20})""", RegexOption.IGNORE_CASE),
+            Regex("""学号[：:\s]*([0-9]{6,20})"""),
+            Regex("""\b(20\d{10})\b"""),
+        )
+        for (pattern in patterns) {
+            pattern.find(html)?.let { return it.groupValues[1] }
+        }
+        return null
+    }
+
+    internal fun extractAppId(html: String): String? =
+        Regex("""APPID\s*:\s*["'](\d+)["']""").find(html)?.groupValues?.get(1)
+
+    companion object {
+        const val ORIGIN = "https://bkjw.cuc.edu.cn"
+        const val APP = "wdkb"
+
+        fun splitTerm(termCode: String): Pair<String, String> {
+            val match = Regex("""^(\d{4})-(\d{4})-([12])$""").find(termCode)
+                ?: throw UpstreamException.UpstreamFailure("学期代码格式应为 YYYY-YYYY-1 或 YYYY-YYYY-2")
+            return match.groupValues[1] + "-" + match.groupValues[2] to match.groupValues[3]
+        }
+    }
+}
+
+/** getAppConfig 响应（角色菜单；HEADER 为上游字段名，Kotlin 侧用 SerialName 映射）。 */
+@Serializable
+data class RawAppConfig(
+    @SerialName("HEADER") val appHeader: RawAppHeader? = null,
+)
+
+@Serializable
+data class RawAppHeader(
+    val dropMenu: List<RawRole>? = null,
+)
+
+@Serializable
+data class RawRole(
+    val id: String? = null,
+    val active: Boolean? = null,
+)
+
+@Serializable
+data class RawChangeRoleResult(
+    val success: Boolean? = null,
+)

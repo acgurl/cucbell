@@ -1,0 +1,23 @@
+﻿{
+  "term": {
+    "code": "2026-2027-1",
+    "name": "2026-2027学年 秋季学期",
+    "academicYear": "2026-2027",
+    "semester": 1
+  },
+  "week": {
+    "number": 13,
+    "weekday": 4,
+    "date": "2026-12-03"
+  },
+  "totalWeeks": 19,
+  "teachingWeeks": 17,
+  "termStart": "2026-09-07",
+  "student": {
+    "studentId": "2026******01",
+    "name": "张**",
+    "college": "数据科学与智能媒体学院",
+    "major": "智能科学与技术",
+    "className": "2026智能科学与技术2班"
+  }
+}

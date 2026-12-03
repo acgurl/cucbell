@@ -1,0 +1,258 @@
+package com.acgurl.cucbell.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.acgurl.cucbell.AppGraph
+import com.acgurl.cucbell.MainActivity
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.home.HomeScreen
+import com.acgurl.cucbell.ui.ledger.LedgerScreen
+import com.acgurl.cucbell.ui.login.LoginScreen
+import com.acgurl.cucbell.ui.settings.SettingsScreen
+import com.acgurl.cucbell.ui.timetable.TimetableScreen
+import com.acgurl.cucbell.ui.todos.TodosScreen
+import kotlinx.coroutines.launch
+
+/**
+ * 导航图与底部导航（设计 §8.1：首页 / 课表 / 待办 / 设置 + 登录页 + 台账二级页）。
+ */
+object Routes {
+    const val SPLASH = "splash"
+    const val LOGIN = "login"
+    const val HOME = "home"
+    const val TIMETABLE = "timetable"
+    const val TODOS = "todos"
+    const val SETTINGS = "settings"
+    const val LEDGER = "ledger"
+}
+
+private data class BottomTab(
+    val route: String,
+    val labelRes: Int,
+    val icon: ImageVector,
+)
+
+private val MAIN_TABS = listOf(
+    BottomTab(Routes.HOME, R.string.nav_home, Icons.Default.Home),
+    BottomTab(Routes.TIMETABLE, R.string.nav_timetable, Icons.Default.CalendarMonth),
+    BottomTab(Routes.TODOS, R.string.nav_todos, Icons.Default.Checklist),
+    BottomTab(Routes.SETTINGS, R.string.nav_settings, Icons.Default.Settings),
+)
+
+@Composable
+fun CucBellApp(
+    deepLinkTab: String? = null,
+    deepLinkTodoId: Long? = null,
+    onConsumeDeepLink: () -> Unit = {},
+    onConsumeDeepLinkTodo: () -> Unit = {},
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = currentRoute in MAIN_TABS.map { it.route }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { /* 用户拒绝不重复弹窗；可在设置页手动开启 */ }
+
+    // 进入主界面后：场景化申请通知权限 + 响应通知深链
+    LaunchedEffect(showBottomBar, deepLinkTab) {
+        if (showBottomBar) {
+            if (!askedNotificationPermission) {
+                askedNotificationPermission = true
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (deepLinkTab == MainActivity.TAB_TODOS) {
+                navController.navigateToTab(Routes.TODOS)
+                onConsumeDeepLink()
+            }
+        }
+    }
+
+    // 生命周期回前台钩子（设计 §5.3）：30 分钟节流同步（仅更新课表与待创建闹钟计划，不自动写入系统时钟）
+    if (showBottomBar || currentRoute == Routes.LEDGER) {
+        LifecycleResumeEffect(Unit) {
+            val job = scope.launch {
+                AppGraph.syncCoordinator.syncIfStale(context)
+            }
+            onPauseOrDispose { job.cancel() }
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    for (tab in MAIN_TABS) {
+                        val label = stringResource(tab.labelRes)
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = { navController.navigateToTab(tab.route) },
+                            icon = { Icon(imageVector = tab.icon, contentDescription = label) },
+                            label = { Text(text = label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        val bottomInsetOnly = PaddingValues(bottom = innerPadding.calculateBottomPadding())
+        NavHost(
+            navController = navController,
+            startDestination = Routes.SPLASH,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottomInsetOnly)
+                .consumeWindowInsets(bottomInsetOnly),
+        ) {
+            composable(Routes.SPLASH) {
+                SplashScreen(
+                    onDecided = { loggedIn ->
+                        val dest = if (loggedIn) Routes.HOME else Routes.LOGIN
+                        navController.navigate(dest) {
+                            popUpTo(Routes.SPLASH) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.LOGIN) {
+                LoginScreen(
+                    onLoggedIn = {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(Routes.LOGIN) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.HOME) {
+                HomeScreen(
+                    onOpenLedger = { navController.navigate(Routes.LEDGER) },
+                    onOpenTodos = { navController.navigateToTab(Routes.TODOS) },
+                    onOpenTimetable = { navController.navigateToTab(Routes.TIMETABLE) },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(Routes.HOME) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.TIMETABLE) {
+                TimetableScreen()
+            }
+            composable(Routes.TODOS) {
+                TodosScreen(
+                    deepLinkTodoId = deepLinkTodoId,
+                    onConsumeDeepLinkTodo = onConsumeDeepLinkTodo,
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    onLoggedOut = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.LEDGER) {
+                LedgerScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+    }
+}
+
+private fun NavHostController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun SplashScreen(
+    onDecided: (Boolean) -> Unit,
+    viewModel: BootViewModel = viewModel(),
+) {
+    val decision by viewModel.decision.collectAsState()
+
+    LaunchedEffect(decision) {
+        when (decision) {
+            is BootViewModel.Decision.LoggedIn -> onDecided(true)
+            is BootViewModel.Decision.NeedLogin -> onDecided(false)
+            is BootViewModel.Decision.Loading -> Unit
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            CircularProgressIndicator()
+            Text(text = stringResource(R.string.boot_checking))
+        }
+    }
+}

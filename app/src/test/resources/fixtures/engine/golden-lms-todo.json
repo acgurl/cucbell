@@ -1,0 +1,85 @@
+﻿{
+  "items": [
+    {
+      "id": 1257996,
+      "courseId": 186957,
+      "courseName": "2131010036-高等数学（上）[08]",
+      "courseCode": "202620271213101003608",
+      "title": "26秋  高数第13周作业",
+      "type": "homework",
+      "endTime": "2026-12-06T14:00:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1262877,
+      "courseId": 187128,
+      "courseName": "2131030296-C++基础与AI辅助编程[02]",
+      "courseCode": "202620271213103029602",
+      "title": "ch11",
+      "type": "homework",
+      "endTime": "2026-12-07T15:59:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1264437,
+      "courseId": 186918,
+      "courseName": "2131010033-线性代数[08]",
+      "courseCode": "202620271213101003308",
+      "title": "4-4",
+      "type": "homework",
+      "endTime": "2026-12-08T16:00:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1252506,
+      "courseId": 187116,
+      "courseName": "2131030280-智能科学与技术专业引领课程[01]",
+      "courseCode": "202620271213103028001",
+      "title": "前沿知识点自学讲解作业",
+      "type": "homework",
+      "endTime": "2026-12-12T15:59:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1252509,
+      "courseId": 187116,
+      "courseName": "2131030280-智能科学与技术专业引领课程[01]",
+      "courseCode": "202620271213103028001",
+      "title": "课程心得与规划报告",
+      "type": "homework",
+      "endTime": "2026-12-12T15:59:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1264581,
+      "courseId": 182730,
+      "courseName": "2141090001-人文科学导论[01S06]",
+      "courseCode": "01S06202620271214109000101",
+      "title": "第四次作业",
+      "type": "homework",
+      "endTime": "2026-12-17T15:59:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1264227,
+      "courseId": 183045,
+      "courseName": "1071010002-大学生心理健康教育[28]",
+      "courseCode": "202620271107101000228",
+      "title": "26秋 期末考察",
+      "type": "homework",
+      "endTime": "2026-12-20T15:59:00Z",
+      "isLocked": false
+    },
+    {
+      "id": 1262580,
+      "courseId": 190101,
+      "courseName": "2211010029-习近平新时代中国特色社会主义思想概论[22]",
+      "courseCode": "202620271221101002922",
+      "title": "小组实践作业",
+      "type": "homework",
+      "endTime": "2026-12-20T15:59:00Z",
+      "isLocked": false
+    }
+  ],
+  "total": 8
+}

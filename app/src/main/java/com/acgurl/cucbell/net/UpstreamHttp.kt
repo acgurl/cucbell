@@ -1,0 +1,89 @@
+package com.acgurl.cucbell.net
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.CookieJar
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * 上游 HTTP 封装（v2.0 D11，对齐引擎 http.js）：
+ * Chrome 桌面 UA + zh-CN Accept-Language + 20s 超时；业务请求跟随重定向（OkHttp 默认）。
+ */
+object UpstreamHttp {
+
+    /** 与引擎 http.js 的 UA 保持一致，避免上游风控（设计 §5.4）。 */
+    const val USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+
+    const val ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
+
+    /** 业务客户端：走 CookieStore（唯一 CookieJar），跟随重定向。 */
+    fun newClient(cookieJar: CookieJar, followRedirects: Boolean = true): OkHttpClient =
+        OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(followRedirects)
+            .followSslRedirects(followRedirects)
+            .addInterceptor { chain ->
+                val builder = chain.request().newBuilder()
+                if (chain.request().header("User-Agent") == null) {
+                    builder.header("User-Agent", USER_AGENT)
+                }
+                if (chain.request().header("Accept-Language") == null) {
+                    builder.header("Accept-Language", ACCEPT_LANGUAGE)
+                }
+                chain.proceed(builder.build())
+            }
+            .build()
+
+    /** 主线程安全：网络一律 IO 调度（android-native-dev 规范 §3.3）。 */
+    suspend fun execute(client: OkHttpClient, request: Request): Response =
+        withContext(Dispatchers.IO) {
+            client.newCall(request).execute()
+        }
+}
+
+/** 上游统一错误分级（设计 §5.4：会话失效 / 业务失败 / 网络/协议异常 三类）。 */
+sealed class UpstreamException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** 会话失效（需前台 WebView 续期或重新登录，设计 §4.3/D12）。 */
+    class SessionExpired(message: String = "会话已过期，请续期或重新登录") : UpstreamException(message)
+
+    /** 上游业务失败（code != 0、extParams.code != 1、HTTP >= 400 等）。 */
+    class UpstreamFailure(message: String) : UpstreamException(message)
+
+    /** 网络 / 解析异常。 */
+    class Transport(cause: Throwable) : UpstreamException(cause.message ?: "网络错误", cause)
+}
+
+/** 登录态探测的纯函数（同构翻译自引擎 util.js isSsoUrl / http.js isLoginHtml）。 */
+object LoginDetection {
+
+    private val SSO_HOST = "sso.cuc.edu.cn"
+
+    fun isSsoUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return runCatching { java.net.URI(url.trim()).host?.lowercase() == SSO_HOST }.getOrDefault(false)
+    }
+
+    /** 引擎 isLoginHtml 的三特征判定（登录表单 / 加密盐 / 登录标题）。 */
+    fun isLoginHtml(html: String?): Boolean {
+        if (html.isNullOrEmpty()) return false
+        if (Regex("""<form[^>]*action=["'][^"']*/authserver/login""", RegexOption.IGNORE_CASE).containsMatchIn(html)) return true
+        if (Regex("""id=["']pwdEncryptSalt["']""", RegexOption.IGNORE_CASE).containsMatchIn(html)) return true
+        return Regex("""<title[^>]*>\s*(统一身份认证|登录)\s*</title>""", RegexOption.IGNORE_CASE).containsMatchIn(html)
+    }
+}
+
+/** 网络调用统一包装：IOException → Transport（挂起块）。 */
+internal suspend fun <T> asTransport(block: suspend () -> T): T = try {
+    block()
+} catch (error: IOException) {
+    throw UpstreamException.Transport(error)
+}

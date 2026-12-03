@@ -1,0 +1,100 @@
+package com.acgurl.cucbell.ui.timetable
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.acgurl.cucbell.AppGraph
+import com.acgurl.cucbell.data.db.AdjustmentEntity
+import com.acgurl.cucbell.data.db.ClassEventEntity
+import com.acgurl.cucbell.data.db.PeriodEntity
+import com.acgurl.cucbell.data.db.SemesterEntity
+import com.acgurl.cucbell.util.Dates
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+
+/**
+ * 周课表 ViewModel（设计 §8.1 / M2）。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TimetableViewModel(application: Application) : AndroidViewModel(application) {
+
+    data class TimetableUiState(
+        val semester: SemesterEntity? = null,
+        val currentWeek: Int = 1,
+        val selectedWeek: Int = 1,
+        val totalWeeks: Int = 19,
+        val todayDate: String = Dates.today(),
+        val periods: List<PeriodEntity> = emptyList(),
+        val weekEvents: List<ClassEventEntity> = emptyList(),
+        val adjustments: List<AdjustmentEntity> = emptyList(),
+    )
+
+    private val db = AppGraph.database
+    private val selectedWeekOverride = MutableStateFlow<Int?>(null)
+
+    private val semesterFlow = db.semesterDao().observeCurrent()
+
+    val uiState: StateFlow<TimetableUiState> = combine(
+        semesterFlow,
+        selectedWeekOverride,
+    ) { semester, overrideWeek ->
+        semester to overrideWeek
+    }.flatMapLatest { (semester, overrideWeek) ->
+        if (semester == null) {
+            flowOf(TimetableUiState())
+        } else {
+            val today = LocalDate.now()
+            val computedWeek = semester.termStart?.let { Dates.parse(it) }
+                ?.let { Dates.weekNumberOf(today, it) }
+                ?.takeIf { it > 0 } ?: 1
+            val totalWeeks = semester.totalWeeks.coerceAtLeast(1)
+            val activeWeek = (overrideWeek ?: computedWeek).coerceIn(1, totalWeeks)
+
+            combine(
+                db.periodDao().observeForTerm(semester.xnxqdm),
+                db.classEventDao().observeByTermAndWeek(semester.xnxqdm, activeWeek),
+                db.adjustmentDao().observeForTerm(semester.xnxqdm),
+            ) { periods, events, adjustments ->
+                TimetableUiState(
+                    semester = semester,
+                    currentWeek = computedWeek.coerceIn(1, totalWeeks),
+                    selectedWeek = activeWeek,
+                    totalWeeks = totalWeeks,
+                    todayDate = Dates.format(today),
+                    periods = periods,
+                    weekEvents = events,
+                    adjustments = adjustments,
+                )
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = TimetableUiState(),
+    )
+
+    fun previousWeek() {
+        val current = uiState.value.selectedWeek
+        if (current > 1) {
+            selectedWeekOverride.value = current - 1
+        }
+    }
+
+    fun nextWeek() {
+        val s = uiState.value
+        if (s.selectedWeek < s.totalWeeks) {
+            selectedWeekOverride.value = s.selectedWeek + 1
+        }
+    }
+
+    fun backToCurrentWeek() {
+        selectedWeekOverride.value = null
+    }
+}

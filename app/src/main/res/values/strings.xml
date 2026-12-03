@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">中传早八</string>
+
+    <!-- 通知渠道（设计 §8.3） -->
+    <string name="channel_reminders">待办提醒</string>
+    <string name="channel_todo_live_updates">待办实况提醒</string>
+    <string name="channel_todo_live_updates_desc">以系统原生灵动岛/实况小窗弹出待办截止倒计时</string>
+    <string name="channel_background_sync">同步后台</string>
+
+    <!-- 导航栏（设计 §8.1，4 项 ≤ 5） -->
+    <string name="nav_home">首页</string>
+    <string name="nav_timetable">课表</string>
+    <string name="nav_todos">待办</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- 启动与登录（设计 §4.1 / §8.1） -->
+    <string name="boot_checking">正在检查登录会话…</string>
+    <string name="login_title">登录统一身份认证</string>
+    <string name="login_renew_title">续期登录会话</string>
+    <string name="login_hint_remember_me">建议勾选「记住我」以延长免登录周期；应用不保存账号密码</string>
+    <string name="login_manual_confirm">我已完成登录</string>
+    <string name="login_reload">刷新页面</string>
+
+    <!-- 首页（设计 §8.1） -->
+    <string name="home_refresh">立即同步</string>
+    <string name="home_renew_banner">部分站点会话已过期，请点击前往无感续期或重登</string>
+    <string name="home_renew_action">去续期</string>
+    <string name="home_pending_alarm_banner">有 %1$d 条早八闹钟待创建</string>
+    <string name="home_pending_alarm_action">立即创建</string>
+    <string name="home_create_pending_alarms">创建早八闹钟（%1$d 条）</string>
+    <string name="home_today_courses">今日课程（%1$d 节）</string>
+    <string name="home_today_free">今天没有排课</string>
+    <string name="home_next_class_fmt">下一节：%1$s %2$s @ %3$s</string>
+    <string name="home_alarm_card_title">早八闹钟状态</string>
+    <string name="home_alarm_card_open">查看台账</string>
+    <string name="home_alarm_none">近期窗口内暂无早八闹钟</string>
+    <string name="home_todos">畅课待办（%1$d 条未截止）</string>
+    <string name="home_todos_all">查看全部</string>
+    <string name="home_todos_empty">暂无待办</string>
+    <string name="home_sync_status_title">账号与同步状态</string>
+
+    <!-- 课表页（M2） -->
+    <string name="timetable_title">周课表</string>
+    <string name="timetable_prev_week">上一周</string>
+    <string name="timetable_next_week">下一周</string>
+    <string name="timetable_back_current">回到本周</string>
+    <string name="timetable_adjustments">调停补</string>
+    <string name="timetable_empty">暂无课表数据，请先同步</string>
+
+    <!-- 待办页（M4） -->
+    <string name="todos_title">畅课待办</string>
+    <string name="todos_empty">暂无畅课待办</string>
+    <string name="todos_mark_important">标记重要（开启闹钟提醒）</string>
+    <string name="todos_unmark_important">取消重要标记</string>
+    <string name="todos_detail_section_desc">任务详情</string>
+    <string name="todos_detail_loading">正在加载畅课详情…</string>
+    <string name="todos_detail_empty_desc">该待办暂无更多说明</string>
+    <string name="todos_detail_retry">重试</string>
+    <string name="todos_detail_refresh">刷新详情</string>
+    <string name="todos_detail_open_web">在畅课打开</string>
+
+    <!-- 台账页（M3） -->
+    <string name="ledger_title">闹钟台账</string>
+    <string name="ledger_open_clock">打开系统时钟</string>
+    <string name="ledger_flush_pending">创建全部待建闹钟（%1$d 条）</string>
+    <string name="ledger_rewrite_window">重新创建窗口闹钟</string>
+    <string name="ledger_dismiss_all">清理全部 [CUC] 闹钟</string>
+    <string name="ledger_empty">暂无闹钟台账记录</string>
+    <string name="ledger_no_system_clock">未检测到系统时钟应用，已降级为系统通知闹钟</string>
+
+    <!-- 设置页（M5） -->
+    <string name="settings_title">设置</string>
+    <string name="settings_logout">退出登录</string>
+    <string name="settings_privacy_title">隐私与数据说明</string>
+
+    <!-- 通知文案 -->
+    <string name="todo_notify_title_fmt">待办还有 %1$d 小时截止</string>
+    <string name="todo_live_title_urgent_fmt">待办即将截止 · %1$s</string>
+    <string name="todo_live_title_hours_fmt">待办还有 %1$d 小时截止</string>
+    <string name="todo_live_title_pinned_fmt">待办截止倒计时 · %1$s</string>
+    <string name="todo_live_action_open">查看详情</string>
+    <string name="todo_live_action_dismiss">我知道了</string>
+    <string name="todo_live_pin_button">实况小窗</string>
+    <string name="todo_live_preview_course">中传早八 · 演示</string>
+    <string name="todo_live_preview_title">实况小窗提醒测试</string>
+    <string name="fallback_alarm_title">早八课程闹钟提醒</string>
+    <string name="notify_renew_title">CUC 会话需要续期</string>
+    <string name="notify_renew_body">点击打开中传早八完成无感续期或重登</string>
+    <string name="notify_pending_alarm_title">有 %1$d 条早八闹钟待创建</string>
+    <string name="notify_pending_alarm_body">点击打开应用，确认后手动创建到系统时钟</string>
+</resources>

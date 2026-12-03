@@ -1,0 +1,292 @@
+package com.acgurl.cucbell.ui.home
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.acgurl.cucbell.AppGraph
+import com.acgurl.cucbell.data.db.AlarmLedgerEntity
+import com.acgurl.cucbell.data.db.ClassEventEntity
+import com.acgurl.cucbell.data.db.SemesterEntity
+import com.acgurl.cucbell.data.db.StudentProfileEntity
+import com.acgurl.cucbell.data.db.SyncStateEntity
+import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.parsing.TodoUpload
+import com.acgurl.cucbell.ui.todos.TodoDetailLoadState
+import com.acgurl.cucbell.ui.todos.openExternalUrl
+import com.acgurl.cucbell.util.Dates
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+
+/**
+ * 首页 ViewModel（设计 §8.1）：完全由 Room 响应式流驱动，离线开屏即可展示缓存。
+ */
+class HomeViewModel(application: Application) : AndroidViewModel(application) {
+
+    data class HomeUiState(
+        val syncing: Boolean = false,
+        val statusMessage: String? = null,
+        val profile: StudentProfileEntity? = null,
+        val semester: SemesterEntity? = null,
+        val currentWeek: Int = 0,
+        val todayEvents: List<ClassEventEntity> = emptyList(),
+        val nextClass: ClassEventEntity? = null,
+        val nextAlarm: AlarmLedgerEntity? = null,
+        val writtenAlarmCount: Int = 0,
+        val pendingAlarmCount: Int = 0,
+        val upcomingTodos: List<TodoEntity> = emptyList(),
+        val activeTodoCount: Int = 0,
+        val bkjwLastSync: Long? = null,
+        val lmsLastSync: Long? = null,
+        val needsRenew: Boolean = false,
+        val lastSyncError: String? = null,
+        val selectedTodo: TodoEntity? = null,
+        val detailLoadState: TodoDetailLoadState = TodoDetailLoadState.Loading,
+        val openingUploadId: Long? = null,
+    )
+
+    private val syncingState = MutableStateFlow(false)
+    private val statusMessageState = MutableStateFlow<String?>(null)
+    private val selectedTodoIdState = MutableStateFlow<Long?>(null)
+    private val selectedTodoFallback = MutableStateFlow<TodoEntity?>(null)
+    private val detailLoadState = MutableStateFlow<TodoDetailLoadState>(TodoDetailLoadState.Loading)
+    private val openingUploadIdState = MutableStateFlow<Long?>(null)
+    private var detailJob: Job? = null
+
+    private data class DetailSnapshot(
+        val selectedId: Long?,
+        val fallback: TodoEntity?,
+        val loadState: TodoDetailLoadState,
+        val openingUploadId: Long?,
+    )
+
+    private val detailFlow = combine(
+        selectedTodoIdState,
+        selectedTodoFallback,
+        detailLoadState,
+        openingUploadIdState,
+    ) { selectedId, fallback, loadState, openingUploadId ->
+        DetailSnapshot(selectedId, fallback, loadState, openingUploadId)
+    }
+
+    private val db = AppGraph.database
+
+    private val coreFlow = combine(
+        db.studentProfileDao().observeProfile(),
+        db.semesterDao().observeCurrent(),
+        db.classEventDao().observeByDate(Dates.today()),
+        db.todoDao().observeAll(),
+        db.alarmLedgerDao().observeAll(),
+    ) { profile, semester, todayEvents, todos, ledger ->
+        CoreSnapshot(profile, semester, todayEvents, todos, ledger)
+    }
+
+    private val syncMetaFlow = combine(
+        db.syncStateDao().observeAll(),
+        syncingState,
+        statusMessageState,
+    ) { states, syncing, statusMsg ->
+        Triple(states.associateBy { it.key }, syncing, statusMsg)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(coreFlow, syncMetaFlow, detailFlow) { core, meta, detail ->
+        val (stateMap, syncing, statusMsg) = meta
+        val nowEpoch = System.currentTimeMillis()
+        val nowTime = LocalTime.now()
+        val today = LocalDate.now()
+
+        val currentWeek = core.semester?.termStart?.let { Dates.parse(it) }
+            ?.let { Dates.weekNumberOf(today, it) } ?: 0
+
+        val nextClass = core.todayEvents.firstOrNull { ev ->
+            val start = Dates.parseLocalTime(ev.startTime)
+            start != null && !start.isBefore(nowTime)
+        }
+
+        val upcomingActiveAlarms = core.ledger.filter {
+            (it.status == AlarmLedgerEntity.STATUS_WRITTEN || it.status == AlarmLedgerEntity.STATUS_PENDING) &&
+                (it.type == AlarmLedgerEntity.TYPE_WEEKLY_EARLY_EIGHT || it.triggerAtEpoch > nowEpoch)
+        }
+        val nextAlarm = upcomingActiveAlarms.minByOrNull { it.triggerAtEpoch }
+
+        val activeTodos = core.todos.filter { it.endAtEpoch == null || it.endAtEpoch > nowEpoch }
+        val selectedTodo = detail.selectedId?.let { id ->
+            core.todos.firstOrNull { it.id == id } ?: detail.fallback
+        }
+
+        HomeUiState(
+            syncing = syncing,
+            statusMessage = statusMsg,
+            profile = core.profile,
+            semester = core.semester,
+            currentWeek = currentWeek,
+            todayEvents = core.todayEvents,
+            nextClass = nextClass,
+            nextAlarm = nextAlarm,
+            writtenAlarmCount = upcomingActiveAlarms.count { it.status == AlarmLedgerEntity.STATUS_WRITTEN },
+            pendingAlarmCount = upcomingActiveAlarms.count { it.status == AlarmLedgerEntity.STATUS_PENDING },
+            upcomingTodos = activeTodos.take(5),
+            activeTodoCount = activeTodos.size,
+            bkjwLastSync = stateMap[SyncStateEntity.KEY_BKJW_LAST_SYNC]?.value?.toLongOrNull(),
+            lmsLastSync = stateMap[SyncStateEntity.KEY_LMS_LAST_SYNC]?.value?.toLongOrNull(),
+            needsRenew = stateMap[SyncStateEntity.KEY_NEEDS_RENEW]?.value == "true",
+            lastSyncError = stateMap[SyncStateEntity.KEY_LAST_ERROR]?.value,
+            selectedTodo = selectedTodo,
+            detailLoadState = detail.loadState,
+            openingUploadId = detail.openingUploadId,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = HomeUiState(),
+    )
+
+    fun refresh(activityContext: Context?) {
+        if (syncingState.value) return
+        viewModelScope.launch {
+            syncingState.value = true
+            statusMessageState.value = null
+            runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }
+                .onSuccess { report ->
+                    statusMessageState.value = when {
+                        report.needsRenew -> "部分站点会话过期，请点击上方横幅续期"
+                        report.errorSummary != null -> "部分同步异常：${report.errorSummary}"
+                        else -> "同步完成"
+                    }
+                }
+                .onFailure { error ->
+                    statusMessageState.value = "同步失败：${error.message ?: "未知错误"}"
+                }
+            syncingState.value = false
+        }
+    }
+
+    fun flushPendingAlarms(activityContext: Context) {
+        viewModelScope.launch {
+            val count = AppGraph.alarmLedgerManager.flushPendingAlarms(activityContext)
+            statusMessageState.value = if (count > 0) {
+                "已创建 $count 条闹钟到系统时钟"
+            } else {
+                "当前没有待创建的闹钟"
+            }
+        }
+    }
+
+    fun openTodoDetail(todo: TodoEntity) {
+        selectedTodoIdState.value = todo.id
+        selectedTodoFallback.value = todo
+        val cached = AppGraph.todoDetailRepository.cached(todo.id)
+        if (cached != null) {
+            detailJob?.cancel()
+            detailLoadState.value = TodoDetailLoadState.Loaded(cached)
+            return
+        }
+        fetchTodoDetail(todo, forceRefresh = false)
+    }
+
+    fun refreshSelectedDetail() {
+        val todo = uiState.value.selectedTodo ?: return
+        fetchTodoDetail(todo, forceRefresh = true)
+    }
+
+    fun closeTodoDetail() {
+        detailJob?.cancel()
+        detailJob = null
+        selectedTodoIdState.value = null
+        selectedTodoFallback.value = null
+        openingUploadIdState.value = null
+    }
+
+    fun toggleTodoImportant(todo: TodoEntity, activityContext: Context?) {
+        viewModelScope.launch {
+            val next = !todo.isImportant
+            AppGraph.database.todoDao().setImportant(todo.id, next)
+            val todoAlarmGrade = AppGraph.settingsRepository.current().todoAlarmGrade
+            if (todoAlarmGrade) {
+                AppGraph.alarmLedgerManager.reconcile(writeToSystem = false)
+                if (activityContext != null) {
+                    val dedupKey = "todo_${todo.id}_1h"
+                    if (next) {
+                        AppGraph.alarmLedgerManager.createSingle(dedupKey, activityContext)
+                    } else {
+                        AppGraph.alarmLedgerManager.dismissSingle(dedupKey, activityContext)
+                    }
+                }
+            }
+            statusMessageState.value = if (next) {
+                if (todoAlarmGrade) {
+                    "已标记重要并同步闹钟提醒"
+                } else {
+                    "已标记重要（可在设置中开启「重要待办闹钟级提醒」）"
+                }
+            } else {
+                "已取消重要标记"
+            }
+        }
+    }
+
+    fun openUpload(upload: TodoUpload, context: Context) {
+        if (openingUploadIdState.value != null) return
+        viewModelScope.launch {
+            openingUploadIdState.value = upload.id
+            runCatching { AppGraph.todoDetailRepository.resolveUploadUrl(upload.id) }
+                .onSuccess { url ->
+                    if (!openExternalUrl(context, url)) {
+                        statusMessageState.value = "未找到可打开该附件的应用"
+                    }
+                }
+                .onFailure { error ->
+                    statusMessageState.value = "打开附件失败：${error.message ?: "未知错误"}"
+                }
+            openingUploadIdState.value = null
+        }
+    }
+
+    fun openTodoInBrowser(todo: TodoEntity, context: Context) {
+        val url = AppGraph.todoDetailRepository.webUrl(todo)
+        if (!openExternalUrl(context, url)) {
+            statusMessageState.value = "未找到可用的浏览器"
+        }
+    }
+
+    private fun fetchTodoDetail(todo: TodoEntity, forceRefresh: Boolean) {
+        detailJob?.cancel()
+        detailLoadState.value = TodoDetailLoadState.Loading
+        detailJob = viewModelScope.launch {
+            runCatching { AppGraph.todoDetailRepository.loadDetail(todo, forceRefresh = forceRefresh) }
+                .onSuccess { detail ->
+                    if (selectedTodoIdState.value == todo.id) {
+                        detailLoadState.value = TodoDetailLoadState.Loaded(detail)
+                    }
+                }
+                .onFailure { error ->
+                    if (selectedTodoIdState.value == todo.id) {
+                        detailLoadState.value = TodoDetailLoadState.Error(
+                            message = error.message ?: "加载待办详情失败",
+                            sessionExpired = error is UpstreamException.SessionExpired,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearStatusMessage() {
+        statusMessageState.value = null
+    }
+
+    private data class CoreSnapshot(
+        val profile: StudentProfileEntity?,
+        val semester: SemesterEntity?,
+        val todayEvents: List<ClassEventEntity>,
+        val todos: List<TodoEntity>,
+        val ledger: List<AlarmLedgerEntity>,
+    )
+}

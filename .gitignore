@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio / IntelliJ / Kotlin
+.idea/
+.kotlin/
+*.iml
+captures/
+local.properties
+
+# 签名与构建产物（本地生成，不入库）
+app/keystore.properties
+app/keystore/
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
+
+# Kotlin / 编译与分析产物
+*.class
+*.hprof
+.externalNativeBuild/
+.cxx/
+
+# 系统与临时目录
+.DS_Store
+Thumbs.db
+.temp/

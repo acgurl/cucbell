@@ -1,0 +1,328 @@
+﻿{
+  "term": {
+    "code": "2026-2027-1",
+    "name": "2026-2027学年 秋季学期",
+    "academicYear": "2026-2027",
+    "semester": 1
+  },
+  "week": null,
+  "items": [
+    {
+      "key": "5DCD0F650D4874D1E063210B10ACBE1A",
+      "courseCode": "2131030245",
+      "courseName": "数据采集与处理",
+      "sectionNumber": "02",
+      "teachingClassId": "202620271213103024502",
+      "type": "adjust",
+      "typeLabel": "调课",
+      "appliedAt": "2026-10-15 15:12:24",
+      "from": {
+        "weekday": 5,
+        "weeks": [
+          7
+        ],
+        "weekText": "7周",
+        "startPeriod": 11,
+        "endPeriod": 11,
+        "location": "数智新工科专业实验室-48#902",
+        "teachers": [
+          "倪*******",
+          "赵*******"
+        ]
+      },
+      "to": {
+        "weekday": 5,
+        "weeks": [
+          7
+        ],
+        "weekText": "7周",
+        "startPeriod": 11,
+        "endPeriod": 11,
+        "location": "四十八教402",
+        "teachers": [
+          "/*****",
+          "2***"
+        ]
+      }
+    },
+    {
+      "key": "5DE63C14125FB08DE063210B10ACA011",
+      "courseCode": "2131030296",
+      "courseName": "C++基础与AI辅助编程",
+      "sectionNumber": "02",
+      "teachingClassId": "202620271213103029602",
+      "type": "adjust",
+      "typeLabel": "调课",
+      "appliedAt": "2026-10-19 15:36:04",
+      "from": {
+        "weekday": 5,
+        "weeks": [
+          7
+        ],
+        "weekText": "7周",
+        "startPeriod": 7,
+        "endPeriod": 8,
+        "location": "数智新工科专业实验室-48#902",
+        "teachers": [
+          "陈*******"
+        ]
+      },
+      "to": {
+        "weekday": 5,
+        "weeks": [
+          7
+        ],
+        "weekText": "7周",
+        "startPeriod": 7,
+        "endPeriod": 8,
+        "location": "四十八教403",
+        "teachers": [
+          "陈*******"
+        ]
+      }
+    },
+    {
+      "key": "5C31CD17CC565461E063210B10ACA58A",
+      "courseCode": "2141090001",
+      "courseName": "人文科学导论",
+      "sectionNumber": "01",
+      "teachingClassId": "202620271214109000101",
+      "type": "adjust",
+      "typeLabel": "调课",
+      "appliedAt": "2026-09-24 10:28:47",
+      "from": {
+        "weekday": 4,
+        "weeks": [
+          8
+        ],
+        "weekText": "8周",
+        "startPeriod": 5,
+        "endPeriod": 8,
+        "location": "中传礼堂",
+        "teachers": [
+          "王******"
+        ]
+      },
+      "to": {
+        "weekday": 4,
+        "weeks": [
+          14
+        ],
+        "weekText": "14周",
+        "startPeriod": 5,
+        "endPeriod": 8,
+        "location": "中传礼堂",
+        "teachers": [
+          "王******"
+        ]
+      }
+    },
+    {
+      "key": "5B8E9DFA723D7DB1E063210B10ACA7B1",
+      "courseCode": "2131010036",
+      "courseName": "高等数学（上）",
+      "sectionNumber": "08",
+      "teachingClassId": "202620271213101003608",
+      "type": "adjust",
+      "typeLabel": "调课",
+      "appliedAt": "2026-09-16 09:30:39",
+      "from": {
+        "weekday": 1,
+        "weeks": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "weekText": "5-17周",
+        "startPeriod": 1,
+        "endPeriod": 2,
+        "location": "四十八教512",
+        "teachers": [
+          "武*******"
+        ]
+      },
+      "to": {
+        "weekday": 1,
+        "weeks": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "weekText": "5-17周",
+        "startPeriod": 1,
+        "endPeriod": 2,
+        "location": "四十八教512",
+        "teachers": [
+          "邬*******"
+        ]
+      }
+    },
+    {
+      "key": "5DDC73E9E8B16EB9E063210B10ACBA25",
+      "courseCode": "2131030245",
+      "courseName": "数据采集与处理",
+      "sectionNumber": "02",
+      "teachingClassId": "202620271213103024502",
+      "type": "adjust",
+      "typeLabel": "调课",
+      "appliedAt": "2026-10-15 15:08:45",
+      "from": {
+        "weekday": 5,
+        "weeks": [
+          7
+        ],
+        "weekText": "7周",
+        "startPeriod": 9,
+        "endPeriod": 10,
+        "location": "数智新工科专业实验室-48#902",
+        "teachers": [
+          "倪*******",
+          "赵*******"
+        ]
+      },
+      "to": {
+        "weekday": 5,
+        "weeks": [
+          7
+        ],
+        "weekText": "7周",
+        "startPeriod": 9,
+        "endPeriod": 10,
+        "location": "四十八教402",
+        "teachers": [
+          "/*****",
+          "2***"
+        ]
+      }
+    },
+    {
+      "key": "6095B66DF70C0633E063210B10AC2D4B",
+      "courseCode": "2131030303",
+      "courseName": "人工智能与传媒智能体应用",
+      "sectionNumber": "01",
+      "teachingClassId": "202620271213103030301",
+      "type": "cancel",
+      "typeLabel": "停课",
+      "appliedAt": "2026-11-19 06:45:57",
+      "from": {
+        "weekday": 6,
+        "weeks": [
+          11
+        ],
+        "weekText": "11周",
+        "startPeriod": 1,
+        "endPeriod": 4,
+        "location": "四十八教305",
+        "teachers": [
+          "魏*******",
+          "叶******",
+          "洪*******",
+          "张*******",
+          "卫*******",
+          "程*******",
+          "孟******",
+          "姜*******"
+        ]
+      },
+      "to": {
+        "weekday": 0,
+        "weeks": null,
+        "weekText": null,
+        "startPeriod": 0,
+        "endPeriod": 0,
+        "location": null,
+        "teachers": [
+          "*"
+        ]
+      }
+    },
+    {
+      "key": "60CEC28E1992958DE063210B10AC29B2",
+      "courseCode": "2131030303",
+      "courseName": "人工智能与传媒智能体应用",
+      "sectionNumber": "01",
+      "teachingClassId": "202620271213103030301",
+      "type": "makeup",
+      "typeLabel": "补课",
+      "appliedAt": "2026-11-23 15:43:57",
+      "from": {
+        "weekday": 0,
+        "weeks": null,
+        "weekText": null,
+        "startPeriod": 0,
+        "endPeriod": 0,
+        "location": null,
+        "teachers": []
+      },
+      "to": {
+        "weekday": 6,
+        "weeks": [
+          12
+        ],
+        "weekText": "12周",
+        "startPeriod": 9,
+        "endPeriod": 12,
+        "location": "四十八教305",
+        "teachers": [
+          "程*******"
+        ]
+      }
+    },
+    {
+      "key": "5FBC340D79F313ECE063210B10ACEEB5",
+      "courseCode": "2131030280",
+      "courseName": "智能科学与技术专业引领课程",
+      "sectionNumber": "01",
+      "teachingClassId": "202620271213103028001",
+      "type": "adjust",
+      "typeLabel": "调课",
+      "appliedAt": "2026-11-09 09:47:07",
+      "from": {
+        "weekday": 3,
+        "weeks": [
+          12
+        ],
+        "weekText": "12周",
+        "startPeriod": 9,
+        "endPeriod": 10,
+        "location": "四十八教503",
+        "teachers": [
+          "卫*******"
+        ]
+      },
+      "to": {
+        "weekday": 3,
+        "weeks": [
+          14
+        ],
+        "weekText": "14周",
+        "startPeriod": 9,
+        "endPeriod": 10,
+        "location": "四十八教503",
+        "teachers": [
+          "卫*******"
+        ]
+      }
+    }
+  ]
+}

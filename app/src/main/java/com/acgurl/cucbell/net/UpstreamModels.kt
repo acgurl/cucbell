@@ -1,0 +1,219 @@
+package com.acgurl.cucbell.net
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * 上游原始响应 DTO（v2.0 D11，对照 cuc_api 参照实现翻译）。
+ * 服务端字段一律可空声明（android-native-dev 规范 §3.6 / 设计 §5.4）。
+ */
+
+/** 金智教务 .do 接口的通用外层信封：{"code":"0","msg":..,"datas":{ "<key>": {"rows":[...],"extParams":{}} }} */
+@Serializable
+data class BkjwEnvelope<T>(
+    val code: String? = null,
+    val msg: String? = null,
+    val datas: Map<String, BkjwData<T>>? = null,
+    @SerialName("loginURL") val loginUrl: String? = null,
+)
+
+@Serializable
+data class BkjwData<T>(
+    val rows: List<T>? = null,
+    val extParams: BkjwExtParams? = null,
+)
+
+@Serializable
+data class BkjwExtParams(
+    val code: Int? = null,
+    val msg: String? = null,
+)
+
+/** dqxnxq / xnxqcx：学期行 */
+@Serializable
+data class RawTermRow(
+    val DM: String? = null,
+    val MC: String? = null,
+    @SerialName("XNDM") val xnDm: String? = null,
+    @SerialName("XQDM") val xqDm: String? = null,
+)
+
+/** dqzc：教学周行 */
+@Serializable
+data class RawWeekRow(
+    @SerialName("ZC") val zc: Int? = null,
+    @SerialName("XQJ") val xqj: Int? = null,
+)
+
+/** cxxljc / cxjcs：学期配置行（termStart=学期起始日） */
+@Serializable
+data class RawTermConfigRow(
+    @SerialName("ZZC") val totalWeeks: Int? = null,
+    @SerialName("ZJXZC") val teachingWeeks: Int? = null,
+    @SerialName("XQKSRQ") val termStart: String? = null,
+    @SerialName("SFJJ") val morningPeriods: Int? = null,
+    @SerialName("XFJJ") val afternoonPeriods: Int? = null,
+    @SerialName("WSJJ") val eveningPeriods: Int? = null,
+)
+
+/** jc：节次行 */
+@Serializable
+data class RawPeriodRow(
+    @SerialName("DM") val dm: Int? = null,
+    @SerialName("MC") val mc: String? = null,
+    @SerialName("MCJC") val mcJc: String? = null,
+    @SerialName("KSSJ") val startTime: String? = null,
+    @SerialName("JSSJ") val endTime: String? = null,
+)
+
+/** cxxszhxqkb：课表行（字段名与上游一致，归一化在 parsing 层完成） */
+@Serializable
+data class RawScheduleRow(
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KXH") val sectionNumber: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("TYXMDM_DISPLAY") val subItem: String? = null,
+    @SerialName("XF") val credits: String? = null,
+    @SerialName("XS") val hours: String? = null,
+    @SerialName("SKXQ") val weekday: Int? = null,
+    @SerialName("KSJC") val startPeriod: Int? = null,
+    @SerialName("JSJC") val endPeriod: Int? = null,
+    @SerialName("SKZC") val weekBits: String? = null,
+    @SerialName("ZCMC") val weekText: String? = null,
+    @SerialName("JASMC") val location: String? = null,
+    @SerialName("XXXQDM_DISPLAY") val campus: String? = null,
+    @SerialName("JXLDM_DISPLAY") val building: String? = null,
+    @SerialName("SKJS") val teachers: String? = null,
+    @SerialName("SKBJ") val classes: String? = null,
+    @SerialName("KCLBDM_DISPLAY") val category: String? = null,
+    @SerialName("KCXZDM_DISPLAY") val nature: String? = null,
+    @SerialName("ISTK") val adjusted: Int? = null,
+    @SerialName("SFZFXB") val minor: String? = null,
+    @SerialName("JXBID") val teachingClassId: String? = null,
+    @SerialName("XNXQDM") val term: String? = null,
+)
+
+/** xsdkkc：调停补行 */
+@Serializable
+data class RawAdjustRow(
+    @SerialName("WID") val wid: String? = null,
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("KXH") val sectionNumber: String? = null,
+    @SerialName("JXBID") val teachingClassId: String? = null,
+    @SerialName("TKLXDM") val typeDm: String? = null,
+    @SerialName("SQSJ") val appliedAt: String? = null,
+    // from
+    @SerialName("SKXQ") val fromWeekday: Int? = null,
+    @SerialName("SKZC") val fromWeekBits: String? = null,
+    @SerialName("ZCMC") val fromWeekText: String? = null,
+    @SerialName("KSJC") val fromStartPeriod: Int? = null,
+    @SerialName("JSJC") val fromEndPeriod: Int? = null,
+    @SerialName("JASMC") val fromLocation: String? = null,
+    @SerialName("YSKJS") val fromTeachers: String? = null,
+    // to
+    @SerialName("XSKXQ") val toWeekday: Int? = null,
+    @SerialName("XSKZC") val toWeekBits: String? = null,
+    @SerialName("XZCMC") val toWeekText: String? = null,
+    @SerialName("XKSJC") val toStartPeriod: Int? = null,
+    @SerialName("XJSJC") val toEndPeriod: Int? = null,
+    @SerialName("XJASMC") val toLocation: String? = null,
+    @SerialName("XSKJS") val toTeachers: String? = null,
+)
+
+/** cxxsjbxx：学籍档案行 */
+@Serializable
+data class RawProfileRow(
+    @SerialName("XH") val studentId: String? = null,
+    @SerialName("XM") val name: String? = null,
+    @SerialName("YXDM_DISPLAY") val collegeCode: String? = null,
+    @SerialName("YXMC") val college: String? = null,
+    @SerialName("ZYDM_DISPLAY") val majorCode: String? = null,
+    @SerialName("ZYMC") val major: String? = null,
+    @SerialName("BJDM_DISPLAY") val classCode: String? = null,
+    @SerialName("BJMC") val className: String? = null,
+)
+
+/** 畅课 /api/todos 的原始待办行 */
+@Serializable
+data class RawLmsTodo(
+    val id: Long? = null,
+    @SerialName("course_id") val courseId: Long? = null,
+    @SerialName("course_name") val courseName: String? = null,
+    @SerialName("course_code") val courseCode: String? = null,
+    val title: String? = null,
+    val type: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("is_locked") val isLocked: Boolean? = null,
+)
+
+@Serializable
+data class RawLmsTodosResponse(
+    @SerialName("todo_list") val todoList: List<RawLmsTodo>? = null,
+)
+
+/** 畅课活动附件元数据 */
+@Serializable
+data class RawLmsUpload(
+    val id: Long? = null,
+    @SerialName("reference_id") val referenceId: Long? = null,
+    val name: String? = null,
+    val size: Long? = null,
+    val type: String? = null,
+    @SerialName("allow_download") val allowDownload: Boolean? = null,
+)
+
+/** 畅课活动内嵌 data 字段 */
+@Serializable
+data class RawLmsActivityData(
+    val description: String? = null,
+    @SerialName("homework_type") val homeworkType: String? = null,
+    @SerialName("score_percentage") val scorePercentage: JsonPrimitive? = null,
+    @SerialName("submit_times") val submitTimes: Int? = null,
+)
+
+/** 畅课 /api/activities/{id} 与 /api/courses/{id}/activities 原始活动对象 */
+@Serializable
+data class RawLmsActivity(
+    val id: Long? = null,
+    @SerialName("course_id") val courseId: Long? = null,
+    val title: String? = null,
+    val type: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    val deadline: String? = null,
+    @SerialName("is_closed") val isClosed: Boolean? = null,
+    @SerialName("score_percentage") val scorePercentage: JsonPrimitive? = null,
+    @SerialName("score_published") val scorePublished: Boolean? = null,
+    @SerialName("completion_criterion") val completionCriterion: String? = null,
+    @SerialName("submit_by_group") val submitByGroup: Boolean? = null,
+    @SerialName("user_submit_count") val userSubmitCount: Int? = null,
+    @SerialName("submit_times") val submitTimes: Int? = null,
+    val uploads: List<RawLmsUpload>? = null,
+    val data: RawLmsActivityData? = null,
+)
+
+@Serializable
+data class RawLmsActivitiesResponse(
+    val activities: List<RawLmsActivity>? = null,
+)
+
+/** 畅课 /api/courses/{id}/exams 原始考试对象 */
+@Serializable
+data class RawLmsExam(
+    val id: Long? = null,
+    val title: String? = null,
+    val type: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("is_started") val isStarted: Boolean? = null,
+    @SerialName("is_closed") val isClosed: Boolean? = null,
+    @SerialName("score_percentage") val scorePercentage: JsonPrimitive? = null,
+    val description: String? = null,
+)
+
+@Serializable
+data class RawLmsExamsResponse(
+    val exams: List<RawLmsExam>? = null,
+)

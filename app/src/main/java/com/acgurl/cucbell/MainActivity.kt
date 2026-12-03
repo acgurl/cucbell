@@ -1,0 +1,65 @@
+package com.acgurl.cucbell
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.acgurl.cucbell.data.settings.AppSettings
+import com.acgurl.cucbell.ui.CucBellApp
+import com.acgurl.cucbell.ui.theme.CucBellTheme
+
+/**
+ * 单 Activity + Navigation Compose（设计 §2.1）。
+ * Edge-to-edge 为 Android 15+ 强制行为，主动启用（设计 §8.4）。
+ */
+class MainActivity : ComponentActivity() {
+
+    private val pendingNavTab = mutableStateOf<String?>(null)
+    private val pendingTodoId = mutableStateOf<Long?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        AppGraph.initialize(this)
+        consumeIntentExtras(intent)
+        enableEdgeToEdge()
+        setContent {
+            val settings by AppGraph.settingsRepository.settings.collectAsState(initial = AppSettings())
+            CucBellTheme(dynamicColor = settings.dynamicColor) {
+                CucBellApp(
+                    deepLinkTab = pendingNavTab.value,
+                    deepLinkTodoId = pendingTodoId.value,
+                    onConsumeDeepLink = { pendingNavTab.value = null },
+                    onConsumeDeepLinkTodo = { pendingTodoId.value = null },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeIntentExtras(intent)
+    }
+
+    private fun consumeIntentExtras(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_NAV_TAB)?.let { tab ->
+            pendingNavTab.value = tab
+        }
+        val todoId = intent?.getLongExtra(EXTRA_TODO_ID, -1L) ?: -1L
+        if (todoId > 0L) {
+            pendingTodoId.value = todoId
+        }
+    }
+
+    companion object {
+        const val EXTRA_NAV_TAB = "extra_nav_tab"
+        const val EXTRA_TODO_ID = "extra_todo_id"
+        const val TAB_TODOS = "todos"
+    }
+}

@@ -1,0 +1,140 @@
+package com.acgurl.cucbell.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+enum class AlarmMode(val wireValue: String) {
+    ROLLING("rolling"),
+    WEEKLY("weekly"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): AlarmMode =
+            entries.firstOrNull { it.wireValue == value } ?: ROLLING
+    }
+}
+
+/**
+ * 全部用户设置项（设计 §7.2）。
+ */
+data class AppSettings(
+    val alarmThresholdTime: String = "09:00",
+    val alarmLeadMinutes: Int = 45,
+    val alarmWindowDays: Int = 7,
+    val alarmMode: AlarmMode = AlarmMode.ROLLING,
+    val todoReminderOffsets: List<Int> = listOf(24, 1),
+    val todoLiveUpdatesEnabled: Boolean = true,
+    val todoAlarmGrade: Boolean = false,
+    val syncIntervalHours: Int = 6,
+    val notificationsEnabled: Boolean = true,
+    val dynamicColor: Boolean = true,
+    val overlayAutoWrite: Boolean = false,
+)
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_settings")
+
+/**
+ * DataStore 偏好仓库（设计 §7.2）。
+ */
+class SettingsRepository(context: Context) {
+
+    private val dataStore = context.applicationContext.settingsDataStore
+
+    val settings: Flow<AppSettings> = dataStore.data.map { prefs -> prefs.toAppSettings() }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    suspend fun setAlarmThresholdTime(time: String) {
+        dataStore.edit { it[KEY_ALARM_THRESHOLD_TIME] = time }
+    }
+
+    suspend fun setAlarmLeadMinutes(minutes: Int) {
+        dataStore.edit { it[KEY_ALARM_LEAD_MINUTES] = minutes.coerceIn(10, 120) }
+    }
+
+    suspend fun setAlarmWindowDays(days: Int) {
+        val valid = if (days == 14) 14 else 7
+        dataStore.edit { it[KEY_ALARM_WINDOW_DAYS] = valid }
+    }
+
+    suspend fun setAlarmMode(mode: AlarmMode) {
+        dataStore.edit { it[KEY_ALARM_MODE] = mode.wireValue }
+    }
+
+    suspend fun setTodoReminderOffsets(offsetsHours: List<Int>) {
+        val cleaned = offsetsHours.filter { it > 0 }.distinct().sortedDescending()
+        dataStore.edit { it[KEY_TODO_REMINDER_OFFSETS] = cleaned.joinToString(",") }
+    }
+
+    suspend fun setTodoAlarmGrade(enabled: Boolean) {
+        dataStore.edit { it[KEY_TODO_ALARM_GRADE] = enabled }
+    }
+
+    suspend fun setTodoLiveUpdatesEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_TODO_LIVE_UPDATES_ENABLED] = enabled }
+    }
+
+    suspend fun setSyncIntervalHours(hours: Int) {
+        val valid = if (hours in listOf(3, 6, 12)) hours else 6
+        dataStore.edit { it[KEY_SYNC_INTERVAL_HOURS] = valid }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setOverlayAutoWrite(enabled: Boolean) {
+        dataStore.edit { it[KEY_OVERLAY_AUTO_WRITE] = enabled }
+    }
+
+    private fun Preferences.toAppSettings(): AppSettings {
+        val rawOffsets = this[KEY_TODO_REMINDER_OFFSETS]
+        val offsets = if (rawOffsets == null) {
+            listOf(24, 1)
+        } else if (rawOffsets.isBlank()) {
+            emptyList()
+        } else {
+            rawOffsets.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }.distinct().sortedDescending()
+        }
+        return AppSettings(
+            alarmThresholdTime = this[KEY_ALARM_THRESHOLD_TIME] ?: "09:00",
+            alarmLeadMinutes = this[KEY_ALARM_LEAD_MINUTES] ?: 45,
+            alarmWindowDays = if (this[KEY_ALARM_WINDOW_DAYS] == 14) 14 else 7,
+            alarmMode = AlarmMode.fromWire(this[KEY_ALARM_MODE]),
+            todoReminderOffsets = offsets,
+            todoLiveUpdatesEnabled = this[KEY_TODO_LIVE_UPDATES_ENABLED] ?: true,
+            todoAlarmGrade = this[KEY_TODO_ALARM_GRADE] ?: false,
+            syncIntervalHours = this[KEY_SYNC_INTERVAL_HOURS]?.takeIf { it in listOf(3, 6, 12) } ?: 6,
+            notificationsEnabled = this[KEY_NOTIFICATIONS_ENABLED] ?: true,
+            dynamicColor = this[KEY_DYNAMIC_COLOR] ?: true,
+            overlayAutoWrite = this[KEY_OVERLAY_AUTO_WRITE] ?: false,
+        )
+    }
+
+    companion object {
+        private val KEY_ALARM_THRESHOLD_TIME = stringPreferencesKey("alarm_threshold_time")
+        private val KEY_ALARM_LEAD_MINUTES = intPreferencesKey("alarm_lead_minutes")
+        private val KEY_ALARM_WINDOW_DAYS = intPreferencesKey("alarm_window_days")
+        private val KEY_ALARM_MODE = stringPreferencesKey("alarm_mode")
+        private val KEY_TODO_REMINDER_OFFSETS = stringPreferencesKey("todo_reminder_offsets")
+        private val KEY_TODO_LIVE_UPDATES_ENABLED = booleanPreferencesKey("todo_live_updates_enabled")
+        private val KEY_TODO_ALARM_GRADE = booleanPreferencesKey("todo_alarm_grade")
+        private val KEY_SYNC_INTERVAL_HOURS = intPreferencesKey("sync_interval_hours")
+        private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        private val KEY_OVERLAY_AUTO_WRITE = booleanPreferencesKey("overlay_auto_write")
+    }
+}
