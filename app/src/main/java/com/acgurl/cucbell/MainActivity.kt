@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeIntentExtras(intent: Intent?) {
+        if (intent?.action == ACTION_OPEN_CAMPUS_QR) {
+            pendingNavTab.value = TAB_CAMPUS_QR
+        }
         intent?.getStringExtra(EXTRA_NAV_TAB)?.let { tab ->
             pendingNavTab.value = tab
         }
@@ -61,5 +64,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_NAV_TAB = "extra_nav_tab"
         const val EXTRA_TODO_ID = "extra_todo_id"
         const val TAB_TODOS = "todos"
+        const val TAB_CAMPUS_QR = "campus_qr"
+        const val ACTION_OPEN_CAMPUS_QR = "com.acgurl.cucbell.ACTION_OPEN_CAMPUS_QR"
     }
 }

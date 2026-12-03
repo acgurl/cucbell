@@ -185,6 +185,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             AppGraph.lmsClient.clearSessionCache()
             AppGraph.cardClient.clearSessionCache()
             AppGraph.portalClient.clearSessionCache()
+            AppGraph.identityQrCodeClient.clearSessionCache()
 
             _uiState.value = UiState.Working("正在同步课表与待办…")
             val report = runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }

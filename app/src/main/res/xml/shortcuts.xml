@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="campus_qr"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_qr"
+        android:shortcutShortLabel="@string/campus_qr_shortcut_short"
+        android:shortcutLongLabel="@string/campus_qr_shortcut_long">
+        <intent
+            android:action="com.acgurl.cucbell.ACTION_OPEN_CAMPUS_QR"
+            android:targetPackage="com.acgurl.cucbell"
+            android:targetClass="com.acgurl.cucbell.MainActivity" />
+    </shortcut>
+</shortcuts>

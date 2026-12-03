@@ -1,5 +1,7 @@
 package com.acgurl.cucbell.net
 
+import com.acgurl.cucbell.parsing.CardBills
+import com.acgurl.cucbell.parsing.CardBillsSource
 import com.acgurl.cucbell.parsing.CardTradeType
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -16,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.security.KeyPairGenerator
+import java.time.YearMonth
 import java.util.Base64
 
 class CampusClientsMockWebServerTest {
@@ -156,6 +159,201 @@ class CampusClientsMockWebServerTest {
         // page=2 -> 0-based pageNumber=1
         assertEquals("1", bodyJson["pageNumber"]?.jsonPrimitive?.content)
         assertEquals("1", bodyJson["tradetype"]?.jsonPrimitive?.content)
+    }
+
+    private fun enqueueCardQuickBootstrap() {
+        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
+        val pubBase64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """<html><input id="openid" value="oid-1"/><input id="idserial" value="202600000001"/><script>var publicKey="$pubBase64";</script></html>""",
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""<html><select id="tradetype"><option value="1">消费流水</option></select></html>"""),
+        )
+    }
+
+    @Test
+    fun `cardClient bills falls back to paginated consumption transactions when monthly bill api returns empty`() = runTest {
+        enqueueCardQuickBootstrap()
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"success":true,"resultData":[]}"""),
+        )
+
+        val page1Rows = buildList {
+            repeat(30) {
+                add("""{"mername":"一食堂","txname":"POS消费","txamt":-100,"balance":5000,"txdate":"2026-10-12 12:00:00"}""")
+            }
+            repeat(20) {
+                add("""{"mername":"二食堂","txname":"POS消费","txamt":-250,"balance":4500,"txdate":"2026-11-15 18:00:00"}""")
+            }
+        }.joinToString(",")
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"resultData":{"total":52,"rows":[$page1Rows]}}""",
+            ),
+        )
+
+        val page2Rows = listOf(
+            """{"mername":"超市","txname":"POS消费","txamt":-500,"balance":4000,"txdate":"2026-11-28 09:00:00"}""",
+            """{"mername":"咖啡吧","txname":"POS消费","txamt":-1234,"balance":2766,"txdate":"2026-12-03 10:30:00"}""",
+        ).joinToString(",")
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"resultData":{"total":52,"rows":[$page2Rows]}}""",
+            ),
+        )
+
+        val bills = cardClient.bills(
+            months = 3,
+            source = CardBillsSource.AUTO,
+            now = YearMonth.of(2026, 12),
+        )
+
+        assertEquals(CardBills.SOURCE_TRANSACTIONS, bills.source)
+        assertEquals(3, bills.months.size)
+        assertEquals("2026-10", bills.months[0].month)
+        assertEquals(30.00, bills.months[0].amount, 0.001)
+        assertEquals(30, bills.months[0].count)
+        assertEquals("2026-11", bills.months[1].month)
+        assertEquals(55.00, bills.months[1].amount, 0.001)
+        assertEquals(21, bills.months[1].count)
+        assertEquals("2026-12", bills.months[2].month)
+        assertEquals(12.34, bills.months[2].amount, 0.001)
+        assertEquals(1, bills.months[2].count)
+
+        server.takeRequest()
+        server.takeRequest()
+        val billsReq = server.takeRequest()
+        assertTrue(billsReq.path.orEmpty().contains("/bill/queryUserMonthlybillHalfOfYear"))
+
+        val txReq1 = server.takeRequest()
+        assertTrue(txReq1.path.orEmpty().contains("/business/thirdQuerSelfTrade"))
+        val body1 = Json.parseToJsonElement(txReq1.body.readUtf8()).jsonObject
+        assertEquals("2026-10-01", body1["starttime"]?.jsonPrimitive?.content)
+        assertEquals("2026-12-31", body1["endtime"]?.jsonPrimitive?.content)
+        assertEquals("1", body1["tradetype"]?.jsonPrimitive?.content)
+        assertEquals("50", body1["pageSize"]?.jsonPrimitive?.content)
+        assertEquals("0", body1["pageNumber"]?.jsonPrimitive?.content)
+
+        val txReq2 = server.takeRequest()
+        assertTrue(txReq2.path.orEmpty().contains("/business/thirdQuerSelfTrade"))
+        val body2 = Json.parseToJsonElement(txReq2.body.readUtf8()).jsonObject
+        assertEquals("1", body2["pageNumber"]?.jsonPrimitive?.content)
+        assertEquals("50", body2["pageSize"]?.jsonPrimitive?.content)
+        assertEquals("1", body2["tradetype"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `cardClient bills uses upstream result directly when non-zero`() = runTest {
+        enqueueCardQuickBootstrap()
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"success":true,"resultData":[1050,0,25000]}"""),
+        )
+
+        val bills = cardClient.bills(
+            months = 3,
+            source = CardBillsSource.AUTO,
+            now = YearMonth.of(2026, 12),
+        )
+
+        assertEquals(CardBills.SOURCE_BILLS, bills.source)
+        assertEquals(3, bills.months.size)
+        assertEquals(10.50, bills.months[0].amount, 0.001)
+        assertEquals(0.0, bills.months[1].amount, 0.001)
+        assertEquals(250.0, bills.months[2].amount, 0.001)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `cardClient bills falls back to transactions when monthly bill api returns upstream failure in auto mode`() = runTest {
+        enqueueCardQuickBootstrap()
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"success":false,"message":"暂不支持"}"""),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"resultData":{"total":1,"rows":[{"mername":"一食堂","txname":"消费","txamt":-1850,"balance":8150,"txdate":"2026-12-03 12:00:00"}]}}""",
+            ),
+        )
+
+        val bills = cardClient.bills(
+            months = 3,
+            source = CardBillsSource.AUTO,
+            now = YearMonth.of(2026, 12),
+        )
+
+        assertEquals(CardBills.SOURCE_TRANSACTIONS, bills.source)
+        assertEquals(0.0, bills.months[0].amount, 0.001)
+        assertEquals(0, bills.months[0].count)
+        assertEquals(18.50, bills.months[2].amount, 0.001)
+        assertEquals(1, bills.months[2].count)
+    }
+
+    @Test
+    fun `cardClient ledger fetches all-type paginated transactions and derives monthly consumption trend`() = runTest {
+        enqueueCardQuickBootstrap()
+
+        val page1Rows = buildList {
+            repeat(48) { idx ->
+                val day = (idx % 28) + 1
+                val dayStr = day.toString().padStart(2, '0')
+                add("""{"mername":"一食堂","txname":"POS消费","txamt":-100,"balance":5000,"txdate":"2026-11-$dayStr 12:00:00"}""")
+            }
+            add("""{"mername":"微信","txname":"校园卡充值","txamt":10000,"balance":15000,"txdate":"2026-11-29 09:00:00"}""")
+            add("""{"mername":"校资助","txname":"餐补发放","txamt":5000,"balance":20000,"txdate":"2026-10-15 08:00:00"}""")
+        }.joinToString(",")
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"resultData":{"total":52,"rows":[$page1Rows]}}""",
+            ),
+        )
+
+        val page2Rows = listOf(
+            """{"mername":"电费","txname":"转账支出","txamt":-2000,"balance":18000,"txdate":"2026-12-01 10:00:00"}""",
+            """{"mername":"二食堂","txname":"POS消费","txamt":-1500,"balance":16500,"txdate":"2026-12-03 18:30:00"}""",
+        ).joinToString(",")
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"resultData":{"total":52,"rows":[$page2Rows]}}""",
+            ),
+        )
+
+        val ledger = cardClient.ledger(
+            months = 3,
+            now = YearMonth.of(2026, 12),
+        )
+
+        assertEquals(52, ledger.transactions.size)
+        assertEquals("2026-12-03 18:30:00", ledger.transactions.first().time)
+        assertEquals("2026-10-15 08:00:00", ledger.transactions.last().time)
+
+        assertEquals(CardBills.SOURCE_TRANSACTIONS, ledger.bills.source)
+        assertEquals(3, ledger.bills.months.size)
+        assertEquals(0.0, ledger.bills.months[0].amount, 0.001)
+        assertEquals(0, ledger.bills.months[0].count)
+        assertEquals(48.0, ledger.bills.months[1].amount, 0.001)
+        assertEquals(48, ledger.bills.months[1].count)
+        assertEquals(15.0, ledger.bills.months[2].amount, 0.001)
+        assertEquals(1, ledger.bills.months[2].count)
+
+        assertEquals(4, server.requestCount)
+        server.takeRequest()
+        server.takeRequest()
+        val req1 = server.takeRequest()
+        val req2 = server.takeRequest()
+        assertTrue(req1.path.orEmpty().contains("/business/thirdQuerSelfTrade"))
+        assertTrue(req2.path.orEmpty().contains("/business/thirdQuerSelfTrade"))
+        val body1 = Json.parseToJsonElement(req1.body.readUtf8()).jsonObject
+        val body2 = Json.parseToJsonElement(req2.body.readUtf8()).jsonObject
+        assertEquals("2026-10-01", body1["starttime"]?.jsonPrimitive?.content)
+        assertEquals("2026-12-31", body1["endtime"]?.jsonPrimitive?.content)
+        assertEquals("-1", body1["tradetype"]?.jsonPrimitive?.content)
+        assertEquals("50", body1["pageSize"]?.jsonPrimitive?.content)
+        assertEquals("0", body1["pageNumber"]?.jsonPrimitive?.content)
+        assertEquals("1", body2["pageNumber"]?.jsonPrimitive?.content)
+        assertEquals("-1", body2["tradetype"]?.jsonPrimitive?.content)
     }
 
     @Test

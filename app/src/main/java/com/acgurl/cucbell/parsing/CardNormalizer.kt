@@ -13,6 +13,7 @@ import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 
@@ -38,16 +39,40 @@ data class CardAccount(
     val hasVirtualCard: Boolean = false,
 )
 
+enum class CardBillsSource {
+    AUTO,
+    BILLS,
+    TRANSACTIONS,
+}
+
 @Serializable
 data class CardMonthlyBill(
     val month: String,
     val amount: Double,
+    val count: Int? = null,
 )
 
 @Serializable
 data class CardBills(
     val currency: String = "CNY",
+    val source: String = SOURCE_BILLS,
     val months: List<CardMonthlyBill> = emptyList(),
+) {
+    fun hasNonZeroAmount(): Boolean = months.any { abs(it.amount) >= 0.005 }
+
+    /** 旧缓存或上游接口返回全 0 且尚未经过流水汇总兜底时返回 true。 */
+    fun needsTransactionFallback(): Boolean =
+        months.isEmpty() || (source != SOURCE_TRANSACTIONS && !hasNonZeroAmount())
+
+    companion object {
+        const val SOURCE_BILLS = "bills"
+        const val SOURCE_TRANSACTIONS = "transactions"
+    }
+}
+
+data class CardLedger(
+    val bills: CardBills,
+    val transactions: List<CardTransaction>,
 )
 
 @Serializable
@@ -100,6 +125,12 @@ object CardNormalizer {
 
     private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     private val MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+
+    private val SUBSIDY_REGEX = Regex("""补助|补贴|津贴|餐补""")
+    private val RECHARGE_REGEX = Regex("""充值|圈存|存款|入账""")
+    private val TRANSFER_REGEX = Regex("""转账|转入|转出|划拨""")
+    private val CONSUMPTION_REFUND_REGEX = Regex("""冲正|退款|退费|撤销""")
+    private val CONSUMPTION_REGEX = Regex("""消费|扣款|扣费|缴费|水控|电控|淋浴|洗衣|饮水""")
 
     fun fenToYuan(fen: Double?): Double {
         if (fen == null || !fen.isFinite()) return 0.0
@@ -158,7 +189,81 @@ object CardNormalizer {
             val rawFen = values.getOrNull(index).asDoubleOrNull() ?: 0.0
             CardMonthlyBill(month = month, amount = fenToYuan(rawFen))
         }
-        return CardBills(currency = "CNY", months = items)
+        return CardBills(
+            currency = "CNY",
+            source = CardBills.SOURCE_BILLS,
+            months = items,
+        )
+    }
+
+    /**
+     * 按流水摘要与金额方向推断交易类型，用于本地全量流水筛选与月度消费汇总。
+     */
+    fun classifyTradeType(tx: CardTransaction): CardTradeType {
+        val label = listOfNotNull(tx.title, tx.merchant).joinToString(" ")
+        return when {
+            SUBSIDY_REGEX.containsMatchIn(label) -> CardTradeType.SUBSIDY
+            RECHARGE_REGEX.containsMatchIn(label) -> CardTradeType.RECHARGE
+            TRANSFER_REGEX.containsMatchIn(label) -> CardTradeType.TRANSFER
+            CONSUMPTION_REFUND_REGEX.containsMatchIn(label) -> CardTradeType.CONSUMPTION
+            CONSUMPTION_REGEX.containsMatchIn(label) -> CardTradeType.CONSUMPTION
+            tx.amount < 0.0 -> CardTradeType.CONSUMPTION
+            tx.amount > 0.0 -> CardTradeType.RECHARGE
+            else -> CardTradeType.CONSUMPTION
+        }
+    }
+
+    /**
+     * 按消费流水反推各月净消费额与消费笔数（仅计入消费及消费退款/冲正，不混入充值/补助/转账）。
+     */
+    fun aggregateMonthlyConsumption(
+        months: List<String>,
+        transactions: List<CardTransaction>,
+    ): CardBills {
+        class Bucket(var netFen: Long = 0L, var count: Int = 0)
+
+        val buckets = LinkedHashMap<String, Bucket>(months.size)
+        for (month in months) {
+            buckets[month] = Bucket()
+        }
+        for (tx in transactions) {
+            if (classifyTradeType(tx) != CardTradeType.CONSUMPTION) continue
+            val month = tx.time?.takeIf { it.length >= 7 }?.substring(0, 7) ?: continue
+            val bucket = buckets[month] ?: continue
+            bucket.netFen += (tx.amount * 100.0).roundToLong()
+            bucket.count += 1
+        }
+        val items = months.map { month ->
+            val bucket = buckets.getValue(month)
+            val spendingFen = (-bucket.netFen).coerceAtLeast(0L)
+            CardMonthlyBill(
+                month = month,
+                amount = spendingFen / 100.0,
+                count = bucket.count,
+            )
+        }
+        return CardBills(
+            currency = "CNY",
+            source = CardBills.SOURCE_TRANSACTIONS,
+            months = items,
+        )
+    }
+
+    fun sortTransactionsNewestFirst(transactions: List<CardTransaction>): List<CardTransaction> =
+        transactions.sortedWith(
+            compareByDescending<CardTransaction> { it.time.orEmpty() }
+                .thenByDescending { it.timestamp ?: Long.MIN_VALUE },
+        )
+
+    fun filterTransactions(
+        transactions: List<CardTransaction>,
+        from: String,
+        to: String,
+        type: CardTradeType,
+    ): List<CardTransaction> = transactions.filter { tx ->
+        val date = tx.time?.takeIf { it.length >= 10 }?.substring(0, 10) ?: return@filter false
+        if (date !in from..to) return@filter false
+        type == CardTradeType.ALL || classifyTradeType(tx) == type
     }
 
     fun normalizeTransaction(row: JsonObject): CardTransaction {

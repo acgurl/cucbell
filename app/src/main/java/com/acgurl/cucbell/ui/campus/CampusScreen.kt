@@ -18,11 +18,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -70,6 +72,7 @@ import com.acgurl.cucbell.util.Dates
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampusScreen(
+    onOpenCampusQr: () -> Unit = {},
     onOpenCard: () -> Unit,
     onOpenInet: () -> Unit,
     onOpenNotices: () -> Unit,
@@ -95,7 +98,7 @@ fun CampusScreen(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "校园卡 · 校园网流量 · 通知公告",
+                            text = "校园码 · 校园卡 · 校园网 · 公告",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -199,6 +202,14 @@ fun CampusScreen(
                     }
                 }
 
+                // Tier 0: 校园码高频主入口 Hero 卡
+                item(key = "campus_qr_hero") {
+                    CampusQrHeroCard(
+                        snapshot = snap,
+                        onClick = onOpenCampusQr,
+                    )
+                }
+
                 // Tier 1: 双列 Bento 速览
                 item(key = "campus_bento") {
                     CampusBentoRow(
@@ -251,6 +262,77 @@ fun CampusScreen(
             onOpenAttachment = { att -> viewModel.openAttachment(att, context) },
             onNeedsRenew = onNeedsRenew,
         )
+    }
+}
+
+@Composable
+private fun CampusQrHeroCard(
+    snapshot: CampusRepository.CampusSnapshot,
+    onClick: () -> Unit,
+) {
+    val defaultScene = snapshot.identityQrInfo?.scenes?.firstOrNull { it.status == 1 }
+        ?: snapshot.identityQrInfo?.scenes?.firstOrNull()
+    val subtitle = defaultScene?.name?.takeIf { it.isNotBlank() }
+        ?: "门禁通行 · 食堂消费 · 校医院就医"
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 76.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(46.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.QrCode2,
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.campus_qr_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BellPill(
+                text = "出示",
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

@@ -91,9 +91,16 @@
     <string name="notify_pending_alarm_title">有 %1$d 条早八闹钟待创建</string>
     <string name="notify_pending_alarm_body">点击打开应用，确认后手动创建到系统时钟</string>
 
-    <!-- 校园服务（校园卡 / 校园网 / 校园公告） -->
+    <!-- 校园服务（校园码 / 校园卡 / 校园网 / 校园公告） -->
     <string name="campus_title">校园服务</string>
     <string name="campus_refresh">刷新校园服务</string>
+    <string name="campus_qr_title">校园码</string>
+    <string name="campus_qr_shortcut_short">校园码</string>
+    <string name="campus_qr_shortcut_long">出示校园码</string>
+    <string name="campus_qr_open">出示校园码</string>
+    <string name="campus_qr_refresh">刷新校园码</string>
+    <string name="campus_qr_brightness_on">已调至最亮便于扫码</string>
+    <string name="campus_qr_brightness_off">点击调亮屏幕便于扫码</string>
     <string name="campus_card_title">校园卡</string>
     <string name="campus_inet_title">校园网流量</string>
     <string name="campus_notices_title">校园公告</string>

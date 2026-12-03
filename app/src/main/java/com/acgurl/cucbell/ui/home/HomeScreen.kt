@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
@@ -88,6 +89,7 @@ fun HomeScreen(
     onOpenLedger: () -> Unit,
     onOpenTodos: () -> Unit,
     onOpenTimetable: () -> Unit,
+    onOpenCampusQr: () -> Unit = {},
     onOpenCard: () -> Unit = {},
     onOpenInet: () -> Unit = {},
     onOpenNotices: () -> Unit = {},
@@ -123,10 +125,38 @@ fun HomeScreen(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
                 actions = {
+                    Surface(
+                        onClick = onOpenCampusQr,
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .defaultMinSize(minHeight = 36.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCode2,
+                                contentDescription = stringResource(R.string.campus_qr_open),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.campus_qr_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = { viewModel.refresh(context) },
                         enabled = !state.syncing,

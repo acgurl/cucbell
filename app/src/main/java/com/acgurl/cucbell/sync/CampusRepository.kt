@@ -8,13 +8,17 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.acgurl.cucbell.net.CardClient
 import com.acgurl.cucbell.net.CookieStore
+import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.CardAccount
 import com.acgurl.cucbell.parsing.CardBills
 import com.acgurl.cucbell.parsing.CardTradeType
+import com.acgurl.cucbell.parsing.CardTransaction
 import com.acgurl.cucbell.parsing.CardTransactionPage
+import com.acgurl.cucbell.parsing.IdentityQrCode
+import com.acgurl.cucbell.parsing.IdentityQrInfo
 import com.acgurl.cucbell.parsing.InetCenterData
 import com.acgurl.cucbell.parsing.InetDetailLogPage
 import com.acgurl.cucbell.parsing.InetHomeData
@@ -24,6 +28,7 @@ import com.acgurl.cucbell.parsing.NoticeColumn
 import com.acgurl.cucbell.parsing.NoticeDetail
 import com.acgurl.cucbell.parsing.NoticeItem
 import com.acgurl.cucbell.parsing.NoticePage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -49,6 +54,7 @@ class CampusRepository(
     private val cardClient: CardClient,
     private val inetClient: InetClient,
     private val portalClient: PortalClient,
+    private val identityQrCodeClient: IdentityQrCodeClient,
 ) {
 
     interface Persistence {
@@ -60,6 +66,7 @@ class CampusRepository(
     data class CampusSnapshot(
         val cardAccount: CardAccount? = null,
         val cardBills: CardBills? = null,
+        val cardTransactions: List<CardTransaction> = emptyList(),
         val cardUpdatedAt: Long? = null,
         val inetLoggedIn: Boolean = false,
         val inetHome: InetHomeData? = null,
@@ -70,9 +77,18 @@ class CampusRepository(
         val latestNotices: List<NoticeItem> = emptyList(),
         val noticesTotal: Int = 0,
         val noticesUpdatedAt: Long? = null,
+        val identityQrInfo: IdentityQrInfo? = null,
         val casNeedsRenew: Boolean = false,
         val lastError: String? = null,
-    )
+    ) {
+        fun needsCardLedgerBackfill(): Boolean {
+            if (cardAccount == null) return false
+            val bills = cardBills ?: return true
+            if (bills.needsTransactionFallback()) return true
+            val totalCount = bills.months.sumOf { it.count ?: 0 }
+            return cardTransactions.isEmpty() && (bills.hasNonZeroAmount() || totalCount > 0)
+        }
+    }
 
     data class OverviewRefreshReport(
         val cardError: Throwable? = null,
@@ -132,7 +148,8 @@ class CampusRepository(
         val snap = _snapshot.value
         val now = System.currentTimeMillis()
         val latest = maxOf(snap.cardUpdatedAt ?: 0L, snap.noticesUpdatedAt ?: 0L)
-        if (latest > 0L && now - latest < thresholdMillis) {
+        val needsBillFallback = snap.needsCardLedgerBackfill()
+        if (!needsBillFallback && latest > 0L && now - latest < thresholdMillis) {
             return@withContext null
         }
         refreshOverview(force = false)
@@ -149,6 +166,7 @@ class CampusRepository(
                 if (force) {
                     cardClient.clearSessionCache()
                     portalClient.clearSessionCache()
+                    identityQrCodeClient.clearSessionCache()
                 }
 
                 val shouldRefreshInet = _snapshot.value.inetLoggedIn ||
@@ -197,21 +215,32 @@ class CampusRepository(
     private suspend fun refreshCardInternal(includeBills: Boolean): CardAccount {
         return try {
             val account = cardClient.account()
-            val bills = if (includeBills) {
-                runCatching { cardClient.bills(6) }
-                    .onFailure { if (it is UpstreamException.SessionExpired) throw it }
-                    .getOrNull()
-            } else {
-                null
-            }
-            val now = System.currentTimeMillis()
+            val accountUpdatedAt = System.currentTimeMillis()
             updateSnapshot { current ->
                 current.copy(
                     cardAccount = account,
-                    cardBills = bills ?: current.cardBills,
-                    cardUpdatedAt = now,
+                    cardUpdatedAt = accountUpdatedAt,
                     casNeedsRenew = false,
                 )
+            }
+            if (includeBills) {
+                val ledger = runCatching { cardClient.ledger(6) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        if (it is UpstreamException.SessionExpired) throw it
+                    }
+                    .getOrNull()
+                if (ledger != null) {
+                    val ledgerUpdatedAt = System.currentTimeMillis()
+                    updateSnapshot { current ->
+                        current.copy(
+                            cardBills = ledger.bills,
+                            cardTransactions = ledger.transactions,
+                            cardUpdatedAt = ledgerUpdatedAt,
+                            casNeedsRenew = false,
+                        )
+                    }
+                }
             }
             account
         } catch (err: Throwable) {
@@ -501,6 +530,36 @@ class CampusRepository(
     fun resolvePortalUrl(raw: String?): String? = portalClient.resolveUrl(raw)
 
     fun noticeWebUrl(item: NoticeItem): String = portalClient.noticeWebUrl(item)
+
+    // ---- 校园身份二维码（校园码）----
+
+    suspend fun loadCampusQrCode(
+        sceneId: String? = null,
+        forcePageRefresh: Boolean = false,
+    ): IdentityQrCode = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            val qrCode = identityQrCodeClient.loadQrCode(
+                sceneQuery = sceneId,
+                forcePageRefresh = forcePageRefresh,
+            )
+            updateSnapshot { current ->
+                current.copy(
+                    identityQrInfo = qrCode.info,
+                    casNeedsRenew = false,
+                )
+            }
+            qrCode
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
 
     suspend fun clearAll() {
         noticeDetailCache.clear()

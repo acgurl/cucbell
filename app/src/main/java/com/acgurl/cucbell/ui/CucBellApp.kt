@@ -63,6 +63,7 @@ import androidx.navigation.compose.rememberNavController
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.campus.CampusQrScreen
 import com.acgurl.cucbell.ui.campus.CampusScreen
 import com.acgurl.cucbell.ui.campus.CardScreen
 import com.acgurl.cucbell.ui.campus.InetScreen
@@ -88,6 +89,7 @@ object Routes {
     const val CAMPUS = "campus"
     const val SETTINGS = "settings"
     const val LEDGER = "ledger"
+    const val CAMPUS_QR = "campus_qr"
     const val CAMPUS_CARD = "campus_card"
     const val CAMPUS_NET = "campus_net"
     const val CAMPUS_NET_WEB_LOGIN = "campus_net_web_login"
@@ -129,22 +131,34 @@ fun CucBellApp(
         contract = ActivityResultContracts.RequestPermission(),
     ) { /* 用户拒绝不重复弹窗；可在设置页手动开启 */ }
 
-    // 进入主界面后：场景化申请通知权限 + 响应通知深链
-    LaunchedEffect(showBottomBar, deepLinkTab) {
-        if (showBottomBar) {
-            if (!askedNotificationPermission) {
-                askedNotificationPermission = true
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted) {
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+    // 进入主界面后：场景化申请通知权限
+    LaunchedEffect(showBottomBar) {
+        if (showBottomBar && !askedNotificationPermission) {
+            askedNotificationPermission = true
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            if (deepLinkTab == MainActivity.TAB_TODOS) {
-                navController.navigateToTab(Routes.TODOS)
-                onConsumeDeepLink()
+        }
+    }
+
+    // 响应通知 / 桌面快捷方式深链（只要已完成启动且不在登录页即可跳转）
+    LaunchedEffect(currentRoute, deepLinkTab) {
+        if (currentRoute != null && currentRoute != Routes.SPLASH && currentRoute != Routes.LOGIN) {
+            when (deepLinkTab) {
+                MainActivity.TAB_TODOS -> {
+                    navController.navigateToTab(Routes.TODOS)
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_CAMPUS_QR -> {
+                    if (currentRoute != Routes.CAMPUS_QR) {
+                        navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
             }
         }
     }
@@ -229,6 +243,7 @@ fun CucBellApp(
                     onOpenLedger = { navController.navigate(Routes.LEDGER) },
                     onOpenTodos = { navController.navigateToTab(Routes.TODOS) },
                     onOpenTimetable = { navController.navigateToTab(Routes.TIMETABLE) },
+                    onOpenCampusQr = { navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true } },
                     onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) },
                     onOpenInet = { navController.navigate(Routes.CAMPUS_NET) },
                     onOpenNotices = { navController.navigate(Routes.CAMPUS_NOTICES) },
@@ -255,6 +270,7 @@ fun CucBellApp(
             }
             composable(Routes.CAMPUS) {
                 CampusScreen(
+                    onOpenCampusQr = { navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true } },
                     onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) },
                     onOpenInet = { navController.navigate(Routes.CAMPUS_NET) },
                     onOpenNotices = { navController.navigate(Routes.CAMPUS_NOTICES) },
@@ -265,9 +281,21 @@ fun CucBellApp(
                     },
                 )
             }
+            composable(Routes.CAMPUS_QR) {
+                CampusQrScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) { launchSingleTop = true } },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
             composable(Routes.CAMPUS_CARD) {
                 CardScreen(
                     onBack = { navController.popBackStack() },
+                    onOpenCampusQr = { navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true } },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }

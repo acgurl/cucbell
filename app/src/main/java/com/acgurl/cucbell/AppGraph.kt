@@ -7,6 +7,7 @@ import com.acgurl.cucbell.net.BkjwClient
 import com.acgurl.cucbell.net.CardClient
 import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.DataStoreCookiePersistence
+import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.PortalClient
@@ -47,6 +48,8 @@ object AppGraph {
     lateinit var inetClient: InetClient
         private set
     lateinit var portalClient: PortalClient
+        private set
+    lateinit var identityQrCodeClient: IdentityQrCodeClient
         private set
     lateinit var sessionGuard: SessionGuard
         private set
@@ -89,6 +92,7 @@ object AppGraph {
             cardClient = CardClient(businessClient, noSaveRedirectClient, cookieStore)
             inetClient = InetClient(businessClient, cookieStore)
             portalClient = PortalClient(businessClient)
+            identityQrCodeClient = IdentityQrCodeClient(businessClient)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
             campusRepository = CampusRepository(
                 persistence = DataStoreCampusPersistence(appContext),
@@ -96,6 +100,7 @@ object AppGraph {
                 cardClient = cardClient,
                 inetClient = inetClient,
                 portalClient = portalClient,
+                identityQrCodeClient = identityQrCodeClient,
             )
             sessionGuard = SessionGuard(probeClient)
             systemAlarmWriter = SystemAlarmWriter(appContext)

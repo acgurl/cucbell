@@ -130,6 +130,61 @@
    - `GET {redirect_uri}?code={wx_code}&state={state}`（`Referer: https://open.weixin.qq.com/`）
    - 若返回页面未直接种下 `CASTGC`/`TGC`，需继续跟随响应 HTML 中的 JS `location.href = "..."` 或 `<meta http-equiv="refresh" content="...;url=...">` 完成最终认证跳转。
 
+### 1.6 校园身份二维码页面与场景配置
+
+- **请求**：`GET https://sso.cuc.edu.cn/authserver/identityQrCode/getExIdentityQrCode.do`
+- **认证行为**：需携带有效 `sso.cuc.edu.cn` 登录会话 Cookie（`CASTGC` / `MOD_AUTH_CAS` 等）；未登录时 `302` 重定向至 `https://sso.cuc.edu.cn/authserver/login?service=...`。
+  - **注意**：本接口与 CAS 登录页同处于 `sso.cuc.edu.cn` 域名，判定登录失效必须检查 `/authserver/login` 路径或登录页 HTML 特征，不能仅凭域名是否为 `sso.cuc.edu.cn` 判断。
+- **响应格式**：服务端渲染 HTML（`text/html;charset=UTF-8`），核心业务状态与用户元数据以内联 `new Vue({ el: '#bodyContent', data() { return { ... } } })` 脚本形式下发（提取时需忽略 `// ...` 注释行）：
+
+| Vue `data()` 字段 | 类型 / 示例 | 含义 |
+| --- | --- | --- |
+| `enable` | `"1"` / `"0"` | 功能是否启用（`"0"` 时页面显示链接已失效） |
+| `userName` | 字符串 | 用户姓名 |
+| `userId` | 字符串 | 学工号 |
+| `userOrg` | 字符串 | 所属组织路径（如 `学生/本专科生/...`） |
+| `categoryName` | 字符串 | 身份类别（如 `本专科生`） |
+| `sex` | `"0"` / `"1"` | 性别编码（`"0"` 男，`"1"` 女） |
+| `helpDesc` | 字符串 | 帮助弹窗标题文案 |
+| `configDesc` | 字符串 | 页面顶部用途提示文案 |
+| `contextPathHtl` | `"/authserver/identityQrCode/getExIdentityQrCodePhoto.htl"` | 动态二维码生成接口路径 |
+| `usageLogEnable` | `"0"` / `"1"` | 使用记录功能开关（校方当前为 `"0"`） |
+| `tabList` | HTML 实体转义（`&quot;`）的 JSON 数组字符串 | 场景列表，元素字段见下表 |
+
+- **`tabList[]` 元素结构**：
+  - `wid`：场景唯一 ID（如 `"1167033975810387968"`，用于调用取码接口 `sceneWid`）
+  - `sceneName`：场景名称（如 `"通行·消费·就医"`）
+  - `qrcodeType`：二维码类型（如 `"identity"`）
+  - `sceneDesc`：主描述（如 `"可用于学校大门通行"`）
+  - `sceneDescList`：用途说明数组（如 `["可用于学校大门通行", "可用于学校食堂消费", "可用于校医院挂号就医"]`）
+  - `status`：状态整数（`1` 为启用）
+
+### 1.7 生成动态校园身份二维码图片
+
+- **请求**：`POST https://sso.cuc.edu.cn/authserver/identityQrCode/getExIdentityQrCodePhoto.htl`
+- **请求头**：
+  - `Content-Type: application/x-www-form-urlencoded; charset=UTF-8`
+  - `X-Requested-With: XMLHttpRequest`
+  - `Accept: application/json, text/javascript, */*; q=0.01`
+  - `Origin: https://sso.cuc.edu.cn`
+  - `Referer: https://sso.cuc.edu.cn/authserver/identityQrCode/getExIdentityQrCode.do`
+- **表单参数**：`sceneWid={wid}`（来自 `1.6` 页面 `tabList[].wid`）
+- **响应**：`application/json;charset=UTF-8`
+
+| `errcode` | 含义 | 其余响应字段 |
+| --- | --- | --- |
+| `"0"` | 生成成功 | `validTime`（整数秒，实测为 `15`）、`qrCodeImageBase64`（`data:image/png;base64,...`；实测为 400×400 8-bit RGB PNG，无静区、49×49 模块） |
+| `"666"` | 场景无效或暂不可用 | `validTime`、`qrCodeImageBase64` 为 `"data:image/png;base64,null"` |
+| `"999"` | 未登录会话、缺少 `sceneWid` 或请求上下文无效 | 无业务字段 |
+
+### 1.8 身份二维码使用记录接口（校方当前未启用）
+
+- **请求**：`POST https://sso.cuc.edu.cn/authserver/identityQrCode/getExIdentityQrCodeUsageLog.htl`
+- **请求体参数**（页面前端代码定义）：
+  - 外层预览：`searchType=out_log`
+  - 分页列表：`searchType=in_log`、`pageNumber`（1-based）、`pageSize=10`、`searchTime`（如 `"2026年12月"`）
+- **实测状态**：页面 `usageLogEnable` 当前固定为 `"0"`，直接调用该接口返回 `{"errcode":"999"}`，故本项目未开放对应查询命令。
+
 ---
 
 ## 二、本科教务与课表系统
@@ -440,6 +495,8 @@
 
 > [!NOTE]
 > `accstatus` 枚举：`1` 正常、`2` 挂失、`3` 冻结、`4` 注销、`5` 预售、`6` 人工冻结。`tradetype` 默认值：`-1` 全部、`1` 消费、`2` 充值、`3` 补助、`4` 转账。
+>
+> 实测上游 `/bill/queryUserMonthlybillHalfOfYear` 常返回空数组或全 0，且单页/单条件交易查询容易漏数据；客户端通过 `/business/thirdQuerSelfTrade`（`tradetype=-1`，近 6 个月自动翻页）一次性拉取完整流水账单，由客户端本地同步反推月度消费趋势并支撑下方交易流水的类型/时间筛选视图。
 
 ---
 

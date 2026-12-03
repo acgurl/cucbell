@@ -69,10 +69,17 @@ sealed class UpstreamException(message: String, cause: Throwable? = null) : Exce
 object LoginDetection {
 
     private val SSO_HOST = "sso.cuc.edu.cn"
+    private val CAS_LOGIN_URL_REGEX = Regex("""/authserver/login(?:\b|[?#])""", RegexOption.IGNORE_CASE)
 
     fun isSsoUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         return runCatching { java.net.URI(url.trim()).host?.lowercase() == SSO_HOST }.getOrDefault(false)
+    }
+
+    /** 判定 URL 是否为 CAS 登录页路径（用于 sso.cuc.edu.cn 同域业务接口，不能仅凭域名判定）。 */
+    fun isCasLoginUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return CAS_LOGIN_URL_REGEX.containsMatchIn(url)
     }
 
     /** 引擎 isLoginHtml 的三特征判定（登录表单 / 加密盐 / 登录标题）。 */

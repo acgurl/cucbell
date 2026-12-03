@@ -2,12 +2,20 @@ package com.acgurl.cucbell.net
 
 import com.acgurl.cucbell.parsing.CardAccount
 import com.acgurl.cucbell.parsing.CardBills
+import com.acgurl.cucbell.parsing.CardBillsSource
+import com.acgurl.cucbell.parsing.CardLedger
 import com.acgurl.cucbell.parsing.CardNormalizer
 import com.acgurl.cucbell.parsing.CardTradeType
 import com.acgurl.cucbell.parsing.CardTransactionPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,6 +34,8 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.YearMonth
+import kotlin.math.roundToLong
 
 /**
  * 校园卡服务大厅协议客户端（v2.0 D11，对照引擎 card.js 翻译）：
@@ -118,21 +128,124 @@ class CardClient(
         throw (lastError ?: UpstreamException.UpstreamFailure("校园卡账户查询失败"))
     }
 
-    suspend fun bills(months: Int = 6): CardBills {
+    suspend fun ledger(
+        months: Int = 6,
+        now: YearMonth = YearMonth.now(),
+    ): CardLedger {
         require(months in 1..12) { "账单月份数应为 1-12" }
-        val monthList = CardNormalizer.lastMonths(months)
-        val ctx = bootstrap()
-        val body = buildJsonObject {
-            put("startdate", monthList.first())
-            put("enddate", monthList.last())
-            put(
-                "dateArray",
-                JsonArray(monthList.map { JsonPrimitive(it) }),
-            )
-            put("openid", ctx.openid)
+        val monthList = CardNormalizer.lastMonths(months, now)
+        val from = YearMonth.parse(monthList.first()).atDay(1).toString()
+        val to = YearMonth.parse(monthList.last()).atEndOfMonth().toString()
+        val all = allTransactions(
+            from = from,
+            to = to,
+            type = CardTradeType.ALL,
+            pageSize = MAX_PAGE_SIZE,
+        )
+        val sorted = CardNormalizer.sortTransactionsNewestFirst(all.items)
+        val bills = CardNormalizer.aggregateMonthlyConsumption(monthList, sorted)
+        return CardLedger(
+            bills = bills,
+            transactions = sorted,
+        )
+    }
+
+    suspend fun bills(
+        months: Int = 6,
+        source: CardBillsSource = CardBillsSource.AUTO,
+        now: YearMonth = YearMonth.now(),
+    ): CardBills {
+        require(months in 1..12) { "账单月份数应为 1-12" }
+        val monthList = CardNormalizer.lastMonths(months, now)
+        if (source == CardBillsSource.TRANSACTIONS) {
+            return monthlyTotals(monthList)
         }
-        val resultData = postJson("/bill/queryUserMonthlybillHalfOfYear", body)
-        return CardNormalizer.normalizeBills(resultData, monthList)
+
+        val rawBills = try {
+            val ctx = bootstrap()
+            val body = buildJsonObject {
+                put("startdate", monthList.first())
+                put("enddate", monthList.last())
+                put(
+                    "dateArray",
+                    JsonArray(monthList.map { JsonPrimitive(it) }),
+                )
+                put("openid", ctx.openid)
+            }
+            val resultData = postJson("/bill/queryUserMonthlybillHalfOfYear", body)
+            CardNormalizer.normalizeBills(resultData, monthList)
+        } catch (err: CancellationException) {
+            throw err
+        } catch (err: UpstreamException.SessionExpired) {
+            throw err
+        } catch (err: Throwable) {
+            if (source == CardBillsSource.BILLS) throw err
+            null
+        }
+
+        if (source == CardBillsSource.BILLS) {
+            return rawBills!!
+        }
+        if (rawBills != null && rawBills.hasNonZeroAmount()) {
+            return rawBills
+        }
+        return monthlyTotals(monthList)
+    }
+
+    suspend fun monthlyTotals(months: List<String>): CardBills {
+        require(months.isNotEmpty()) { "缺少月份列表" }
+        val from = YearMonth.parse(months.first()).atDay(1).toString()
+        val to = YearMonth.parse(months.last()).atEndOfMonth().toString()
+        val all = allTransactions(
+            from = from,
+            to = to,
+            type = CardTradeType.CONSUMPTION,
+            pageSize = MAX_PAGE_SIZE,
+        )
+        return CardNormalizer.aggregateMonthlyConsumption(months, all.items)
+    }
+
+    suspend fun allTransactions(
+        from: String,
+        to: String,
+        type: CardTradeType = CardTradeType.ALL,
+        pageSize: Int = MAX_PAGE_SIZE,
+        maxPages: Int = MAX_AUTO_PAGES,
+    ): CardTransactionPage {
+        require(maxPages >= 1) { "最大页数应大于等于 1" }
+        val first = transactions(
+            from = from,
+            to = to,
+            type = type,
+            page = 1,
+            pageSize = pageSize,
+        )
+        if (first.totalPages <= 1 || first.items.isEmpty() || maxPages == 1) {
+            return first
+        }
+        val targetPages = minOf(first.totalPages, maxPages)
+        val sem = Semaphore(TX_FETCH_CONCURRENCY)
+        val restPages = coroutineScope {
+            (2..targetPages).map { p ->
+                async {
+                    sem.withPermit {
+                        transactions(
+                            from = from,
+                            to = to,
+                            type = type,
+                            page = p,
+                            pageSize = pageSize,
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+        val combined = first.items + restPages.flatMap { it.items }
+        val pageSum = combined.sumOf { (it.amount * 100.0).roundToLong() } / 100.0
+        return first.copy(
+            items = combined,
+            pageSum = pageSum,
+        )
     }
 
     suspend fun transactions(
@@ -143,7 +256,7 @@ class CardClient(
         pageSize: Int = 20,
     ): CardTransactionPage {
         require(page >= 1) { "页码应大于等于 1" }
-        require(pageSize in 1..50) { "每页条数应为 1-50" }
+        require(pageSize in 1..MAX_PAGE_SIZE) { "每页条数应为 1-$MAX_PAGE_SIZE" }
         val ctx = bootstrap()
         val resolvedType = resolveType(type, ctx.typeOptions)
         val body = buildJsonObject {
@@ -367,6 +480,9 @@ class CardClient(
 
     companion object {
         const val BASE_URL = "https://pcard.cuc.edu.cn/servicehall"
+        const val MAX_PAGE_SIZE = 50
+        const val MAX_AUTO_PAGES = 60
+        private const val TX_FETCH_CONCURRENCY = 3
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         internal fun extractParam(html: String?, name: String, plural: Boolean = false): String? {

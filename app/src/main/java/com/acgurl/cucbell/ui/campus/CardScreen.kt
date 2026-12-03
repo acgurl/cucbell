@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +77,7 @@ import kotlin.math.abs
 @Composable
 fun CardScreen(
     onBack: () -> Unit,
+    onOpenCampusQr: () -> Unit = {},
     onNeedsRenew: () -> Unit,
     viewModel: CardViewModel = viewModel(),
 ) {
@@ -111,6 +113,12 @@ fun CardScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenCampusQr) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = stringResource(R.string.campus_qr_open),
+                        )
+                    }
                     IconButton(
                         onClick = { viewModel.refreshAll(forceAccount = true) },
                         enabled = !state.refreshing,
@@ -201,7 +209,8 @@ fun CardScreen(
                     CardHeroSection(account = state.account)
                 }
 
-                state.bills?.takeIf { it.months.isNotEmpty() }?.let { bills ->
+                val bills = state.bills?.takeIf { it.months.isNotEmpty() }
+                if (bills != null) {
                     item(key = "card_monthly_bills") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BellSectionHeader(
@@ -209,6 +218,35 @@ fun CardScreen(
                                 accentColor = MaterialTheme.colorScheme.primary,
                             )
                             CardMonthlyBillsChart(bills = bills)
+                        }
+                    }
+                } else if (state.refreshing) {
+                    item(key = "card_monthly_bills_loading") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BellSectionHeader(
+                                title = "近 6 个月消费趋势",
+                                accentColor = MaterialTheme.colorScheme.primary,
+                            )
+                            BellCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "正在拉取近 6 个月完整账单…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -256,7 +294,7 @@ fun CardScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "正在查询交易流水…",
+                                text = "正在拉取近 6 个月完整账单…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -414,57 +452,99 @@ private fun CardHeroSection(account: CardAccount?) {
 @Composable
 private fun CardMonthlyBillsChart(bills: CardBills) {
     val maxAmount = bills.months.maxOfOrNull { abs(it.amount) }?.coerceAtLeast(1.0) ?: 1.0
+    val totalAmount = bills.months.sumOf { abs(it.amount) }
+    val totalCount = bills.months.sumOf { it.count ?: 0 }
+    val sourceLabel = when {
+        bills.source == CardBills.SOURCE_TRANSACTIONS && totalCount > 0 ->
+            "按消费流水汇总 · 共 $totalCount 笔"
+        bills.source == CardBills.SOURCE_TRANSACTIONS ->
+            "按消费流水汇总"
+        else ->
+            "月度账单统计"
+    }
     BellCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            bills.months.forEachIndexed { index, item ->
-                val ratio = (abs(item.amount) / maxAmount).toFloat().coerceIn(0.04f, 1f)
-                val isLatest = index == bills.months.lastIndex
-                val shortMonth = item.month.substringAfterLast('-').trimStart('0').ifEmpty { item.month } + "月"
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = if (item.amount == 0.0) "0" else "%.0f".format(abs(item.amount)),
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = if (isLatest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(72.dp),
-                        contentAlignment = Alignment.BottomCenter,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                bills.months.forEachIndexed { index, item ->
+                    val absAmount = abs(item.amount)
+                    val ratio = (absAmount / maxAmount).toFloat().coerceIn(0.04f, 1f)
+                    val isLatest = index == bills.months.lastIndex
+                    val shortMonth = item.month.substringAfterLast('-').trimStart('0').ifEmpty { item.month } + "月"
+                    val amountLabel = when {
+                        absAmount < 0.005 -> "0"
+                        absAmount < 10.0 -> "%.1f".format(absAmount)
+                        else -> "%.0f".format(absAmount)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        Text(
+                            text = amountLabel,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = if (isLatest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                        )
                         Box(
                             modifier = Modifier
-                                .width(22.dp)
-                                .height((72f * ratio).dp.coerceAtLeast(6.dp))
-                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                .background(
-                                    if (isLatest) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    },
-                                ),
+                                .fillMaxWidth()
+                                .height(72.dp),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(22.dp)
+                                    .height((72f * ratio).dp.coerceAtLeast(6.dp))
+                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                    .background(
+                                        if (isLatest) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        },
+                                    ),
+                            )
+                        }
+                        Text(
+                            text = shortMonth,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isLatest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = shortMonth,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isLatest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = sourceLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "合计 ¥${CardNormalizer.formatYuan(totalAmount)}",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }

@@ -86,6 +86,88 @@ class CampusNormalizersTest {
     }
 
     @Test
+    fun `CardNormalizer aggregates monthly consumption from transactions and keeps legacy cache compatible`() {
+        val months = listOf("2026-10", "2026-11", "2026-12")
+        val transactions = listOf(
+            CardTransaction(merchant = "一食堂", amount = -12.34, time = "2026-10-05 12:00:00"),
+            CardTransaction(merchant = "二食堂", amount = -5.66, time = "2026-10-20 18:00:00"),
+            CardTransaction(merchant = "退款", amount = 2.00, time = "2026-10-21 09:00:00"),
+            CardTransaction(merchant = "退款", amount = 5.00, time = "2026-11-10 08:00:00"),
+            CardTransaction(merchant = "历史消费", amount = -99.00, time = "2026-09-30 23:59:59"),
+            CardTransaction(merchant = "无时间记录", amount = -10.00, time = null),
+        )
+
+        val aggregated = CardNormalizer.aggregateMonthlyConsumption(months, transactions)
+        assertEquals(CardBills.SOURCE_TRANSACTIONS, aggregated.source)
+        assertEquals(3, aggregated.months.size)
+        assertEquals("2026-10", aggregated.months[0].month)
+        assertEquals(16.00, aggregated.months[0].amount, 0.001)
+        assertEquals(3, aggregated.months[0].count)
+
+        assertEquals("2026-11", aggregated.months[1].month)
+        assertEquals(0.0, aggregated.months[1].amount, 0.001)
+        assertEquals(0L, java.lang.Double.doubleToRawLongBits(aggregated.months[1].amount))
+        assertEquals(1, aggregated.months[1].count)
+
+        assertEquals("2026-12", aggregated.months[2].month)
+        assertEquals(0.0, aggregated.months[2].amount, 0.001)
+        assertEquals(0, aggregated.months[2].count)
+        assertFalse(aggregated.needsTransactionFallback())
+
+        val legacyJson = """{"currency":"CNY","months":[{"month":"2026-11","amount":0.0},{"month":"2026-12","amount":0.0}]}"""
+        val legacyBills = Json.decodeFromString<CardBills>(legacyJson)
+        assertEquals(CardBills.SOURCE_BILLS, legacyBills.source)
+        assertNull(legacyBills.months[0].count)
+        assertTrue(legacyBills.needsTransactionFallback())
+    }
+
+    @Test
+    fun `CardNormalizer classifies trade types, filters by date and type, and excludes non-consumption from monthly totals`() {
+        val consumption = CardTransaction(merchant = "一食堂", title = "POS消费", amount = -12.0, time = "2026-12-01 12:00:00", timestamp = 100L)
+        val refund = CardTransaction(merchant = "一食堂", title = "POS冲正退款", amount = 2.0, time = "2026-12-01 12:05:00", timestamp = 200L)
+        val recharge = CardTransaction(merchant = "微信", title = "银行转账充值", amount = 100.0, time = "2026-12-02 08:00:00", timestamp = 300L)
+        val subsidy = CardTransaction(merchant = "学校资助", title = "餐补发放", amount = 50.0, time = "2026-11-15 09:00:00", timestamp = 50L)
+        val transfer = CardTransaction(merchant = "电费转账", title = "转出", amount = -30.0, time = "2026-11-20 10:00:00", timestamp = 60L)
+        val fallbackOut = CardTransaction(merchant = "未知商户", title = null, amount = -3.5, time = "2026-12-03 07:00:00", timestamp = 400L)
+        val fallbackIn = CardTransaction(merchant = "未知入账", title = null, amount = 20.0, time = "2026-12-03 06:00:00", timestamp = 350L)
+
+        assertEquals(CardTradeType.CONSUMPTION, CardNormalizer.classifyTradeType(consumption))
+        assertEquals(CardTradeType.CONSUMPTION, CardNormalizer.classifyTradeType(refund))
+        assertEquals(CardTradeType.RECHARGE, CardNormalizer.classifyTradeType(recharge))
+        assertEquals(CardTradeType.SUBSIDY, CardNormalizer.classifyTradeType(subsidy))
+        assertEquals(CardTradeType.TRANSFER, CardNormalizer.classifyTradeType(transfer))
+        assertEquals(CardTradeType.CONSUMPTION, CardNormalizer.classifyTradeType(fallbackOut))
+        assertEquals(CardTradeType.RECHARGE, CardNormalizer.classifyTradeType(fallbackIn))
+
+        val mixed = listOf(consumption, refund, recharge, subsidy, transfer, fallbackOut, fallbackIn)
+        val sorted = CardNormalizer.sortTransactionsNewestFirst(mixed)
+        assertEquals(fallbackOut, sorted.first())
+        assertEquals(subsidy, sorted.last())
+
+        val decemberConsumption = CardNormalizer.filterTransactions(
+            transactions = sorted,
+            from = "2026-12-01",
+            to = "2026-12-31",
+            type = CardTradeType.CONSUMPTION,
+        )
+        assertEquals(listOf(fallbackOut, refund, consumption), decemberConsumption)
+
+        val novemberTransfers = CardNormalizer.filterTransactions(
+            transactions = sorted,
+            from = "2026-11-01",
+            to = "2026-11-30",
+            type = CardTradeType.TRANSFER,
+        )
+        assertEquals(listOf(transfer), novemberTransfers)
+
+        val bills = CardNormalizer.aggregateMonthlyConsumption(listOf("2026-11", "2026-12"), sorted)
+        assertEquals(0.0, bills.months[0].amount, 0.001)
+        assertEquals(0, bills.months[0].count)
+        assertEquals(13.50, bills.months[1].amount, 0.001)
+        assertEquals(3, bills.months[1].count)
+    }
+
+    @Test
     fun `InetNormalizer parses home, expandable product packages, center, detail log, and pay log`() {
         assertEquals(1024L * 1024 * 1024 * 50, InetNormalizer.parseTrafficBytes("50 GB"))
         assertEquals(512L * 1024 * 1024, InetNormalizer.parseTrafficBytes("512MB"))
