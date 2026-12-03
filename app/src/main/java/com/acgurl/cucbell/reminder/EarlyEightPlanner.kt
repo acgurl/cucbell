@@ -20,6 +20,7 @@ enum class AlarmPlanType(val wireValue: String) {
     EARLY_EIGHT(AlarmLedgerEntity.TYPE_EARLY_EIGHT),
     WEEKLY_EARLY_EIGHT(AlarmLedgerEntity.TYPE_WEEKLY_EARLY_EIGHT),
     TODO_ALARM(AlarmLedgerEntity.TYPE_TODO_ALARM),
+    EXAM_ALARM(AlarmLedgerEntity.TYPE_EXAM_ALARM),
 }
 
 data class AlarmPlan(
@@ -234,7 +235,11 @@ object EarlyEightPlanner {
             val pastDueMillis = nowEpoch - entry.triggerAtEpoch
 
             if (entry.status == AlarmLedgerEntity.STATUS_PENDING) {
-                if (entry.dedupKey !in desiredByKey) {
+                if (entry.type == AlarmLedgerEntity.TYPE_EXAM_ALARM) {
+                    if (pastDueMillis >= HOUSEKEEPING_AGE_MILLIS) {
+                        toExpireKeys.add(entry.dedupKey)
+                    }
+                } else if (entry.dedupKey !in desiredByKey) {
                     toRemovePendingKeys.add(entry.dedupKey)
                 }
                 continue
@@ -261,6 +266,9 @@ object EarlyEightPlanner {
                         if (entry.triggerAtEpoch > nowEpoch) {
                             toDismiss.add(entry)
                         }
+                    }
+                    AlarmLedgerEntity.TYPE_EXAM_ALARM -> {
+                        // 手动按需创建的考试闹钟不在早八规划集合内，绝不自动误删，仅走 48h 过期逻辑
                     }
                 }
             }

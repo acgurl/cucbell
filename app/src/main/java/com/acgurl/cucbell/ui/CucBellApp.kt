@@ -63,11 +63,15 @@ import androidx.navigation.compose.rememberNavController
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.campus.AcademicScreen
 import com.acgurl.cucbell.ui.campus.CampusQrScreen
 import com.acgurl.cucbell.ui.campus.CampusScreen
 import com.acgurl.cucbell.ui.campus.CardScreen
+import com.acgurl.cucbell.ui.campus.ClassroomsScreen
+import com.acgurl.cucbell.ui.campus.ExamsScreen
 import com.acgurl.cucbell.ui.campus.InetScreen
 import com.acgurl.cucbell.ui.campus.InetWebLoginScreen
+import com.acgurl.cucbell.ui.campus.LibraryScreen
 import com.acgurl.cucbell.ui.campus.NoticesScreen
 import com.acgurl.cucbell.ui.home.HomeScreen
 import com.acgurl.cucbell.ui.ledger.LedgerScreen
@@ -94,6 +98,10 @@ object Routes {
     const val CAMPUS_NET = "campus_net"
     const val CAMPUS_NET_WEB_LOGIN = "campus_net_web_login"
     const val CAMPUS_NOTICES = "campus_notices"
+    const val CAMPUS_EXAMS = "campus_exams"
+    const val CAMPUS_ACADEMIC = "campus_academic"
+    const val CAMPUS_LIBRARY = "campus_library"
+    const val CAMPUS_CLASSROOMS = "campus_classrooms"
 }
 
 private data class BottomTab(
@@ -156,6 +164,12 @@ fun CucBellApp(
                 MainActivity.TAB_CAMPUS_QR -> {
                     if (currentRoute != Routes.CAMPUS_QR) {
                         navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_EXAMS -> {
+                    if (currentRoute != Routes.CAMPUS_EXAMS) {
+                        navController.navigate(Routes.CAMPUS_EXAMS) { launchSingleTop = true }
                     }
                     onConsumeDeepLink()
                 }
@@ -247,6 +261,10 @@ fun CucBellApp(
                     onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) },
                     onOpenInet = { navController.navigate(Routes.CAMPUS_NET) },
                     onOpenNotices = { navController.navigate(Routes.CAMPUS_NOTICES) },
+                    onOpenExams = { navController.navigate(Routes.CAMPUS_EXAMS) { launchSingleTop = true } },
+                    onOpenAcademic = { navController.navigate(Routes.CAMPUS_ACADEMIC) { launchSingleTop = true } },
+                    onOpenLibrary = { navController.navigate(Routes.CAMPUS_LIBRARY) { launchSingleTop = true } },
+                    onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) { launchSingleTop = true } },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }
@@ -255,7 +273,9 @@ fun CucBellApp(
                 )
             }
             composable(Routes.TIMETABLE) {
-                TimetableScreen()
+                TimetableScreen(
+                    onOpenExams = { navController.navigate(Routes.CAMPUS_EXAMS) { launchSingleTop = true } },
+                )
             }
             composable(Routes.TODOS) {
                 TodosScreen(
@@ -274,6 +294,45 @@ fun CucBellApp(
                     onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) },
                     onOpenInet = { navController.navigate(Routes.CAMPUS_NET) },
                     onOpenNotices = { navController.navigate(Routes.CAMPUS_NOTICES) },
+                    onOpenExams = { navController.navigate(Routes.CAMPUS_EXAMS) },
+                    onOpenAcademic = { navController.navigate(Routes.CAMPUS_ACADEMIC) },
+                    onOpenLibrary = { navController.navigate(Routes.CAMPUS_LIBRARY) },
+                    onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS_EXAMS) {
+                ExamsScreen(
+                    onBack = { navController.popBackStack() },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS_ACADEMIC) {
+                AcademicScreen(
+                    onBack = { navController.popBackStack() },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS_LIBRARY) {
+                LibraryScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.CAMPUS_CLASSROOMS) {
+                ClassroomsScreen(
+                    onBack = { navController.popBackStack() },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }

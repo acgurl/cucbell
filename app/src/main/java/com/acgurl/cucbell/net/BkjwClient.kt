@@ -3,10 +3,13 @@ package com.acgurl.cucbell.net
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 教务（金智 jwapp）客户端（v2.0 D11，对照引擎 bkjw.js/timetable.js 同构翻译）。
@@ -26,13 +29,13 @@ class BkjwClient(
         isLenient = true
     }
 
-    @Volatile private var shellHtml: String? = null
+    private val shellHtmlByApp = ConcurrentHashMap<String, String>()
     @Volatile private var studentId: String? = null
     @Volatile private var currentTermCache: RawTermRow? = null
 
     /** 清理全部会话与学期缓存（登出、切换账号或重新登录后必须调用）。 */
     fun clearSessionCache() {
-        shellHtml = null
+        shellHtmlByApp.clear()
         studentId = null
         currentTermCache = null
     }
@@ -115,14 +118,172 @@ class BkjwClient(
             "xsdkkc",
         )
 
+    /** 全部学年学期列表（按 DM 降序）。 */
+    suspend fun allTerms(): List<RawTermRow> =
+        post<RawTermRow>(APP, "/modules/jshkcb/xnxqcx.do", mapOf("*order" to "-DM"), "xnxqcx")
+
+    /** 未排时间/地点课程（实践课、毕业设计等）。 */
+    suspend fun unscheduledCourseRows(termCode: String): List<RawUnscheduledCourseRow> =
+        post<RawUnscheduledCourseRow>(
+            APP,
+            "/modules/xskcb/xswpkc.do",
+            mapOf("XNXQDM" to termCode),
+            "xswpkc",
+        )
+
+    // ---- 考试安排（studentWdksapApp）----
+
+    suspend fun examRows(termCode: String): List<RawExamRow> {
+        val paramJson = buildJsonObject {
+            put("XNXQDM", termCode)
+            put("*order", "-KSRQ,-KSSJMS")
+        }.toString()
+        return post<RawExamRow>(
+            APP_EXAMS,
+            "/WdksapController/cxxsksap.do",
+            mapOf("requestParamStr" to paramJson),
+            "cxxsksap",
+        )
+    }
+
+    suspend fun unscheduledExamRows(termCode: String): List<RawUnscheduledExamRow> {
+        val pageSize = 100
+        val all = mutableListOf<RawUnscheduledExamRow>()
+        for (pageNumber in 1..10) {
+            val page = postPage<RawUnscheduledExamRow>(
+                APP_EXAMS,
+                "/modules/wdksap/cxwapdksrw.do",
+                mapOf(
+                    "XNXQDM" to termCode,
+                    "pageSize" to pageSize.toString(),
+                    "pageNumber" to pageNumber.toString(),
+                ),
+                "cxwapdksrw",
+            )
+            all.addAll(page.rows)
+            val total = page.totalSize
+            if (page.rows.isEmpty() || (total != null && all.size >= total) || page.rows.size < pageSize) {
+                break
+            }
+        }
+        return all
+    }
+
+    suspend fun examSummaryRow(termCode: String): RawExamSummaryRow? =
+        post<RawExamSummaryRow>(
+            APP_EXAMS,
+            "/modules/wdksap/cxwapdksrwtj.do",
+            mapOf("XNXQDM" to termCode),
+            "cxwapdksrwtj",
+        ).firstOrNull()
+
+    // ---- 成绩查询（cjcx）----
+
+    suspend fun gradeRows(): List<RawGradeRow> {
+        val pageSize = 100
+        val all = mutableListOf<RawGradeRow>()
+        for (pageNumber in 1..20) {
+            val page = postPage<RawGradeRow>(
+                APP_GRADES,
+                "/modules/cjcx/xscjcx.do",
+                mapOf(
+                    "querySetting" to "[]",
+                    "pageSize" to pageSize.toString(),
+                    "pageNumber" to pageNumber.toString(),
+                ),
+                "xscjcx",
+            )
+            all.addAll(page.rows)
+            val total = page.totalSize
+            if (page.rows.isEmpty() || (total != null && all.size >= total) || page.rows.size < pageSize) {
+                break
+            }
+        }
+        return all
+    }
+
+    // ---- 学业完成情况与培养方案（xywccx / jwpubapp）----
+
+    suspend fun academicProgram(): RawProgramRow? =
+        post<RawProgramRow>(
+            APP_PROGRESS,
+            "/modules/xywccx/cxxsscfa.do",
+            mapOf("SCLBDM" to "04"),
+            "cxxsscfa",
+        ).firstOrNull()
+
+    suspend fun academicGroups(
+        studentId: String,
+        programCode: String,
+        gradGradeCode: String,
+        termCode: String,
+    ): List<RawProgramGroupRow> =
+        post<RawProgramGroupRow>(
+            APP_PROGRESS,
+            "/modules/xywccx/cxscfakz.do",
+            mapOf(
+                "XH" to studentId,
+                "PYFADM" to programCode,
+                "BYNJDM" to gradGradeCode,
+                "SCLBDM" to "04",
+                "XNXQDM" to termCode,
+            ),
+            "cxscfakz",
+        )
+
+    suspend fun academicSelectedCredits(
+        studentId: String,
+        programCode: String,
+        gradGradeCode: String,
+        termCode: String,
+        groupType: String? = null,
+        groupId: String? = null,
+    ): RawGroupSelectedCreditRow? {
+        val params = linkedMapOf(
+            "XH" to studentId,
+            "PYFADM" to programCode,
+            "BYNJDM" to gradGradeCode,
+            "SCLBDM" to "04",
+            "XNXQDM" to termCode,
+        )
+        if (!groupType.isNullOrBlank()) params["KZLXDM"] = groupType
+        if (!groupId.isNullOrBlank()) params["KZH"] = groupId
+        return post<RawGroupSelectedCreditRow>(
+            APP_PROGRESS,
+            "/modules/xywccx/cxfakzyxxfgj.do",
+            params,
+            "cxfakzyxxfgj",
+        ).firstOrNull()
+    }
+
+    suspend fun programCourses(programCode: String): List<RawProgramCourseRow> =
+        post<RawProgramCourseRow>(
+            APP_PUBLIC,
+            "/modules/pyfa/kzkccx.do",
+            mapOf("PYFADM" to programCode),
+            "kzkccx",
+        )
+
     // ---- 协议执行核心（对齐引擎 bkjw.js postApp/postOnce/selectAppRole）----
+
+    private data class BkjwPageResult<T>(
+        val rows: List<T>,
+        val totalSize: Int?,
+    )
 
     private suspend inline fun <reified T> post(
         app: String,
         path: String,
         params: Map<String, String>,
         key: String,
-    ): List<T> {
+    ): List<T> = postPage<T>(app, path, params, key).rows
+
+    private suspend inline fun <reified T> postPage(
+        app: String,
+        path: String,
+        params: Map<String, String>,
+        key: String,
+    ): BkjwPageResult<T> {
         var roleRetried = false
         while (true) {
             val body = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
@@ -155,7 +316,7 @@ class BkjwClient(
     }
 
     /** 响应体校验（引擎 postOnce 后半段：HTTP 2xx / HTML / loginURL / code / extParams 全套判定）。 */
-    private suspend inline fun <reified T> postOnceChecked(response: Response, key: String): List<T> {
+    private suspend inline fun <reified T> postOnceChecked(response: Response, key: String): BkjwPageResult<T> {
         val text = asTransport { response.body.string() }
         val trimmed = text.trim()
         if (trimmed.startsWith("<")) {
@@ -188,13 +349,16 @@ class BkjwClient(
                 throw UpstreamException.UpstreamFailure(ext.msg ?: "教务接口返回失败")
             }
         }
-        return data.rows.orEmpty()
+        return BkjwPageResult(
+            rows = data.rows.orEmpty(),
+            totalSize = data.totalSize,
+        )
     }
 
-    /** 壳页 GET：学号/APPID 的载体，会话失效探测同 postOnce。 */
+    /** 壳页 GET：学号/APPID 的载体，按微应用隔离缓存。 */
     private suspend fun fetchShell(app: String = APP, forceRefresh: Boolean = false): String {
         if (!forceRefresh) {
-            shellHtml?.let { return it }
+            shellHtmlByApp[app]?.let { return it }
         }
         val request = Request.Builder().url(shellUrl(app)).get()
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -212,7 +376,7 @@ class BkjwClient(
                 throw UpstreamException.UpstreamFailure("教务壳页返回 HTTP ${it.code}")
             }
             extractStudentId(text)?.let { id -> studentId = id }
-            shellHtml = text
+            shellHtmlByApp[app] = text
             return text
         }
     }
@@ -287,6 +451,10 @@ class BkjwClient(
     companion object {
         const val ORIGIN = "https://bkjw.cuc.edu.cn"
         const val APP = "wdkb"
+        const val APP_EXAMS = "studentWdksapApp"
+        const val APP_GRADES = "cjcx"
+        const val APP_PROGRESS = "xywccx"
+        const val APP_PUBLIC = "jwpubapp"
 
         fun splitTerm(termCode: String): Pair<String, String> {
             val match = Regex("""^(\d{4})-(\d{4})-([12])$""").find(termCode)

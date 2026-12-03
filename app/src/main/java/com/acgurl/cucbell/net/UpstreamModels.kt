@@ -21,6 +21,7 @@ data class BkjwEnvelope<T>(
 @Serializable
 data class BkjwData<T>(
     val rows: List<T>? = null,
+    val totalSize: Int? = null,
     val extParams: BkjwExtParams? = null,
 )
 
@@ -216,4 +217,119 @@ data class RawLmsExam(
 @Serializable
 data class RawLmsExamsResponse(
     val exams: List<RawLmsExam>? = null,
+)
+
+/** xswpkc：未排时间/地点课程行 */
+@Serializable
+data class RawUnscheduledCourseRow(
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("KXH") val sectionNumber: String? = null,
+    @SerialName("XF") val credits: JsonPrimitive? = null,
+    @SerialName("XS") val hours: JsonPrimitive? = null,
+    @SerialName("SKZC") val weekBits: String? = null,
+    @SerialName("SKJS") val teachers: String? = null,
+    @SerialName("JXBID") val teachingClassId: String? = null,
+)
+
+/** cxxsksap：已排考课程行 */
+@Serializable
+data class RawExamRow(
+    @SerialName("KSMC") val examName: String? = null,
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("KSLXDM_DISPLAY") val examType: String? = null,
+    @SerialName("KSRQ") val examDate: String? = null,
+    @SerialName("KSSJMS") val examTimeDesc: String? = null,
+    @SerialName("JASMC") val room: String? = null,
+    @SerialName("ZWH") val seatNumber: JsonPrimitive? = null,
+    @SerialName("ZJJSXM") val invigilator: String? = null,
+    @SerialName("TSYYDM_DISPLAY") val specialReason: String? = null,
+)
+
+/** cxwapdksrw：未安排考试任务行 */
+@Serializable
+data class RawUnscheduledExamRow(
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("SKJS") val teachers: String? = null,
+    @SerialName("ZJJSXM") val invigilator: String? = null,
+    @SerialName("KSMC") val examName: String? = null,
+    @SerialName("XF") val credits: JsonPrimitive? = null,
+)
+
+/** cxwapdksrwtj：考试安排汇总行 */
+@Serializable
+data class RawExamSummaryRow(
+    @SerialName("KSMC") val examName: String? = null,
+    @SerialName("YAPKSKC") val scheduledCount: JsonPrimitive? = null,
+    @SerialName("WAPKSKC") val unscheduledCount: JsonPrimitive? = null,
+)
+
+/** xscjcx：学生成绩行（混合字段用 JsonPrimitive? 兼容数字与文本） */
+@Serializable
+data class RawGradeRow(
+    @SerialName("XNXQDM") val termCode: String? = null,
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("KXH") val sectionNumber: String? = null,
+    @SerialName("ZCJ") val score: JsonPrimitive? = null,
+    @SerialName("XFJD") val gradePoint: JsonPrimitive? = null,
+    @SerialName("XF") val credits: JsonPrimitive? = null,
+    @SerialName("XS") val hours: JsonPrimitive? = null,
+    @SerialName("KCLBDM_DISPLAY") val categoryDisplay: String? = null,
+    @SerialName("KCLBDM") val categoryCode: String? = null,
+    @SerialName("KCXZDM_DISPLAY") val natureDisplay: String? = null,
+    @SerialName("KCXZDM") val natureCode: String? = null,
+    @SerialName("SJKSRQ") val examDate: String? = null,
+    @SerialName("SFYX") val validFlag: JsonPrimitive? = null,
+    @SerialName("SFJG") val passedFlag: JsonPrimitive? = null,
+)
+
+/** cxxsscfa：学生培养方案概览行 */
+@Serializable
+data class RawProgramRow(
+    @SerialName("XH") val studentId: String? = null,
+    @SerialName("PYFADM") val programCode: String? = null,
+    @SerialName("PYFAMC") val programName: String? = null,
+    @SerialName("SCLBDM") val categoryCode: String? = null,
+    @SerialName("BYNJDM") val gradGradeCode: String? = null,
+    @SerialName("YQXF") val requiredCredits: JsonPrimitive? = null,
+    @SerialName("WCXF") val completedCredits: JsonPrimitive? = null,
+    @SerialName("XKXF") val selectedCredits: JsonPrimitive? = null,
+)
+
+/** cxscfakz：培养方案课组进度行 */
+@Serializable
+data class RawProgramGroupRow(
+    @SerialName("KZH") val groupId: String? = null,
+    @SerialName("KZM") val groupName: String? = null,
+    @SerialName("KZLXDM") val groupTypeCode: String? = null,
+    @SerialName("KZLXDM_DISPLAY") val groupTypeDisplay: String? = null,
+    @SerialName("KCLBDM_DISPLAY") val courseCategoryDisplay: String? = null,
+    @SerialName("YQXF") val requiredCredits: JsonPrimitive? = null,
+    @SerialName("WCXF") val completedCredits: JsonPrimitive? = null,
+    @SerialName("XKXF") val selectedCredits: JsonPrimitive? = null,
+    @SerialName("SFTG") val passedFlag: JsonPrimitive? = null,
+)
+
+/** cxfakzyxxfgj：已选学分统计行 */
+@Serializable
+data class RawGroupSelectedCreditRow(
+    @SerialName("XKXF") val selectedCredits: JsonPrimitive? = null,
+)
+
+/** kzkccx：培养方案课组内课程清单行 */
+@Serializable
+data class RawProgramCourseRow(
+    @SerialName("KCH") val courseCode: String? = null,
+    @SerialName("KCM") val courseName: String? = null,
+    @SerialName("XF") val credits: JsonPrimitive? = null,
+    @SerialName("XS") val hours: JsonPrimitive? = null,
+    @SerialName("KCXZDM_DISPLAY") val natureDisplay: String? = null,
+    @SerialName("KZM") val groupName: String? = null,
+    @SerialName("KZH") val groupId: String? = null,
+    @SerialName("XNXQ") val termCode: String? = null,
+    @SerialName("XNXQ_DISPLAY") val termDisplay: String? = null,
+    @SerialName("KKDWDM_DISPLAY") val departmentDisplay: String? = null,
 )

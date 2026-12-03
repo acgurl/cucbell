@@ -3,6 +3,7 @@ package com.acgurl.cucbell.ui.campus
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -49,6 +50,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.net.InetClient
+import com.acgurl.cucbell.net.UpstreamHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -247,6 +249,22 @@ fun InetWebLoginScreen(
                                             }
                                         }
                                         webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                view: WebView,
+                                                request: WebResourceRequest,
+                                            ): Boolean {
+                                                if (request.isForMainFrame) {
+                                                    val upgraded = UpstreamHttp.upgradeCucCleartextUrl(
+                                                        request.url.toString(),
+                                                    )
+                                                    if (upgraded != null) {
+                                                        view.loadUrl(upgraded)
+                                                        return true
+                                                    }
+                                                }
+                                                return false
+                                            }
+
                                             override fun onPageFinished(view: WebView, url: String?) {
                                                 super.onPageFinished(view, url)
                                                 canGoBack = view.canGoBack()

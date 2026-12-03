@@ -7,9 +7,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.acgurl.cucbell.net.CardClient
+import com.acgurl.cucbell.net.ClassroomClient
 import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
+import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.CardAccount
@@ -17,6 +19,8 @@ import com.acgurl.cucbell.parsing.CardBills
 import com.acgurl.cucbell.parsing.CardTradeType
 import com.acgurl.cucbell.parsing.CardTransaction
 import com.acgurl.cucbell.parsing.CardTransactionPage
+import com.acgurl.cucbell.parsing.ClassroomBuilding
+import com.acgurl.cucbell.parsing.ClassroomCalendar
 import com.acgurl.cucbell.parsing.IdentityQrCode
 import com.acgurl.cucbell.parsing.IdentityQrInfo
 import com.acgurl.cucbell.parsing.InetCenterData
@@ -24,6 +28,10 @@ import com.acgurl.cucbell.parsing.InetDetailLogPage
 import com.acgurl.cucbell.parsing.InetHomeData
 import com.acgurl.cucbell.parsing.InetPackagesSummary
 import com.acgurl.cucbell.parsing.InetPayLogPage
+import com.acgurl.cucbell.parsing.LibraryDatabase
+import com.acgurl.cucbell.parsing.LibraryDatabaseDetail
+import com.acgurl.cucbell.parsing.LibraryNewsPage
+import com.acgurl.cucbell.parsing.LibraryOverview
 import com.acgurl.cucbell.parsing.NoticeColumn
 import com.acgurl.cucbell.parsing.NoticeDetail
 import com.acgurl.cucbell.parsing.NoticeItem
@@ -55,6 +63,8 @@ class CampusRepository(
     private val inetClient: InetClient,
     private val portalClient: PortalClient,
     private val identityQrCodeClient: IdentityQrCodeClient,
+    private val libraryClient: LibraryClient,
+    private val classroomClient: ClassroomClient,
 ) {
 
     interface Persistence {
@@ -78,6 +88,9 @@ class CampusRepository(
         val noticesTotal: Int = 0,
         val noticesUpdatedAt: Long? = null,
         val identityQrInfo: IdentityQrInfo? = null,
+        val libraryOverview: LibraryOverview? = null,
+        val libraryUpdatedAt: Long? = null,
+        val classroomBuildings: List<ClassroomBuilding> = emptyList(),
         val casNeedsRenew: Boolean = false,
         val lastError: String? = null,
     ) {
@@ -94,6 +107,7 @@ class CampusRepository(
         val cardError: Throwable? = null,
         val inetError: Throwable? = null,
         val noticesError: Throwable? = null,
+        val libraryError: Throwable? = null,
     ) {
         val hasCasExpired: Boolean
             get() = cardError is UpstreamException.SessionExpired ||
@@ -108,6 +122,7 @@ class CampusRepository(
                     parts.add("校园网：${inetError.message ?: "刷新失败"}")
                 }
                 noticesError?.let { parts.add("公告：${it.message ?: "刷新失败"}") }
+                libraryError?.let { parts.add("图书馆：${it.message ?: "刷新失败"}") }
                 return parts.takeIf { it.isNotEmpty() }?.joinToString("；")
             }
     }
@@ -148,8 +163,9 @@ class CampusRepository(
         val snap = _snapshot.value
         val now = System.currentTimeMillis()
         val latest = maxOf(snap.cardUpdatedAt ?: 0L, snap.noticesUpdatedAt ?: 0L)
+        val libraryFresh = snap.libraryUpdatedAt != null && now - snap.libraryUpdatedAt < thresholdMillis
         val needsBillFallback = snap.needsCardLedgerBackfill()
-        if (!needsBillFallback && latest > 0L && now - latest < thresholdMillis) {
+        if (!needsBillFallback && libraryFresh && latest > 0L && now - latest < thresholdMillis) {
             return@withContext null
         }
         refreshOverview(force = false)
@@ -160,33 +176,50 @@ class CampusRepository(
             overviewMutex.withLock {
                 ensureLoaded()
                 cookieStore.ensureLoaded()
-                if (!cookieStore.hasSsoToken()) {
-                    return@withLock OverviewRefreshReport()
-                }
-                if (force) {
+                val hasSso = cookieStore.hasSsoToken()
+                if (force && hasSso) {
                     cardClient.clearSessionCache()
                     portalClient.clearSessionCache()
                     identityQrCodeClient.clearSessionCache()
                 }
 
-                val shouldRefreshInet = _snapshot.value.inetLoggedIn ||
-                    cookieStore.hasDomainCookies(INET_HOST)
+                val shouldRefreshInet = hasSso && (
+                    _snapshot.value.inetLoggedIn ||
+                        cookieStore.hasDomainCookies(INET_HOST)
+                    )
 
-                val (cardErr, inetErr, noticesErr) = coroutineScope {
-                    val cardJob = async { runCatching { refreshCardInternal(includeBills = true) }.exceptionOrNull() }
-                    val noticesJob = async { runCatching { refreshNoticesOverviewInternal() }.exceptionOrNull() }
+                val (cardErr, inetErr, noticesErr, libraryErr) = coroutineScope {
+                    val cardJob = if (hasSso) {
+                        async { runCatching { refreshCardInternal(includeBills = true) }.exceptionOrNull() }
+                    } else {
+                        null
+                    }
+                    val noticesJob = if (hasSso) {
+                        async { runCatching { refreshNoticesOverviewInternal() }.exceptionOrNull() }
+                    } else {
+                        null
+                    }
                     val inetJob = if (shouldRefreshInet) {
                         async { runCatching { refreshInetInternal() }.exceptionOrNull() }
                     } else {
                         null
                     }
-                    Triple(cardJob.await(), inetJob?.await(), noticesJob.await())
-                }
+                    val libraryJob = async {
+                        runCatching { refreshLibraryOverviewInternal() }.exceptionOrNull()
+                    }
+                    listOf(
+                        cardJob?.await(),
+                        inetJob?.await(),
+                        noticesJob?.await(),
+                        libraryJob.await(),
+                    )
+                }.let { Tuple4(it[0], it[1], it[2], it[3]) }
 
                 val report = OverviewRefreshReport(
                     cardError = cardErr,
                     inetError = inetErr,
                     noticesError = noticesErr,
+                    libraryError = libraryErr,
                 )
                 updateSnapshot { current ->
                     current.copy(
@@ -198,6 +231,8 @@ class CampusRepository(
                 report
             }
         }
+
+    private data class Tuple4<T>(val a: T, val b: T, val c: T, val d: T)
 
     // ---- 校园卡 ----
 
@@ -530,6 +565,84 @@ class CampusRepository(
     fun resolvePortalUrl(raw: String?): String? = portalClient.resolveUrl(raw)
 
     fun noticeWebUrl(item: NoticeItem): String = portalClient.noticeWebUrl(item)
+
+    // ---- 智慧图书馆（公开免登录）----
+
+    suspend fun refreshLibraryOverview(): LibraryOverview = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        refreshLibraryOverviewInternal()
+    }
+
+    private suspend fun refreshLibraryOverviewInternal(): LibraryOverview {
+        val overview = libraryClient.overview()
+        val now = System.currentTimeMillis()
+        updateSnapshot { current ->
+            current.copy(
+                libraryOverview = overview,
+                libraryUpdatedAt = now,
+            )
+        }
+        return overview
+    }
+
+    suspend fun loadLibraryNews(page: Int = 1, pageSize: Int = 15): LibraryNewsPage =
+        withContext(Dispatchers.IO) {
+            libraryClient.news(page = page, pageSize = pageSize)
+        }
+
+    suspend fun loadLibraryDatabases(): List<LibraryDatabase> =
+        withContext(Dispatchers.IO) {
+            libraryClient.databases()
+        }
+
+    suspend fun loadLibraryDatabaseDetail(dbId: String): LibraryDatabaseDetail =
+        withContext(Dispatchers.IO) {
+            libraryClient.databaseDetail(dbId)
+        }
+
+    // ---- 空闲教室 ----
+
+    suspend fun loadClassroomBuildings(forceRefresh: Boolean = false): List<ClassroomBuilding> =
+        withContext(Dispatchers.IO) {
+            ensureLoaded()
+            val cached = _snapshot.value.classroomBuildings
+            if (!forceRefresh && cached.isNotEmpty()) {
+                return@withContext cached
+            }
+            cookieStore.ensureLoaded()
+            try {
+                val buildings = classroomClient.buildings()
+                updateSnapshot { current ->
+                    current.copy(
+                        classroomBuildings = buildings,
+                        casNeedsRenew = false,
+                    )
+                }
+                buildings
+            } catch (err: Throwable) {
+                if (err is UpstreamException.SessionExpired) {
+                    updateSnapshot { it.copy(casNeedsRenew = true) }
+                }
+                throw err
+            } finally {
+                runCatching { cookieStore.flush() }
+            }
+        }
+
+    suspend fun loadClassroomCalendar(buildingId: String, date: String): ClassroomCalendar =
+        withContext(Dispatchers.IO) {
+            cookieStore.ensureLoaded()
+            try {
+                classroomClient.calendar(groupId = buildingId, date = date)
+            } catch (err: Throwable) {
+                if (err is UpstreamException.SessionExpired) {
+                    updateSnapshot { it.copy(casNeedsRenew = true) }
+                }
+                throw err
+            } finally {
+                runCatching { cookieStore.flush() }
+            }
+        }
 
     // ---- 校园身份二维码（校园码）----
 

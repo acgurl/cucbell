@@ -1,0 +1,236 @@
+package com.acgurl.cucbell.parsing
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * 超星智慧图书馆门户（ilib.cuc.edu.cn）模型与归一化。
+ */
+
+@Serializable
+data class LibraryRatio(
+    val current: Int,
+    val total: Int,
+) {
+    val remaining: Int get() = (total - current).coerceAtLeast(0)
+    val occupancyRate: Float
+        get() = if (total > 0) (current.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@Serializable
+data class LibraryOverview(
+    val occupancy: LibraryRatio? = null,
+    val seats: LibraryRatio? = null,
+    val avgTemperature: String? = null,
+)
+
+@Serializable
+data class LibraryNewsItem(
+    val id: String,
+    val title: String,
+    val url: String? = null,
+    val author: String? = null,
+    val publishTime: String? = null,
+    val coverUrl: String? = null,
+)
+
+@Serializable
+data class LibraryNewsPage(
+    val page: Int = 1,
+    val totalPages: Int = 1,
+    val totalRecords: Int = 0,
+    val items: List<LibraryNewsItem> = emptyList(),
+)
+
+@Serializable
+data class LibraryDatabase(
+    val id: String,
+    val name: String,
+    val aliases: String? = null,
+    val languages: String? = null,
+    val procurementModes: String? = null,
+    val resourceTypes: String? = null,
+    val disciplines: String? = null,
+    val trialStatus: String? = null,
+    val trialStartTime: String? = null,
+    val trialEndTime: String? = null,
+    val isNew: Boolean = false,
+)
+
+@Serializable
+data class LibraryDatabasePortal(
+    val title: String,
+    val url: String,
+    val sortNum: Int = 0,
+)
+
+@Serializable
+data class LibraryDatabaseDetail(
+    val id: String,
+    val name: String? = null,
+    val introText: String? = null,
+    val importantNotice: String? = null,
+    val instructions: String? = null,
+    val portals: List<LibraryDatabasePortal> = emptyList(),
+)
+
+object LibraryNormalizer {
+
+    private val RATIO_RE = Regex("""(\d+)\s*/\s*(\d+)""")
+
+    /** 解析 `"512/2800"` 比率字符串，容错空白与非法分母。 */
+    fun parseRatio(raw: String?): LibraryRatio? {
+        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val match = RATIO_RE.find(text) ?: return null
+        val current = match.groupValues[1].toIntOrNull() ?: return null
+        val total = match.groupValues[2].toIntOrNull() ?: return null
+        if (total < 0) return null
+        return LibraryRatio(current = current.coerceAtLeast(0), total = total)
+    }
+
+    /**
+     * 提取超星 engine2 `datas[]` 行内字段：
+     * 兼容 `{"value": "..."}` 对象与纯字符串两种格式。
+     */
+    fun extractEngineField(row: JsonObject?, fieldKey: String): String? {
+        val elem = row?.get(fieldKey) ?: return null
+        if (elem is JsonNull) return null
+        return when (elem) {
+            is JsonObject -> elem["value"].primitiveTextOrNull()
+            is JsonPrimitive -> elem.primitiveTextOrNull()
+            else -> null
+        }
+    }
+
+    fun parseEngineRatio(dataObj: JsonObject?): LibraryRatio? {
+        val rows = dataObj?.get("datas") as? JsonArray ?: return null
+        val first = rows.firstOrNull() as? JsonObject ?: return null
+        val raw = extractEngineField(first, "1") ?: return null
+        return parseRatio(raw)
+    }
+
+    fun parseAvgTemperature(dataObj: JsonObject?): String? {
+        val results = dataObj?.get("results") as? JsonArray ?: return null
+        val first = results.firstOrNull() as? JsonObject ?: return null
+        val fields = first["fields"] as? JsonArray ?: return null
+        for (item in fields) {
+            val obj = item as? JsonObject ?: continue
+            val key = obj["key"].primitiveTextOrNull()
+            if (key == "平均温度") {
+                return obj["value"].primitiveTextOrNull()
+            }
+        }
+        return null
+    }
+
+    fun parseNewsPage(dataObj: JsonObject?, fallbackPage: Int = 1): LibraryNewsPage {
+        val data = dataObj ?: JsonObject(emptyMap())
+        val page = data["pageNum"].primitiveIntOrNull() ?: fallbackPage
+        val totalPages = (data["totalPage"].primitiveIntOrNull() ?: 1).coerceAtLeast(1)
+        val totalRecords = data["totalRecords"].primitiveIntOrNull() ?: 0
+        val rows = data["datas"] as? JsonArray ?: JsonArray(emptyList())
+        val items = rows.mapIndexedNotNull { index, elem ->
+            val obj = elem as? JsonObject ?: return@mapIndexedNotNull null
+            val title = extractEngineField(obj, "102") ?: return@mapIndexedNotNull null
+            val url = extractEngineField(obj, "101")
+            val author = extractEngineField(obj, "103")
+            val publishTime = extractEngineField(obj, "104")
+            val coverUrl = extractEngineField(obj, "105")
+            val id = url ?: "$page-$index-$title"
+            LibraryNewsItem(
+                id = id,
+                title = title,
+                url = url,
+                author = author,
+                publishTime = publishTime,
+                coverUrl = coverUrl,
+            )
+        }
+        return LibraryNewsPage(
+            page = page,
+            totalPages = totalPages,
+            totalRecords = totalRecords,
+            items = items,
+        )
+    }
+
+    fun parseDatabases(dataArray: JsonArray?): List<LibraryDatabase> {
+        if (dataArray == null) return emptyList()
+        return dataArray.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"].primitiveTextOrNull() ?: return@mapNotNull null
+            val name = obj["dbName"].primitiveTextOrNull() ?: return@mapNotNull null
+            val newSign = obj["newSign"].primitiveTextOrNull()
+            LibraryDatabase(
+                id = id,
+                name = name,
+                aliases = obj["dbAliases"].primitiveTextOrNull(),
+                languages = obj["languagesNames"].primitiveTextOrNull(),
+                procurementModes = obj["procurementModesNames"].primitiveTextOrNull(),
+                resourceTypes = obj["resTypeNames"].primitiveTextOrNull(),
+                disciplines = obj["disciplineNames"].primitiveTextOrNull(),
+                trialStatus = obj["trialStatus"].primitiveTextOrNull(),
+                trialStartTime = obj["trialStartTime"].primitiveTextOrNull(),
+                trialEndTime = obj["trialEndTime"].primitiveTextOrNull(),
+                isNew = newSign == "1" || newSign.equals("true", ignoreCase = true),
+            )
+        }
+    }
+
+    fun parseDatabaseDetail(
+        dbId: String,
+        dbObj: JsonObject?,
+        portalsArray: JsonArray?,
+    ): LibraryDatabaseDetail {
+        val name = dbObj?.get("dbName").primitiveTextOrNull()
+        val dbIntroElem = dbObj?.get("dbIntro")
+        var introHtml: String? = null
+        var noticeHtml: String? = null
+        var instructionsHtml: String? = null
+        when (dbIntroElem) {
+            is JsonPrimitive -> introHtml = dbIntroElem.primitiveTextOrNull()
+            is JsonObject -> {
+                introHtml = dbIntroElem["dbIntro"].primitiveTextOrNull()
+                noticeHtml = dbIntroElem["importantNotification"].primitiveTextOrNull()
+                instructionsHtml = dbIntroElem["instructions"].primitiveTextOrNull()
+            }
+            else -> Unit
+        }
+
+        val portals = (portalsArray ?: JsonArray(emptyList())).mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val url = obj["dbUrl"].primitiveTextOrNull() ?: return@mapNotNull null
+            val title = obj["title"].primitiveTextOrNull() ?: "访问入口"
+            val sortNum = obj["sortNum"].primitiveIntOrNull() ?: 0
+            LibraryDatabasePortal(title = title, url = url, sortNum = sortNum)
+        }.sortedBy { it.sortNum }
+
+        return LibraryDatabaseDetail(
+            id = dbId,
+            name = name,
+            introText = htmlToPlainText(introHtml).takeIf { it.isNotBlank() },
+            importantNotice = htmlToPlainText(noticeHtml).takeIf { it.isNotBlank() },
+            instructions = htmlToPlainText(instructionsHtml).takeIf { it.isNotBlank() },
+            portals = portals,
+        )
+    }
+}
+
+private fun JsonElement?.primitiveTextOrNull(): String? {
+    if (this == null || this is JsonNull) return null
+    val prim = this as? JsonPrimitive ?: return null
+    val content = prim.contentOrNull?.trim() ?: return null
+    return content.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+}
+
+private fun JsonElement?.primitiveIntOrNull(): Int? {
+    if (this == null || this is JsonNull) return null
+    val prim = this as? JsonPrimitive ?: return null
+    return prim.intOrNull ?: prim.contentOrNull?.trim()?.toIntOrNull()
+}

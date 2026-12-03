@@ -5,10 +5,12 @@ import com.acgurl.cucbell.data.db.AppDatabase
 import com.acgurl.cucbell.data.settings.SettingsRepository
 import com.acgurl.cucbell.net.BkjwClient
 import com.acgurl.cucbell.net.CardClient
+import com.acgurl.cucbell.net.ClassroomClient
 import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.DataStoreCookiePersistence
 import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
+import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.SessionGuard
@@ -16,7 +18,9 @@ import com.acgurl.cucbell.net.UpstreamHttp
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
 import com.acgurl.cucbell.reminder.SystemAlarmWriter
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
+import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
+import com.acgurl.cucbell.sync.DataStoreAcademicPersistence
 import com.acgurl.cucbell.sync.DataStoreCampusPersistence
 import com.acgurl.cucbell.sync.SyncCoordinator
 import com.acgurl.cucbell.sync.SyncScheduler
@@ -51,6 +55,10 @@ object AppGraph {
         private set
     lateinit var identityQrCodeClient: IdentityQrCodeClient
         private set
+    lateinit var libraryClient: LibraryClient
+        private set
+    lateinit var classroomClient: ClassroomClient
+        private set
     lateinit var sessionGuard: SessionGuard
         private set
     lateinit var systemAlarmWriter: SystemAlarmWriter
@@ -62,6 +70,8 @@ object AppGraph {
     lateinit var todoDetailRepository: TodoDetailRepository
         private set
     lateinit var campusRepository: CampusRepository
+        private set
+    lateinit var academicRepository: AcademicRepository
         private set
     lateinit var syncCoordinator: SyncCoordinator
         private set
@@ -86,6 +96,7 @@ object AppGraph {
             val businessClient = UpstreamHttp.newClient(cookieStore, followRedirects = true)
             val noSaveRedirectClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = true)
             val probeClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = false)
+            val publicClient = UpstreamHttp.newClient(CookieJar.NO_COOKIES, followRedirects = true)
 
             bkjwClient = BkjwClient(businessClient)
             lmsClient = LmsClient(businessClient)
@@ -93,6 +104,8 @@ object AppGraph {
             inetClient = InetClient(businessClient, cookieStore)
             portalClient = PortalClient(businessClient)
             identityQrCodeClient = IdentityQrCodeClient(businessClient)
+            libraryClient = LibraryClient(publicClient)
+            classroomClient = ClassroomClient(businessClient)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
             campusRepository = CampusRepository(
                 persistence = DataStoreCampusPersistence(appContext),
@@ -101,6 +114,13 @@ object AppGraph {
                 inetClient = inetClient,
                 portalClient = portalClient,
                 identityQrCodeClient = identityQrCodeClient,
+                libraryClient = libraryClient,
+                classroomClient = classroomClient,
+            )
+            academicRepository = AcademicRepository(
+                persistence = DataStoreAcademicPersistence(appContext),
+                cookieStore = cookieStore,
+                bkjwClient = bkjwClient,
             )
             sessionGuard = SessionGuard(probeClient)
             systemAlarmWriter = SystemAlarmWriter(appContext)

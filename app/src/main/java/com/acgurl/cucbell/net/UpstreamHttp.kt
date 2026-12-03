@@ -3,6 +3,8 @@ package com.acgurl.cucbell.net
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -41,7 +43,44 @@ object UpstreamHttp {
                 }
                 chain.proceed(builder.build())
             }
+            .addNetworkInterceptor { chain ->
+                val req = chain.request()
+                val resp = chain.proceed(req)
+                upgradeCleartextRedirectResponse(req, resp)
+            }
             .build()
+
+    /** 将学校域（cuc.edu.cn / *.cuc.edu.cn）默认端口的明文 http:// 链接升级为 https://。 */
+    fun upgradeCucCleartextUrl(url: String): String? {
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        if (parsed.scheme != "http" || parsed.port != 80) return null
+        val host = parsed.host.lowercase()
+        if (host != "cuc.edu.cn" && !host.endsWith(".cuc.edu.cn")) return null
+        return parsed.newBuilder().scheme("https").port(443).build().toString()
+    }
+
+    /** 若 HTTPS 请求收到降级至同主机或 *.cuc.edu.cn 默认端口的 http:// 重定向，升级为 https://。 */
+    internal fun upgradeCleartextRedirectUrl(requestUrl: HttpUrl, location: String): String? {
+        if (!requestUrl.isHttps) return null
+        val resolved = requestUrl.resolve(location) ?: return null
+        if (resolved.scheme != "http" || resolved.port != 80) return null
+        val host = resolved.host.lowercase()
+        if (!host.equals(requestUrl.host, ignoreCase = true) &&
+            host != "cuc.edu.cn" &&
+            !host.endsWith(".cuc.edu.cn")
+        ) {
+            return null
+        }
+        return resolved.newBuilder().scheme("https").port(443).build().toString()
+    }
+
+    /** 仅替换重定向响应的 Location 头为 HTTPS，保留 Set-Cookie 与响应体。 */
+    internal fun upgradeCleartextRedirectResponse(request: Request, response: Response): Response {
+        if (!response.isRedirect) return response
+        val location = response.header("Location") ?: return response
+        val upgraded = upgradeCleartextRedirectUrl(request.url, location) ?: return response
+        return response.newBuilder().header("Location", upgraded).build()
+    }
 
     /** 主线程安全：网络一律 IO 调度（android-native-dev 规范 §3.3）。 */
     suspend fun execute(client: OkHttpClient, request: Request): Response =

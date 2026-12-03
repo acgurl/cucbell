@@ -9,6 +9,7 @@ import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.RawTermConfigRow
 import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.parsing.AcademicNormalizer
 import com.acgurl.cucbell.parsing.compareSlots
 import com.acgurl.cucbell.parsing.dedupeSlots
 import com.acgurl.cucbell.parsing.groupCourses
@@ -26,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * 同步编排（设计 §5.1 / §5.2 / §5.3 / §10）：
@@ -105,6 +108,9 @@ class SyncCoordinator(
                     val studentId = bkjwClient.resolveStudentId()
                     val profileRow = studentId?.let { runCatching { bkjwClient.profile(it) }.getOrNull() }
                     val adjustRows = runCatching { bkjwClient.adjustmentRows(termCode) }.getOrDefault(emptyList())
+                    val unscheduledRows = runCatching { bkjwClient.unscheduledCourseRows(termCode) }
+                        .getOrDefault(emptyList())
+                    val unscheduledCourses = unscheduledRows.mapNotNull(AcademicNormalizer::normalizeUnscheduledCourse)
 
                     val slots = dedupeSlots(scheduleRows.map(::normalizeScheduleRow))
                         .sortedWith(::compareSlots)
@@ -148,6 +154,13 @@ class SyncCoordinator(
                     )
                     syncStateDao.upsert(
                         SyncStateEntity(SyncStateEntity.KEY_LAST_TERM_CODE, termCode, now),
+                    )
+                    syncStateDao.upsert(
+                        SyncStateEntity(
+                            SyncStateEntity.KEY_UNSCHEDULED_COURSES_JSON,
+                            Json.encodeToString(unscheduledCourses),
+                            now,
+                        ),
                     )
                     timetableOk = true
                     AppLog.i(

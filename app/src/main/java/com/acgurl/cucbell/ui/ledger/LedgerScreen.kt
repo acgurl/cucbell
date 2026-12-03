@@ -344,7 +344,9 @@ private fun LedgerKpiRow(
     archivedCount: Int,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BellKpiTile(
@@ -367,7 +369,9 @@ private fun LedgerKpiRow(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
         BellKpiTile(
             title = "已创建",
@@ -385,7 +389,9 @@ private fun LedgerKpiRow(
                 MaterialTheme.colorScheme.onSurface
             },
             accentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
         BellKpiTile(
             title = "已归档",
@@ -395,7 +401,9 @@ private fun LedgerKpiRow(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
             accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
     }
 }
@@ -469,6 +477,7 @@ private fun LedgerEntryCard(
         AlarmLedgerEntity.TYPE_EARLY_EIGHT -> "滚动早八"
         AlarmLedgerEntity.TYPE_WEEKLY_EARLY_EIGHT -> "每周循环"
         AlarmLedgerEntity.TYPE_TODO_ALARM -> "重要待办"
+        AlarmLedgerEntity.TYPE_EXAM_ALARM -> "考前提醒"
         else -> entry.type
     }
 

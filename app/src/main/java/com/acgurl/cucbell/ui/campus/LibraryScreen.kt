@@ -1,0 +1,605 @@
+package com.acgurl.cucbell.ui.campus
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.parsing.LibraryDatabase
+import com.acgurl.cucbell.parsing.LibraryNewsItem
+import com.acgurl.cucbell.parsing.LibraryOverview
+import com.acgurl.cucbell.ui.components.BellCard
+import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.tabular
+import com.acgurl.cucbell.util.Dates
+
+/**
+ * 智慧图书馆详情页（实时在馆人数 / 座位余量 / 室温 + 馆内资讯 + 数据库导航）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    onBack: () -> Unit,
+    viewModel: LibraryViewModel = viewModel(),
+) {
+    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.campus_library_title),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        state.updatedAt?.let { ts ->
+                            Text(
+                                text = "更新于 ${Dates.formatLocalDateTime(ts)}",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = viewModel::refresh,
+                        enabled = !state.refreshing,
+                    ) {
+                        if (state.refreshing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新图书馆数据")
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (!state.statusMessage.isNullOrBlank()) {
+                    item(key = "status_msg") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = state.statusMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = viewModel::clearStatusMessage) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "关闭提示",
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "library_hero") {
+                    LibraryOverviewHeroCard(overview = state.overview)
+                }
+
+                item(key = "library_tabs") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val tabs = listOf(
+                            LibraryTab.NEWS to "馆内资讯",
+                            LibraryTab.DATABASES to "数据库导航",
+                        )
+                        tabs.forEachIndexed { index, (tab, label) ->
+                            SegmentedButton(
+                                selected = state.activeTab == tab,
+                                onClick = { viewModel.selectTab(tab) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
+                            ) {
+                                Text(text = label, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                if (state.activeTab == LibraryTab.NEWS) {
+                    if (state.newsItems.isEmpty() && !state.refreshing) {
+                        item(key = "news_empty") {
+                            BellCard {
+                                BellEmptyState(
+                                    icon = Icons.Default.LocalLibrary,
+                                    title = "暂无馆内资讯",
+                                    subtitle = "下拉刷新获取最新图书馆公告与讲座信息",
+                                )
+                            }
+                        }
+                    } else {
+                        item(key = "news_card") {
+                            LibraryNewsListCard(
+                                items = state.newsItems,
+                                onOpenItem = { item -> viewModel.openUrl(item.url, context) },
+                            )
+                        }
+                        if (state.newsPage < state.newsTotalPages) {
+                            item(key = "load_more_news") {
+                                OutlinedButton(
+                                    onClick = viewModel::loadMoreNews,
+                                    enabled = !state.loadingMoreNews,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    if (state.loadingMoreNews) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                    Text("加载更多资讯")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "db_search") {
+                        OutlinedTextField(
+                            value = state.dbSearchQuery,
+                            onValueChange = viewModel::updateDbSearch,
+                            placeholder = { Text("搜索数据库名称、别名或学科") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (state.dbSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.updateDbSearch("") }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "清除搜索")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    if (!state.databasesLoaded) {
+                        item(key = "db_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else if (state.filteredDatabases.isEmpty()) {
+                        item(key = "db_empty") {
+                            BellCard {
+                                BellEmptyState(
+                                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                                    title = "未找到匹配的数据库",
+                                    subtitle = "可尝试更换关键词或清除筛选",
+                                )
+                            }
+                        }
+                    } else {
+                        items(state.filteredDatabases, key = { it.id }) { db ->
+                            DatabaseRowCard(
+                                db = db,
+                                onClick = { viewModel.openDatabase(db) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    state.selectedDatabase?.let { db ->
+        DatabaseDetailSheet(
+            db = db,
+            loadState = state.detailLoadState,
+            onOpenUrl = { url -> viewModel.openUrl(url, context) },
+            onDismiss = viewModel::closeDatabaseDetail,
+        )
+    }
+}
+
+@Composable
+private fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "图书馆实时运行",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                overview?.avgTemperature?.takeIf { it.isNotBlank() }?.let { temp ->
+                    BellPill(
+                        text = "$temp °C",
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Thermostat,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        },
+                    )
+                }
+            }
+
+            if (overview == null) {
+                Text(
+                    text = "下拉刷新获取实时在馆人数与空座状态",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                )
+            } else {
+                overview.occupancy?.let { occ ->
+                    RatioProgressBlock(
+                        label = "在馆人数",
+                        valueText = "${occ.current} / ${occ.total}",
+                        progress = occ.occupancyRate,
+                    )
+                }
+                overview.seats?.let { seats ->
+                    RatioProgressBlock(
+                        label = "座位占用（余 ${seats.remaining} 座）",
+                        valueText = "${seats.current} / ${seats.total}",
+                        progress = seats.occupancyRate,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatioProgressBlock(
+    label: String,
+    valueText: String,
+    progress: Float,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp),
+        )
+    }
+}
+
+@Composable
+private fun LibraryNewsListCard(
+    items: List<LibraryNewsItem>,
+    onOpenItem: (LibraryNewsItem) -> Unit,
+) {
+    BellCard {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            items.forEachIndexed { index, item ->
+                Surface(
+                    onClick = { onOpenItem(item) },
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = listOfNotNull(item.author, item.publishTime).joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (index < items.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DatabaseRowCard(
+    db: LibraryDatabase,
+    onClick: () -> Unit,
+) {
+    BellCard(onClick = onClick) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = db.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (db.isNew) {
+                    BellPill(
+                        text = "新",
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+            db.aliases?.takeIf { it.isNotBlank() }?.let { alias ->
+                Text(
+                    text = alias,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                db.languages?.let {
+                    BellPill(
+                        text = it,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                db.resourceTypes?.let {
+                    BellPill(
+                        text = it,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                db.procurementModes?.let {
+                    BellPill(
+                        text = it,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatabaseDetailSheet(
+    db: LibraryDatabase,
+    loadState: DatabaseDetailLoadState,
+    onOpenUrl: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = db.name,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            when (loadState) {
+                is DatabaseDetailLoadState.Loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+                is DatabaseDetailLoadState.Error -> {
+                    Text(
+                        text = loadState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                is DatabaseDetailLoadState.Loaded -> {
+                    val detail = loadState.detail
+                    detail.importantNotice?.let { notice ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                    detail.introText?.let { intro ->
+                        Text(
+                            text = intro,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    detail.instructions?.let { inst ->
+                        Text(
+                            text = "使用说明：$inst",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (detail.portals.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            detail.portals.forEach { portal ->
+                                Button(
+                                    onClick = { onOpenUrl(portal.url) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = portal.title)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}

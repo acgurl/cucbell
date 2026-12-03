@@ -106,4 +106,8 @@
     <string name="campus_notices_title">校园公告</string>
     <string name="campus_notices_all">全部公告</string>
     <string name="campus_inet_web_login_title">网页登录校园网</string>
+    <string name="campus_exams_title">考试安排</string>
+    <string name="campus_academic_title">成绩与学业</string>
+    <string name="campus_library_title">智慧图书馆</string>
+    <string name="campus_classrooms_title">空闲教室</string>
 </resources>

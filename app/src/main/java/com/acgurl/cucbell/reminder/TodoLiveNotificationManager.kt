@@ -18,6 +18,7 @@ import com.acgurl.cucbell.BellApplication
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.util.AppLog
 
 /**
@@ -30,6 +31,7 @@ import com.acgurl.cucbell.util.AppLog
 object TodoLiveNotificationManager {
 
     const val EXTRA_TODO_ID = "cucbell_live_todo_id"
+    const val EXTRA_EXAM_ID = "cucbell_live_exam_id"
     const val EXTRA_END_AT_EPOCH = "cucbell_live_end_at_epoch"
     const val EXTRA_IS_PREVIEW = "cucbell_live_is_preview"
 
@@ -186,6 +188,129 @@ object TodoLiveNotificationManager {
         )
     }
 
+    fun postExamReminder(
+        context: Context,
+        exam: ExamItem,
+        liveUpdatesEnabled: Boolean,
+        nowEpoch: Long = System.currentTimeMillis(),
+    ): PostResult {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return PostResult(
+                posted = false,
+                liveUpdateRequested = false,
+                hasPromotableCharacteristics = false,
+                systemPromotedAllowed = false,
+                reason = "missing_post_notifications",
+            )
+        }
+
+        val spec = ExamLiveNotificationFormatter.buildSpec(exam, nowEpoch)
+            ?: return PostResult(
+                posted = false,
+                liveUpdateRequested = false,
+                hasPromotableCharacteristics = false,
+                systemPromotedAllowed = false,
+                reason = "expired_or_no_time",
+            )
+
+        val notificationId = spec.notificationId
+        val contentIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_NAV_TAB, MainActivity.TAB_EXAMS)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            contentIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val dismissIntent = Intent(context, TodoLiveActionReceiver::class.java).apply {
+            action = TodoLiveActionReceiver.ACTION_DISMISS_TODO_LIVE
+            putExtra(TodoLiveActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId xor 0x5A5A,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val requestLiveUpdate = liveUpdatesEnabled && isLiveUpdateApiSupported()
+        val channelId = if (liveUpdatesEnabled) {
+            BellApplication.CHANNEL_TODO_LIVE_UPDATES
+        } else {
+            BellApplication.CHANNEL_REMINDERS
+        }
+
+        val extras = Bundle().apply {
+            putString(EXTRA_EXAM_ID, exam.id)
+            putLong(EXTRA_END_AT_EPOCH, spec.startAtEpoch)
+        }
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_todo_live)
+            .setContentTitle(spec.title)
+            .setContentText(spec.contentText)
+            .setWhen(spec.startAtEpoch)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setTimeoutAfter(spec.timeoutAfterMillis)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(contentPendingIntent)
+            .addExtras(extras)
+
+        spec.subText?.let { builder.setSubText(it) }
+
+        if (requestLiveUpdate) {
+            builder
+                .setOngoing(true)
+                .setRequestPromotedOngoing(true)
+                .setAutoCancel(false)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setStyle(buildProgressStyle(spec.progress))
+                .addAction(0, context.getString(R.string.todo_live_action_open), contentPendingIntent)
+                .addAction(0, context.getString(R.string.todo_live_action_dismiss), dismissPendingIntent)
+            spec.shortCriticalText?.let { builder.setShortCriticalText(it) }
+        } else {
+            builder
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setPriority(
+                    if (liveUpdatesEnabled) {
+                        NotificationCompat.PRIORITY_HIGH
+                    } else {
+                        NotificationCompat.PRIORITY_DEFAULT
+                    },
+                )
+                .setStyle(NotificationCompat.BigTextStyle().bigText(spec.expandedText))
+        }
+
+        val notification = builder.build()
+        val promotable = NotificationCompat.hasPromotableCharacteristics(notification)
+        val systemAllowed = canPostPromotedNotifications(context)
+
+        val posted = runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            true
+        }.onFailure { error ->
+            AppLog.w("TodoLive", "发送考试实况通知失败 id=$notificationId", error)
+        }.getOrDefault(false)
+
+        return PostResult(
+            posted = posted,
+            liveUpdateRequested = requestLiveUpdate,
+            hasPromotableCharacteristics = promotable,
+            systemPromotedAllowed = systemAllowed,
+            reason = if (posted) null else "notify_failed",
+        )
+    }
+
     fun postPreview(context: Context, liveUpdatesEnabled: Boolean = true): PostResult {
         val now = System.currentTimeMillis()
         val previewTodo = TodoEntity(
@@ -216,7 +341,8 @@ object TodoLiveNotificationManager {
             for (sbn in manager.activeNotifications) {
                 val extras = sbn.notification.extras
                 val isTodoLive = sbn.id == TodoLiveNotificationFormatter.PREVIEW_NOTIFICATION_ID ||
-                    (extras?.containsKey(EXTRA_TODO_ID) == true)
+                    (extras?.containsKey(EXTRA_TODO_ID) == true) ||
+                    (extras?.containsKey(EXTRA_EXAM_ID) == true)
                 if (isTodoLive) {
                     manager.cancel(sbn.tag, sbn.id)
                 }

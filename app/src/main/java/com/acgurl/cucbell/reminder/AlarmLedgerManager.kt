@@ -11,6 +11,7 @@ import com.acgurl.cucbell.data.db.TodoDao
 import com.acgurl.cucbell.data.settings.AlarmMode
 import com.acgurl.cucbell.data.settings.AppSettings
 import com.acgurl.cucbell.data.settings.SettingsRepository
+import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.util.AppLog
 import com.acgurl.cucbell.util.Dates
 import kotlinx.coroutines.CoroutineDispatcher
@@ -240,12 +241,57 @@ class AlarmLedgerManager(
         }
     }
 
+    /** 用户在考试安排页按需创建考前闹钟（提前量取 max(alarmLeadMinutes, 60) 分钟，不早于 05:30）。 */
+    suspend fun createExamAlarm(exam: ExamItem, activityContext: Context?): Boolean = withContext(ioDispatcher) {
+        val startEpoch = exam.startAtEpoch ?: return@withContext false
+        mutex.withLock {
+            val nowEpoch = System.currentTimeMillis()
+            if (startEpoch <= nowEpoch) return@withLock false
+            val settings = settingsProvider()
+            val leadMinutes = maxOf(settings.alarmLeadMinutes, 60).coerceIn(10, 180)
+            val zone = java.time.ZoneId.systemDefault()
+            val examStartDt = java.time.Instant.ofEpochMilli(startEpoch).atZone(zone).toLocalDateTime()
+            val examDate = examStartDt.toLocalDate()
+            val triggerTime = EarlyEightPlanner.computeTriggerTime(examStartDt.toLocalTime(), leadMinutes)
+            val triggerAt = LocalDateTime.of(examDate, triggerTime)
+            val triggerEpoch = triggerAt.atZone(zone).toInstant().toEpochMilli()
+            if (triggerEpoch <= nowEpoch) return@withContext false
+
+            val dedupKey = "exam_${exam.id.hashCode().toUInt().toString(16)}"
+            val label = AlarmLabelFormatter.formatExamAlarm(examDate, exam.courseName)
+            val plan = AlarmPlan(
+                dedupKey = dedupKey,
+                triggerAt = triggerAt,
+                label = label,
+                type = AlarmPlanType.EXAM_ALARM,
+            )
+            val ok = withContext(mainDispatcher) {
+                alarmWriter.writeAlarm(plan, activityContext)
+            }
+            alarmLedgerDao.upsert(
+                AlarmLedgerEntity(
+                    dedupKey = dedupKey,
+                    type = AlarmLedgerEntity.TYPE_EXAM_ALARM,
+                    label = label,
+                    triggerAtEpoch = triggerEpoch,
+                    hour = plan.hour,
+                    minute = plan.minute,
+                    weekday = null,
+                    writtenAt = if (ok) nowEpoch else null,
+                    status = if (ok) AlarmLedgerEntity.STATUS_WRITTEN else AlarmLedgerEntity.STATUS_PENDING,
+                ),
+            )
+            ok
+        }
+    }
+
     /** 一键重写窗口内全部闹钟（应对用户手动删改系统闹钟导致的账实不符，设计风险 R7）。 */
     suspend fun rewriteWindow(activityContext: Context?): ReconcileSummary {
         withContext(ioDispatcher) {
             mutex.withLock {
                 val all = alarmLedgerDao.getAll()
                 for (entry in all) {
+                    if (entry.type == AlarmLedgerEntity.TYPE_EXAM_ALARM) continue
                     if (entry.status == AlarmLedgerEntity.STATUS_WRITTEN ||
                         entry.status == AlarmLedgerEntity.STATUS_DISMISSED
                     ) {

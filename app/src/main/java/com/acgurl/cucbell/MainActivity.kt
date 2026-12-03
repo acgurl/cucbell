@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TODO_ID = "extra_todo_id"
         const val TAB_TODOS = "todos"
         const val TAB_CAMPUS_QR = "campus_qr"
+        const val TAB_EXAMS = "exams"
         const val ACTION_OPEN_CAMPUS_QR = "com.acgurl.cucbell.ACTION_OPEN_CAMPUS_QR"
     }
 }

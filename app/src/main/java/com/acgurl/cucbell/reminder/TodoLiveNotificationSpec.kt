@@ -1,6 +1,7 @@
 package com.acgurl.cucbell.reminder
 
 import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.util.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -140,6 +141,81 @@ object TodoLiveNotificationFormatter {
             timeoutAfterMillis = remainingMillis.coerceAtLeast(MIN_TIMEOUT_MS),
             progress = computeUrgencyProgress(remainingMillis),
             shortCriticalText = formatShortCriticalText(endAtEpoch, nowEpoch, zoneId),
+            isUrgent = isUrgent,
+        )
+    }
+}
+
+data class ExamLiveNotificationSpec(
+    val notificationId: Int,
+    val examId: String,
+    val title: String,
+    val contentText: String,
+    val expandedText: String,
+    val subText: String?,
+    val startAtEpoch: Long,
+    val remainingMillis: Long,
+    val timeoutAfterMillis: Long,
+    val progress: Int,
+    val shortCriticalText: String?,
+    val isUrgent: Boolean,
+)
+
+object ExamLiveNotificationFormatter {
+
+    const val EXAM_LIVE_NOTIFICATION_ID_BASE = 160_000
+    const val EXAM_LIVE_NOTIFICATION_ID_SPAN = 100_000
+    private const val HOUR_MS = 3_600_000L
+    private const val MIN_TIMEOUT_MS = 60_000L
+
+    fun notificationIdForExam(examId: String): Int =
+        EXAM_LIVE_NOTIFICATION_ID_BASE + Math.floorMod(examId.hashCode(), EXAM_LIVE_NOTIFICATION_ID_SPAN)
+
+    fun buildSpec(
+        exam: ExamItem,
+        nowEpoch: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): ExamLiveNotificationSpec? {
+        val startAtEpoch = exam.startAtEpoch ?: return null
+        val remainingMillis = startAtEpoch - nowEpoch
+        if (remainingMillis <= 0L) return null
+
+        val relText = Dates.formatRelativeRemaining(startAtEpoch, nowEpoch)
+        val isUrgent = remainingMillis <= HOUR_MS
+        val title = if (isUrgent) {
+            "考试即将开始 · $relText"
+        } else {
+            "考试倒计时 · $relText"
+        }
+
+        val roomPart = exam.room?.trim()?.takeIf { it.isNotEmpty() }
+        val seatPart = exam.seatNumber?.trim()?.takeIf { it.isNotEmpty() }?.let { "座位 $it" }
+        val locationSummary = listOfNotNull(roomPart, seatPart).joinToString(" · ")
+        val contentText = buildString {
+            append(exam.courseName)
+            if (locationSummary.isNotEmpty()) {
+                append(" · ").append(locationSummary)
+            }
+        }
+        val timeText = Dates.formatLocalDateTime(startAtEpoch, zoneId)
+        val expandedText = if (locationSummary.isNotEmpty()) {
+            "${exam.courseName}（$timeText @ $locationSummary）"
+        } else {
+            "${exam.courseName}（$timeText）"
+        }
+
+        return ExamLiveNotificationSpec(
+            notificationId = notificationIdForExam(exam.id),
+            examId = exam.id,
+            title = title,
+            contentText = contentText,
+            expandedText = expandedText,
+            subText = locationSummary.takeIf { it.isNotEmpty() } ?: exam.examName,
+            startAtEpoch = startAtEpoch,
+            remainingMillis = remainingMillis,
+            timeoutAfterMillis = remainingMillis.coerceAtLeast(MIN_TIMEOUT_MS),
+            progress = TodoLiveNotificationFormatter.computeUrgencyProgress(remainingMillis),
+            shortCriticalText = TodoLiveNotificationFormatter.formatShortCriticalText(startAtEpoch, nowEpoch, zoneId),
             isUrgent = isUrgent,
         )
     }

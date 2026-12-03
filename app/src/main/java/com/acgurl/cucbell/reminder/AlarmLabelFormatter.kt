@@ -30,6 +30,11 @@ object AlarmLabelFormatter {
         return "${PREFIX}待办${dueDate.format(MM_DD)} $shortTitle"
     }
 
+    fun formatExamAlarm(examDate: LocalDate, courseName: String): String {
+        val shortName = sanitizeAndTruncate(courseName, 8).ifEmpty { "考试提醒" }
+        return "${PREFIX}考试${examDate.format(MM_DD)} $shortName"
+    }
+
     internal fun sanitizeAndTruncate(raw: String, maxChars: Int): String {
         val cleaned = buildString {
             for (ch in raw.trim()) {

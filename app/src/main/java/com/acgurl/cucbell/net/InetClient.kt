@@ -14,6 +14,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URI
@@ -423,8 +424,12 @@ class InetClient(
             )
         }
 
-        private fun resolveUrl(baseOrigin: String, relative: String): String =
-            runCatching { URI(baseOrigin).resolve(relative).toString() }
+        internal fun resolveUrl(baseOrigin: String, relative: String): String {
+            baseOrigin.toHttpUrlOrNull()?.let { baseHttpUrl ->
+                UpstreamHttp.upgradeCleartextRedirectUrl(baseHttpUrl, relative)?.let { return it }
+            }
+            return runCatching { URI(baseOrigin).resolve(relative).toString() }
                 .getOrElse { "$baseOrigin/${relative.trimStart('/')}" }
+        }
     }
 }

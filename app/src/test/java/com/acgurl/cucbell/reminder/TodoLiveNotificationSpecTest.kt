@@ -1,6 +1,7 @@
 package com.acgurl.cucbell.reminder
 
 import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.parsing.ExamItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -130,5 +131,27 @@ class TodoLiveNotificationSpecTest {
         assertEquals("待办还有 24 小时截止", upcomingSpec.title)
         assertEquals("实验报告", upcomingSpec.contentText)
         assertNotNull(upcomingSpec.shortCriticalText)
+    }
+
+    @Test
+    fun `examLiveNotificationFormatter builds spec with room seat and short chip`() {
+        val now = ZonedDateTime.of(2026, 12, 3, 10, 0, 0, 0, shanghai).toInstant().toEpochMilli()
+        val exam = ExamItem(
+            id = "EX1",
+            courseName = "视听语言",
+            room = "48教A203",
+            seatNumber = "15",
+            startAtEpoch = now + 5L * hourMs,
+        )
+        val spec = ExamLiveNotificationFormatter.buildSpec(exam, nowEpoch = now, zoneId = shanghai)
+        assertNotNull(spec)
+        spec!!
+        assertEquals("视听语言 · 48教A203 · 座位 15", spec.contentText)
+        assertEquals("今15:00", spec.shortCriticalText)
+        assertTrue(spec.shortCriticalText!!.length < 7)
+        assertTrue(spec.notificationId >= ExamLiveNotificationFormatter.EXAM_LIVE_NOTIFICATION_ID_BASE)
+
+        val expired = exam.copy(startAtEpoch = now - 1_000L)
+        assertNull(ExamLiveNotificationFormatter.buildSpec(expired, nowEpoch = now, zoneId = shanghai))
     }
 }

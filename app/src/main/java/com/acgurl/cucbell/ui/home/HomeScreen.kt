@@ -21,16 +21,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -65,7 +70,10 @@ import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.AlarmLedgerEntity
 import com.acgurl.cucbell.data.db.ClassEventEntity
 import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.parsing.AcademicNormalizer
 import com.acgurl.cucbell.parsing.CardNormalizer
+import com.acgurl.cucbell.parsing.ExamItem
+import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellKpiTile
@@ -76,6 +84,7 @@ import com.acgurl.cucbell.ui.todos.TodoDetailSheet
 import com.acgurl.cucbell.util.Dates
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 
 private val WEEKDAY_CN = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
@@ -93,6 +102,10 @@ fun HomeScreen(
     onOpenCard: () -> Unit = {},
     onOpenInet: () -> Unit = {},
     onOpenNotices: () -> Unit = {},
+    onOpenExams: () -> Unit = {},
+    onOpenAcademic: () -> Unit = {},
+    onOpenLibrary: () -> Unit = {},
+    onOpenClassrooms: () -> Unit = {},
     onNeedsRenew: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(),
@@ -249,6 +262,17 @@ fun HomeScreen(
                     )
                 }
 
+                // Tier 1.5: 条件式近期考试卡片（仅未来 14 天有考试时展示）
+                if (state.upcomingExams.isNotEmpty()) {
+                    item(key = "upcoming_exam_card", contentType = "exam_hero") {
+                        UpcomingExamHeroCard(
+                            exams = state.upcomingExams,
+                            onOpenExams = onOpenExams,
+                            onShowLive = { exam -> viewModel.showExamInLiveIsland(exam, context) },
+                        )
+                    }
+                }
+
                 // Tier 2: 双列 Bento 速览
                 item(key = "bento_row", contentType = "bento") {
                     BentoQuickOverview(
@@ -258,11 +282,15 @@ fun HomeScreen(
                     )
                 }
 
-                // Tier 2.5: 校园速览三列快捷条
+                // Tier 2.5: 校园速览 2×3 快捷网格
                 item(key = "campus_quick_strip", contentType = "campus_strip") {
                     CampusQuickStrip(
                         snapshot = state.campusSnapshot,
+                        academicSnapshot = state.academicSnapshot,
                         onOpenCard = onOpenCard,
+                        onOpenLibrary = onOpenLibrary,
+                        onOpenClassrooms = onOpenClassrooms,
+                        onOpenAcademic = onOpenAcademic,
                         onOpenInet = onOpenInet,
                         onOpenNotices = onOpenNotices,
                     )
@@ -593,7 +621,9 @@ private fun BentoQuickOverview(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         BellKpiTile(
@@ -605,7 +635,9 @@ private fun BentoQuickOverview(
             contentColor = alarmContent,
             accentColor = alarmAccent,
             onClick = onOpenLedger,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
         BellKpiTile(
             title = "畅课待办",
@@ -616,19 +648,144 @@ private fun BentoQuickOverview(
             contentColor = todoContent,
             accentColor = todoAccent,
             onClick = onOpenTodos,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
+    }
+}
+
+@Composable
+private fun UpcomingExamHeroCard(
+    exams: List<ExamItem>,
+    onOpenExams: () -> Unit,
+    onShowLive: (ExamItem) -> Unit,
+) {
+    val first = exams.first()
+    val nowEpoch = System.currentTimeMillis()
+    val countdown = first.startAtEpoch?.let { Dates.formatRelativeRemaining(it, nowEpoch) } ?: "即将开考"
+    val timeText = listOfNotNull(first.date?.substring(5), first.startTime).joinToString(" ")
+    val locationText = listOfNotNull(
+        first.room?.takeIf { it.isNotBlank() },
+        first.seatNumber?.takeIf { it.isNotBlank() }?.let { "座位 $it" },
+    ).joinToString(" · ").ifBlank { "考场待定" }
+
+    Surface(
+        onClick = onOpenExams,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BellPill(
+                        text = "近期考试",
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.EventNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        },
+                    )
+                    BellPill(
+                        text = countdown,
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    if (exams.size > 1) {
+                        Text(
+                            text = "共 ${exams.size} 场",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                        )
+                    }
+                }
+                Text(
+                    text = first.courseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(timeText.takeIf { it.isNotBlank() }, locationText).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.86f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (first.startAtEpoch != null && first.startAtEpoch > nowEpoch) {
+                Surface(
+                    onClick = { onShowLive(first) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = "弹出考试实况小窗",
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "实况",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun CampusQuickStrip(
     snapshot: CampusRepository.CampusSnapshot,
+    academicSnapshot: AcademicRepository.AcademicSnapshot,
     onOpenCard: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenClassrooms: () -> Unit,
+    onOpenAcademic: () -> Unit,
     onOpenInet: () -> Unit,
     onOpenNotices: () -> Unit,
 ) {
     val cardValue = snapshot.cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "点击查看"
+    val libValue = snapshot.libraryOverview?.seats?.let { "余${it.remaining}座" }
+        ?: snapshot.libraryOverview?.occupancy?.let { "${it.current}/${it.total}" }
+        ?: "点击查看"
+    val classroomValue = if (snapshot.classroomBuildings.isNotEmpty()) {
+        "${snapshot.classroomBuildings.size} 栋楼"
+    } else {
+        "查空教室"
+    }
+    val gpa = academicSnapshot.grades.takeIf { it.isNotEmpty() }?.let {
+        AcademicNormalizer.computeGpaSummary(it).gpa
+    }
+    val academicValue = gpa?.let { "GPA %.2f".format(Locale.US, it) } ?: "查成绩"
     val inetValue = if (snapshot.inetLoggedIn && snapshot.inetHome != null) {
         snapshot.inetHome.account.availableTraffic ?: "已登录"
     } else {
@@ -641,31 +798,78 @@ private fun CampusQuickStrip(
         else -> "点击查看"
     }
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CampusStripTile(
-            icon = Icons.Default.CreditCard,
-            label = "校园卡",
-            value = cardValue,
-            onClick = onOpenCard,
-            modifier = Modifier.weight(1f),
-        )
-        CampusStripTile(
-            icon = Icons.Default.Wifi,
-            label = "校园网",
-            value = inetValue,
-            onClick = onOpenInet,
-            modifier = Modifier.weight(1f),
-        )
-        CampusStripTile(
-            icon = Icons.Default.Campaign,
-            label = "校园公告",
-            value = noticeValue,
-            onClick = onOpenNotices,
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CampusStripTile(
+                icon = Icons.Default.CreditCard,
+                label = "校园卡",
+                value = cardValue,
+                onClick = onOpenCard,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            CampusStripTile(
+                icon = Icons.Default.LocalLibrary,
+                label = "图书馆",
+                value = libValue,
+                onClick = onOpenLibrary,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            CampusStripTile(
+                icon = Icons.Default.MeetingRoom,
+                label = "空教室",
+                value = classroomValue,
+                onClick = onOpenClassrooms,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CampusStripTile(
+                icon = Icons.Default.School,
+                label = "成绩单",
+                value = academicValue,
+                onClick = onOpenAcademic,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            CampusStripTile(
+                icon = Icons.Default.Wifi,
+                label = "校园网",
+                value = inetValue,
+                onClick = onOpenInet,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            CampusStripTile(
+                icon = Icons.Default.Campaign,
+                label = "校园公告",
+                value = noticeValue,
+                onClick = onOpenNotices,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
     }
 }
 
@@ -689,6 +893,9 @@ private fun CampusStripTile(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -706,14 +913,21 @@ private fun CampusStripTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.tabular(),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 22.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleSmall.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

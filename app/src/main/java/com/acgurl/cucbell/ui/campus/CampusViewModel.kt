@@ -8,9 +8,12 @@ import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.NoticeAttachment
 import com.acgurl.cucbell.parsing.NoticeItem
+import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,12 +22,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 校园服务聚合页 ViewModel：汇总校园卡、校园网与最新校园公告快照。
+ * 校园服务聚合页 ViewModel：汇总校园卡、校园网、图书馆、考试、学业进度与最新校园公告快照。
  */
 class CampusViewModel(application: Application) : AndroidViewModel(application) {
 
     data class CampusUiState(
         val snapshot: CampusRepository.CampusSnapshot = CampusRepository.CampusSnapshot(),
+        val academicSnapshot: AcademicRepository.AcademicSnapshot = AcademicRepository.AcademicSnapshot(),
         val refreshing: Boolean = false,
         val statusMessage: String? = null,
         val selectedNotice: NoticeItem? = null,
@@ -38,16 +42,18 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     private var detailJob: Job? = null
 
     private val repo = AppGraph.campusRepository
+    private val academicRepo = AppGraph.academicRepository
 
     val uiState: StateFlow<CampusUiState> = combine(
         repo.snapshot,
+        academicRepo.snapshot,
         refreshingState,
         statusMessageState,
-        selectedNoticeState,
-        detailLoadState,
-    ) { snapshot, refreshing, message, selectedNotice, detailState ->
+        combine(selectedNoticeState, detailLoadState) { n, d -> n to d },
+    ) { snapshot, academicSnap, refreshing, message, (selectedNotice, detailState) ->
         CampusUiState(
             snapshot = snapshot,
+            academicSnapshot = academicSnap,
             refreshing = refreshing,
             statusMessage = message,
             selectedNotice = selectedNotice,
@@ -62,7 +68,13 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             repo.ensureLoaded()
-            repo.refreshOverviewIfStale()
+            academicRepo.ensureLoaded()
+            coroutineScope {
+                val campusJob = async { repo.refreshOverviewIfStale() }
+                val examsJob = async { academicRepo.refreshExamsIfStale() }
+                campusJob.await()
+                examsJob.await()
+            }
         }
     }
 
@@ -71,11 +83,27 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             refreshingState.value = true
             statusMessageState.value = null
-            runCatching { repo.refreshOverview(force = true) }
-                .onSuccess { report ->
+            runCatching {
+                coroutineScope {
+                    val campusDeferred = async { repo.refreshOverview(force = true) }
+                    val examsDeferred = async { runCatching { academicRepo.refreshExams() } }
+                    val report = campusDeferred.await()
+                    val examsResult = examsDeferred.await()
+                    report to examsResult
+                }
+            }
+                .onSuccess { (report, examsResult) ->
+                    val examErr = examsResult.exceptionOrNull()
+                    val casExpired = report.hasCasExpired || examErr is UpstreamException.SessionExpired
+                    val errParts = listOfNotNull(
+                        report.errorSummary,
+                        examErr?.takeIf { it !is UpstreamException.SessionExpired }?.let {
+                            "考试：${it.message ?: "刷新失败"}"
+                        },
+                    )
                     statusMessageState.value = when {
-                        report.hasCasExpired -> "部分服务会话已过期，请点击上方横幅续期"
-                        report.errorSummary != null -> "部分更新失败：${report.errorSummary}"
+                        casExpired -> "部分服务会话已过期，请点击上方横幅续期"
+                        errParts.isNotEmpty() -> "部分更新失败：${errParts.joinToString("；")}"
                         else -> "校园服务已刷新"
                     }
                 }

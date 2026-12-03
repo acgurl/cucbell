@@ -143,6 +143,7 @@ data class AlarmLedgerEntity(
         const val TYPE_EARLY_EIGHT = "EARLY_EIGHT"
         const val TYPE_WEEKLY_EARLY_EIGHT = "WEEKLY_EARLY_EIGHT"
         const val TYPE_TODO_ALARM = "TODO_ALARM"
+        const val TYPE_EXAM_ALARM = "EXAM_ALARM"
 
         const val STATUS_WRITTEN = "WRITTEN"
         const val STATUS_PENDING = "PENDING"
@@ -164,5 +165,6 @@ data class SyncStateEntity(
         const val KEY_LAST_TERM_CODE = "last_term_code"
         const val KEY_NEEDS_RENEW = "needs_renew"
         const val KEY_LAST_ERROR = "last_error"
+        const val KEY_UNSCHEDULED_COURSES_JSON = "unscheduled_courses_json"
     }
 }

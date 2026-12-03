@@ -12,8 +12,10 @@ import com.acgurl.cucbell.data.db.StudentProfileEntity
 import com.acgurl.cucbell.data.db.SyncStateEntity
 import com.acgurl.cucbell.data.db.TodoEntity
 import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.parsing.TodoUpload
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
+import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.todos.TodoDetailLoadState
 import com.acgurl.cucbell.ui.todos.openExternalUrl
@@ -59,6 +61,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val detailLoadState: TodoDetailLoadState = TodoDetailLoadState.Loading,
         val openingUploadId: Long? = null,
         val campusSnapshot: CampusRepository.CampusSnapshot = CampusRepository.CampusSnapshot(),
+        val academicSnapshot: AcademicRepository.AcademicSnapshot = AcademicRepository.AcademicSnapshot(),
+        val upcomingExams: List<ExamItem> = emptyList(),
     )
 
     private val syncingState = MutableStateFlow(false)
@@ -105,14 +109,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         syncingState,
         statusMessageState,
         AppGraph.campusRepository.snapshot,
-    ) { states, syncing, statusMsg, campusSnap ->
-        SyncMetaSnapshot(states.associateBy { it.key }, syncing, statusMsg, campusSnap)
+        AppGraph.academicRepository.snapshot,
+    ) { states, syncing, statusMsg, campusSnap, academicSnap ->
+        SyncMetaSnapshot(states.associateBy { it.key }, syncing, statusMsg, campusSnap, academicSnap)
     }
 
     init {
         viewModelScope.launch {
             AppGraph.campusRepository.ensureLoaded()
-            AppGraph.campusRepository.refreshOverviewIfStale()
+            AppGraph.academicRepository.ensureLoaded()
+            coroutineScope {
+                val campusJob = async { AppGraph.campusRepository.refreshOverviewIfStale() }
+                val examsJob = async { AppGraph.academicRepository.refreshExamsIfStale() }
+                campusJob.await()
+                examsJob.await()
+            }
         }
     }
 
@@ -121,6 +132,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val syncing = meta.syncing
         val statusMsg = meta.statusMsg
         val campusSnap = meta.campusSnap
+        val academicSnap = meta.academicSnap
         val nowEpoch = System.currentTimeMillis()
         val nowTime = LocalTime.now()
         val today = LocalDate.now()
@@ -153,6 +165,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             core.todos.firstOrNull { it.id == id } ?: detail.fallback
         }
 
+        val fourteenDaysLater = nowEpoch + 14L * 86_400_000L
+        val upcomingExams = academicSnap.examSnapshot?.exams.orEmpty()
+            .filter { exam ->
+                val notEnded = exam.endAtEpoch == null || exam.endAtEpoch > nowEpoch
+                val within14Days = exam.startAtEpoch == null || exam.startAtEpoch <= fourteenDaysLater
+                notEnded && within14Days
+            }
+
         HomeUiState(
             syncing = syncing,
             statusMessage = statusMsg,
@@ -171,12 +191,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             overdueTodoCount = overdueTodoCount,
             bkjwLastSync = stateMap[SyncStateEntity.KEY_BKJW_LAST_SYNC]?.value?.toLongOrNull(),
             lmsLastSync = stateMap[SyncStateEntity.KEY_LMS_LAST_SYNC]?.value?.toLongOrNull(),
-            needsRenew = stateMap[SyncStateEntity.KEY_NEEDS_RENEW]?.value == "true",
+            needsRenew = (stateMap[SyncStateEntity.KEY_NEEDS_RENEW]?.value == "true") ||
+                campusSnap.casNeedsRenew ||
+                academicSnap.casNeedsRenew,
             lastSyncError = stateMap[SyncStateEntity.KEY_LAST_ERROR]?.value,
             selectedTodo = selectedTodo,
             detailLoadState = detail.loadState,
             openingUploadId = detail.openingUploadId,
             campusSnapshot = campusSnap,
+            academicSnapshot = academicSnap,
+            upcomingExams = upcomingExams,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -193,7 +217,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 coroutineScope {
                     val mainSync = async { AppGraph.syncCoordinator.fullSync(activityContext) }
                     val campusSync = async { runCatching { AppGraph.campusRepository.refreshOverview(force = true) } }
+                    val examsSync = async { runCatching { AppGraph.academicRepository.refreshExams() } }
                     campusSync.await()
+                    examsSync.await()
                     mainSync.await()
                 }
             }
@@ -337,6 +363,24 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun showExamInLiveIsland(exam: ExamItem, context: Context) {
+        viewModelScope.launch {
+            val liveEnabled = AppGraph.settingsRepository.current().todoLiveUpdatesEnabled
+            val result = TodoLiveNotificationManager.postExamReminder(
+                context = context,
+                exam = exam,
+                liveUpdatesEnabled = liveEnabled,
+            )
+            statusMessageState.value = when {
+                result.reason == "missing_post_notifications" -> "请先在系统设置中授予通知权限"
+                result.reason == "expired_or_no_time" -> "该场考试已开始或缺少具体时间"
+                !result.posted -> "弹出实况小窗失败，请检查系统通知设置"
+                result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出考试实况倒计时"
+                else -> "已弹出高优先级考试提醒"
+            }
+        }
+    }
+
     fun clearStatusMessage() {
         statusMessageState.value = null
     }
@@ -346,6 +390,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val syncing: Boolean,
         val statusMsg: String?,
         val campusSnap: CampusRepository.CampusSnapshot,
+        val academicSnap: AcademicRepository.AcademicSnapshot,
     )
 
     private data class CoreSnapshot(

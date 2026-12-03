@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
@@ -74,10 +75,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.ClassEventEntity
 import com.acgurl.cucbell.data.db.PeriodEntity
+import com.acgurl.cucbell.parsing.UnscheduledCourse
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellMetaRow
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellSectionHeader
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.ui.theme.courseBlockTone
 import com.acgurl.cucbell.util.Dates
@@ -96,6 +99,7 @@ private val AXIS_WIDTH: Dp = 38.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimetableScreen(
+    onOpenExams: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: TimetableViewModel = viewModel(),
 ) {
@@ -321,7 +325,42 @@ fun TimetableScreen(
                     }
                 }
 
-                // 网格正文
+                // 本周考试提示横幅（条件展示）
+                if (state.weekExams.isNotEmpty()) {
+                    Surface(
+                        onClick = onOpenExams,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.EventNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "本周有 ${state.weekExams.size} 场考试 · 查看考场与座位",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
+                // 网格正文 + 底部未排时间课程
                 val periods = state.periods
                 val maxPeriod = periods.maxOfOrNull { it.periodIndex } ?: 12
                 val eventsByWeekday = remember(state.weekEvents) {
@@ -329,32 +368,44 @@ fun TimetableScreen(
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .verticalScroll(rememberScrollState()),
                     ) {
-                        Column(modifier = Modifier.width(AXIS_WIDTH)) {
-                            for (period in periods) {
-                                PeriodAxisCell(period = period)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        ) {
+                            Column(modifier = Modifier.width(AXIS_WIDTH)) {
+                                for (period in periods) {
+                                    PeriodAxisCell(period = period)
+                                }
+                            }
+
+                            for (day in 1..7) {
+                                val isTodayCol = isCurrentWeek && day == todayWeekday
+                                val dayEvents = eventsByWeekday[day].orEmpty()
+                                DayColumn(
+                                    maxPeriod = maxPeriod,
+                                    dayEvents = dayEvents,
+                                    isToday = isTodayCol,
+                                    onSelectEvent = { selectedEvent = it },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
 
-                        for (day in 1..7) {
-                            val isTodayCol = isCurrentWeek && day == todayWeekday
-                            val dayEvents = eventsByWeekday[day].orEmpty()
-                            DayColumn(
-                                maxPeriod = maxPeriod,
-                                dayEvents = dayEvents,
-                                isToday = isTodayCol,
-                                onSelectEvent = { selectedEvent = it },
-                                modifier = Modifier.weight(1f),
+                        if (state.unscheduledCourses.isNotEmpty()) {
+                            UnscheduledCoursesSection(
+                                courses = state.unscheduledCourses,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                             )
                         }
                     }
 
-                    if (state.weekEvents.isEmpty()) {
+                    if (state.weekEvents.isEmpty() && state.unscheduledCourses.isEmpty()) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -396,6 +447,75 @@ fun TimetableScreen(
             adjustments = state.adjustments,
             onDismiss = { showAdjustments = false },
         )
+    }
+}
+
+@Composable
+private fun UnscheduledCoursesSection(
+    courses: List<UnscheduledCourse>,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BellSectionHeader(
+            title = "未排时间课程",
+            count = courses.size,
+            accentColor = MaterialTheme.colorScheme.secondary,
+        )
+        BellCard {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                courses.forEachIndexed { index, course ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = course.courseName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            val meta = listOfNotNull(
+                                course.courseCode,
+                                course.teachers.takeIf { it.isNotEmpty() }?.joinToString("、"),
+                                course.hours?.let { "${it.toInt()} 学时" },
+                            ).joinToString(" · ")
+                            if (meta.isNotBlank()) {
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        course.credits?.let { cr ->
+                            BellPill(
+                                text = "$cr 学分",
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (index < courses.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -572,7 +692,9 @@ private fun WeekPickerSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (rowWeeks in rows) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (week in rowWeeks) {
@@ -597,14 +719,17 @@ private fun WeekPickerSheet(
                                 onClick = { onSelectWeek(week) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp),
+                                    .fillMaxHeight()
+                                    .defaultMinSize(minHeight = 56.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 color = bgColor,
                                 contentColor = fgColor,
                                 border = border,
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(vertical = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {

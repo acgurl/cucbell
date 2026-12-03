@@ -256,4 +256,51 @@ class EarlyEightPlannerTest {
         )
         assertEquals(listOf(changedPlan), diffChanged.toWrite)
     }
+
+    @Test
+    fun `computeDiff never auto-dismisses manual exam alarms while still expiring after 48h`() {
+        val zone = ZoneId.systemDefault()
+        val nowDt = LocalDateTime.of(2026, 12, 3, 12, 0)
+        val nowEpoch = nowDt.atZone(zone).toInstant().toEpochMilli()
+
+        val futureExamAlarm = AlarmLedgerEntity(
+            dedupKey = "exam_abc123",
+            type = AlarmLedgerEntity.TYPE_EXAM_ALARM,
+            label = AlarmLabelFormatter.formatExamAlarm(LocalDate.of(2026, 12, 20), "视听语言"),
+            triggerAtEpoch = LocalDateTime.of(2026, 12, 20, 8, 0).atZone(zone).toInstant().toEpochMilli(),
+            hour = 8,
+            minute = 0,
+            status = AlarmLedgerEntity.STATUS_WRITTEN,
+        )
+        val oldExamAlarm = AlarmLedgerEntity(
+            dedupKey = "exam_old",
+            type = AlarmLedgerEntity.TYPE_EXAM_ALARM,
+            label = "[CUC]考试11-28 旧考试",
+            triggerAtEpoch = LocalDateTime.of(2026, 11, 28, 8, 0).atZone(zone).toInstant().toEpochMilli(),
+            hour = 8,
+            minute = 0,
+            status = AlarmLedgerEntity.STATUS_WRITTEN,
+        )
+        val pendingFutureExamAlarm = AlarmLedgerEntity(
+            dedupKey = "exam_pending",
+            type = AlarmLedgerEntity.TYPE_EXAM_ALARM,
+            label = "[CUC]考试12-22 传播学",
+            triggerAtEpoch = LocalDateTime.of(2026, 12, 22, 8, 0).atZone(zone).toInstant().toEpochMilli(),
+            hour = 8,
+            minute = 0,
+            status = AlarmLedgerEntity.STATUS_PENDING,
+        )
+
+        val diff = EarlyEightPlanner.computeDiff(
+            desired = emptyList(),
+            existingLedger = listOf(futureExamAlarm, oldExamAlarm, pendingFutureExamAlarm),
+            nowEpoch = nowEpoch,
+            mode = AlarmMode.ROLLING,
+            zoneId = zone,
+        )
+
+        assertTrue(diff.toDismiss.isEmpty())
+        assertTrue(diff.toRemovePendingKeys.isEmpty())
+        assertEquals(listOf("exam_old"), diff.toExpireKeys)
+    }
 }
