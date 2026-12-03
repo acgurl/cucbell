@@ -101,7 +101,7 @@ fun htmlToPlainText(html: String?): String {
     return collapsed.joinToString("\n").trim()
 }
 
-private fun decodeHtmlEntities(text: String): String {
+internal fun decodeHtmlEntities(text: String): String {
     val named = text
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)

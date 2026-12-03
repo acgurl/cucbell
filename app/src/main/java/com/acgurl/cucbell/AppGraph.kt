@@ -4,14 +4,19 @@ import android.content.Context
 import com.acgurl.cucbell.data.db.AppDatabase
 import com.acgurl.cucbell.data.settings.SettingsRepository
 import com.acgurl.cucbell.net.BkjwClient
+import com.acgurl.cucbell.net.CardClient
 import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.DataStoreCookiePersistence
+import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.LmsClient
+import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.SessionGuard
 import com.acgurl.cucbell.net.UpstreamHttp
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
 import com.acgurl.cucbell.reminder.SystemAlarmWriter
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
+import com.acgurl.cucbell.sync.CampusRepository
+import com.acgurl.cucbell.sync.DataStoreCampusPersistence
 import com.acgurl.cucbell.sync.SyncCoordinator
 import com.acgurl.cucbell.sync.SyncScheduler
 import com.acgurl.cucbell.sync.TodoDetailRepository
@@ -37,6 +42,12 @@ object AppGraph {
         private set
     lateinit var lmsClient: LmsClient
         private set
+    lateinit var cardClient: CardClient
+        private set
+    lateinit var inetClient: InetClient
+        private set
+    lateinit var portalClient: PortalClient
+        private set
     lateinit var sessionGuard: SessionGuard
         private set
     lateinit var systemAlarmWriter: SystemAlarmWriter
@@ -46,6 +57,8 @@ object AppGraph {
     lateinit var todoReminderScheduler: TodoReminderScheduler
         private set
     lateinit var todoDetailRepository: TodoDetailRepository
+        private set
+    lateinit var campusRepository: CampusRepository
         private set
     lateinit var syncCoordinator: SyncCoordinator
         private set
@@ -61,20 +74,29 @@ object AppGraph {
             settingsRepository = SettingsRepository(appContext)
             cookieStore = CookieStore(DataStoreCookiePersistence(appContext))
 
-            val businessClient = UpstreamHttp.newClient(cookieStore, followRedirects = true)
-            val probeClient = UpstreamHttp.newClient(
-                object : CookieJar {
-                    override fun loadForRequest(url: HttpUrl): List<Cookie> =
-                        cookieStore.loadForRequest(url)
+            val readOnlyCookieJar = object : CookieJar {
+                override fun loadForRequest(url: HttpUrl): List<Cookie> =
+                    cookieStore.loadForRequest(url)
 
-                    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
-                },
-                followRedirects = false,
-            )
+                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
+            }
+            val businessClient = UpstreamHttp.newClient(cookieStore, followRedirects = true)
+            val noSaveRedirectClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = true)
+            val probeClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = false)
 
             bkjwClient = BkjwClient(businessClient)
             lmsClient = LmsClient(businessClient)
+            cardClient = CardClient(businessClient, noSaveRedirectClient, cookieStore)
+            inetClient = InetClient(businessClient, cookieStore)
+            portalClient = PortalClient(businessClient)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
+            campusRepository = CampusRepository(
+                persistence = DataStoreCampusPersistence(appContext),
+                cookieStore = cookieStore,
+                cardClient = cardClient,
+                inetClient = inetClient,
+                portalClient = portalClient,
+            )
             sessionGuard = SessionGuard(probeClient)
             systemAlarmWriter = SystemAlarmWriter(appContext)
             alarmLedgerManager = AlarmLedgerManager(

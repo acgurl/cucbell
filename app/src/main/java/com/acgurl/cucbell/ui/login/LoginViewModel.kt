@@ -183,6 +183,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             // 清理旧客户端会话缓存，确保使用新导入的 Cookie
             AppGraph.bkjwClient.clearSessionCache()
             AppGraph.lmsClient.clearSessionCache()
+            AppGraph.cardClient.clearSessionCache()
+            AppGraph.portalClient.clearSessionCache()
 
             _uiState.value = UiState.Working("正在同步课表与待办…")
             val report = runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }

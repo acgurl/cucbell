@@ -8,10 +8,11 @@
     <string name="channel_todo_live_updates_desc">以系统原生灵动岛/实况小窗弹出待办截止倒计时</string>
     <string name="channel_background_sync">同步后台</string>
 
-    <!-- 导航栏（设计 §8.1，4 项 ≤ 5） -->
+    <!-- 导航栏（5 项 ≤ 5） -->
     <string name="nav_home">首页</string>
     <string name="nav_timetable">课表</string>
     <string name="nav_todos">待办</string>
+    <string name="nav_campus">校园</string>
     <string name="nav_settings">设置</string>
 
     <!-- 启动与登录（设计 §4.1 / §8.1） -->
@@ -89,4 +90,13 @@
     <string name="notify_renew_body">点击打开中传早八完成无感续期或重登</string>
     <string name="notify_pending_alarm_title">有 %1$d 条早八闹钟待创建</string>
     <string name="notify_pending_alarm_body">点击打开应用，确认后手动创建到系统时钟</string>
+
+    <!-- 校园服务（校园卡 / 校园网 / 校园公告） -->
+    <string name="campus_title">校园服务</string>
+    <string name="campus_refresh">刷新校园服务</string>
+    <string name="campus_card_title">校园卡</string>
+    <string name="campus_inet_title">校园网流量</string>
+    <string name="campus_notices_title">校园公告</string>
+    <string name="campus_notices_all">全部公告</string>
+    <string name="campus_inet_web_login_title">网页登录校园网</string>
 </resources>

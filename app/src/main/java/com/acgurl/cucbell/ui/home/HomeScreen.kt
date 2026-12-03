@@ -22,14 +22,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +64,8 @@ import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.AlarmLedgerEntity
 import com.acgurl.cucbell.data.db.ClassEventEntity
 import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.parsing.CardNormalizer
+import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellKpiTile
 import com.acgurl.cucbell.ui.components.BellPill
@@ -83,6 +88,9 @@ fun HomeScreen(
     onOpenLedger: () -> Unit,
     onOpenTodos: () -> Unit,
     onOpenTimetable: () -> Unit,
+    onOpenCard: () -> Unit = {},
+    onOpenInet: () -> Unit = {},
+    onOpenNotices: () -> Unit = {},
     onNeedsRenew: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(),
@@ -217,6 +225,16 @@ fun HomeScreen(
                         state = state,
                         onOpenLedger = onOpenLedger,
                         onOpenTodos = onOpenTodos,
+                    )
+                }
+
+                // Tier 2.5: 校园速览三列快捷条
+                item(key = "campus_quick_strip", contentType = "campus_strip") {
+                    CampusQuickStrip(
+                        snapshot = state.campusSnapshot,
+                        onOpenCard = onOpenCard,
+                        onOpenInet = onOpenInet,
+                        onOpenNotices = onOpenNotices,
                     )
                 }
 
@@ -570,6 +588,103 @@ private fun BentoQuickOverview(
             onClick = onOpenTodos,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+@Composable
+private fun CampusQuickStrip(
+    snapshot: CampusRepository.CampusSnapshot,
+    onOpenCard: () -> Unit,
+    onOpenInet: () -> Unit,
+    onOpenNotices: () -> Unit,
+) {
+    val cardValue = snapshot.cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "点击查看"
+    val inetValue = if (snapshot.inetLoggedIn && snapshot.inetHome != null) {
+        snapshot.inetHome.account.availableTraffic ?: "已登录"
+    } else {
+        "未登录"
+    }
+    val unreadCount = snapshot.latestNotices.count { !it.read }
+    val noticeValue = when {
+        unreadCount > 0 -> "$unreadCount 未读"
+        snapshot.latestNotices.isNotEmpty() -> "${snapshot.latestNotices.size} 条"
+        else -> "点击查看"
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CampusStripTile(
+            icon = Icons.Default.CreditCard,
+            label = "校园卡",
+            value = cardValue,
+            onClick = onOpenCard,
+            modifier = Modifier.weight(1f),
+        )
+        CampusStripTile(
+            icon = Icons.Default.Wifi,
+            label = "校园网",
+            value = inetValue,
+            onClick = onOpenInet,
+            modifier = Modifier.weight(1f),
+        )
+        CampusStripTile(
+            icon = Icons.Default.Campaign,
+            label = "校园公告",
+            value = noticeValue,
+            onClick = onOpenNotices,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CampusStripTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BellCard(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

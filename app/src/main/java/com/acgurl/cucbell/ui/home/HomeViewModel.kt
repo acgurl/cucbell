@@ -14,10 +14,13 @@ import com.acgurl.cucbell.data.db.TodoEntity
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.TodoUpload
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
+import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.todos.TodoDetailLoadState
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import com.acgurl.cucbell.util.Dates
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +58,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val selectedTodo: TodoEntity? = null,
         val detailLoadState: TodoDetailLoadState = TodoDetailLoadState.Loading,
         val openingUploadId: Long? = null,
+        val campusSnapshot: CampusRepository.CampusSnapshot = CampusRepository.CampusSnapshot(),
     )
 
     private val syncingState = MutableStateFlow(false)
@@ -100,12 +104,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         db.syncStateDao().observeAll(),
         syncingState,
         statusMessageState,
-    ) { states, syncing, statusMsg ->
-        Triple(states.associateBy { it.key }, syncing, statusMsg)
+        AppGraph.campusRepository.snapshot,
+    ) { states, syncing, statusMsg, campusSnap ->
+        SyncMetaSnapshot(states.associateBy { it.key }, syncing, statusMsg, campusSnap)
+    }
+
+    init {
+        viewModelScope.launch {
+            AppGraph.campusRepository.ensureLoaded()
+            AppGraph.campusRepository.refreshOverviewIfStale()
+        }
     }
 
     val uiState: StateFlow<HomeUiState> = combine(coreFlow, syncMetaFlow, detailFlow) { core, meta, detail ->
-        val (stateMap, syncing, statusMsg) = meta
+        val stateMap = meta.stateMap
+        val syncing = meta.syncing
+        val statusMsg = meta.statusMsg
+        val campusSnap = meta.campusSnap
         val nowEpoch = System.currentTimeMillis()
         val nowTime = LocalTime.now()
         val today = LocalDate.now()
@@ -161,6 +176,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             selectedTodo = selectedTodo,
             detailLoadState = detail.loadState,
             openingUploadId = detail.openingUploadId,
+            campusSnapshot = campusSnap,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -173,7 +189,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             syncingState.value = true
             statusMessageState.value = null
-            runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }
+            runCatching {
+                coroutineScope {
+                    val mainSync = async { AppGraph.syncCoordinator.fullSync(activityContext) }
+                    val campusSync = async { runCatching { AppGraph.campusRepository.refreshOverview(force = true) } }
+                    campusSync.await()
+                    mainSync.await()
+                }
+            }
                 .onSuccess { report ->
                     statusMessageState.value = when {
                         report.needsRenew -> "部分站点会话过期，请点击上方横幅续期"
@@ -317,6 +340,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun clearStatusMessage() {
         statusMessageState.value = null
     }
+
+    private data class SyncMetaSnapshot(
+        val stateMap: Map<String, SyncStateEntity>,
+        val syncing: Boolean,
+        val statusMsg: String?,
+        val campusSnap: CampusRepository.CampusSnapshot,
+    )
 
     private data class CoreSnapshot(
         val profile: StudentProfileEntity?,

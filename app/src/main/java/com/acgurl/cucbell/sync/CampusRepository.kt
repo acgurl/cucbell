@@ -1,0 +1,548 @@
+package com.acgurl.cucbell.sync
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.acgurl.cucbell.net.CardClient
+import com.acgurl.cucbell.net.CookieStore
+import com.acgurl.cucbell.net.InetClient
+import com.acgurl.cucbell.net.PortalClient
+import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.parsing.CardAccount
+import com.acgurl.cucbell.parsing.CardBills
+import com.acgurl.cucbell.parsing.CardTradeType
+import com.acgurl.cucbell.parsing.CardTransactionPage
+import com.acgurl.cucbell.parsing.InetCenterData
+import com.acgurl.cucbell.parsing.InetDetailLogPage
+import com.acgurl.cucbell.parsing.InetHomeData
+import com.acgurl.cucbell.parsing.InetPackagesSummary
+import com.acgurl.cucbell.parsing.InetPayLogPage
+import com.acgurl.cucbell.parsing.NoticeColumn
+import com.acgurl.cucbell.parsing.NoticeDetail
+import com.acgurl.cucbell.parsing.NoticeItem
+import com.acgurl.cucbell.parsing.NoticePage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 校园卡 / 校园网 / 校园公告统一数据仓库（DataStore JSON 快照 + 内存详情缓存）。
+ * 与课表/待办同步链路完全解耦，单模块失败或未登录互不阻塞。
+ */
+class CampusRepository(
+    private val persistence: Persistence,
+    private val cookieStore: CookieStore,
+    private val cardClient: CardClient,
+    private val inetClient: InetClient,
+    private val portalClient: PortalClient,
+) {
+
+    interface Persistence {
+        suspend fun load(): String?
+        suspend fun save(json: String)
+    }
+
+    @Serializable
+    data class CampusSnapshot(
+        val cardAccount: CardAccount? = null,
+        val cardBills: CardBills? = null,
+        val cardUpdatedAt: Long? = null,
+        val inetLoggedIn: Boolean = false,
+        val inetHome: InetHomeData? = null,
+        val inetCenter: InetCenterData? = null,
+        val inetPackages: InetPackagesSummary? = null,
+        val inetUpdatedAt: Long? = null,
+        val noticeColumns: List<NoticeColumn> = emptyList(),
+        val latestNotices: List<NoticeItem> = emptyList(),
+        val noticesTotal: Int = 0,
+        val noticesUpdatedAt: Long? = null,
+        val casNeedsRenew: Boolean = false,
+        val lastError: String? = null,
+    )
+
+    data class OverviewRefreshReport(
+        val cardError: Throwable? = null,
+        val inetError: Throwable? = null,
+        val noticesError: Throwable? = null,
+    ) {
+        val hasCasExpired: Boolean
+            get() = cardError is UpstreamException.SessionExpired ||
+                inetError is UpstreamException.SessionExpired ||
+                noticesError is UpstreamException.SessionExpired
+
+        val errorSummary: String?
+            get() {
+                val parts = mutableListOf<String>()
+                cardError?.let { parts.add("校园卡：${it.message ?: "刷新失败"}") }
+                if (inetError != null && inetError !is UpstreamException.InetAuthRequired) {
+                    parts.add("校园网：${inetError.message ?: "刷新失败"}")
+                }
+                noticesError?.let { parts.add("公告：${it.message ?: "刷新失败"}") }
+                return parts.takeIf { it.isNotEmpty() }?.joinToString("；")
+            }
+    }
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val loadMutex = Mutex()
+    private val stateMutex = Mutex()
+    private val overviewMutex = Mutex()
+
+    @Volatile
+    private var loaded = false
+
+    private val _snapshot = MutableStateFlow(CampusSnapshot())
+    val snapshot: StateFlow<CampusSnapshot> = _snapshot.asStateFlow()
+
+    private val noticeDetailCache = ConcurrentHashMap<String, NoticeDetail>()
+
+    suspend fun ensureLoaded() {
+        if (loaded) return
+        loadMutex.withLock {
+            if (loaded) return@withLock
+            withContext(Dispatchers.IO) {
+                val raw = persistence.load()
+                if (!raw.isNullOrBlank()) {
+                    runCatching { json.decodeFromString<CampusSnapshot>(raw) }
+                        .onSuccess { _snapshot.value = it }
+                }
+                loaded = true
+            }
+        }
+    }
+
+    suspend fun refreshOverviewIfStale(
+        thresholdMillis: Long = DEFAULT_STALE_THRESHOLD_MILLIS,
+    ): OverviewRefreshReport? = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        val snap = _snapshot.value
+        val now = System.currentTimeMillis()
+        val latest = maxOf(snap.cardUpdatedAt ?: 0L, snap.noticesUpdatedAt ?: 0L)
+        if (latest > 0L && now - latest < thresholdMillis) {
+            return@withContext null
+        }
+        refreshOverview(force = false)
+    }
+
+    suspend fun refreshOverview(force: Boolean = true): OverviewRefreshReport =
+        withContext(Dispatchers.IO) {
+            overviewMutex.withLock {
+                ensureLoaded()
+                cookieStore.ensureLoaded()
+                if (!cookieStore.hasSsoToken()) {
+                    return@withLock OverviewRefreshReport()
+                }
+                if (force) {
+                    cardClient.clearSessionCache()
+                    portalClient.clearSessionCache()
+                }
+
+                val shouldRefreshInet = _snapshot.value.inetLoggedIn ||
+                    cookieStore.hasDomainCookies(INET_HOST)
+
+                val (cardErr, inetErr, noticesErr) = coroutineScope {
+                    val cardJob = async { runCatching { refreshCardInternal(includeBills = true) }.exceptionOrNull() }
+                    val noticesJob = async { runCatching { refreshNoticesOverviewInternal() }.exceptionOrNull() }
+                    val inetJob = if (shouldRefreshInet) {
+                        async { runCatching { refreshInetInternal() }.exceptionOrNull() }
+                    } else {
+                        null
+                    }
+                    Triple(cardJob.await(), inetJob?.await(), noticesJob.await())
+                }
+
+                val report = OverviewRefreshReport(
+                    cardError = cardErr,
+                    inetError = inetErr,
+                    noticesError = noticesErr,
+                )
+                updateSnapshot { current ->
+                    current.copy(
+                        casNeedsRenew = report.hasCasExpired,
+                        lastError = report.errorSummary,
+                    )
+                }
+                runCatching { cookieStore.flush() }
+                report
+            }
+        }
+
+    // ---- 校园卡 ----
+
+    suspend fun refreshCard(includeBills: Boolean = true): CardAccount =
+        withContext(Dispatchers.IO) {
+            ensureLoaded()
+            cookieStore.ensureLoaded()
+            try {
+                refreshCardInternal(includeBills)
+            } finally {
+                runCatching { cookieStore.flush() }
+            }
+        }
+
+    private suspend fun refreshCardInternal(includeBills: Boolean): CardAccount {
+        return try {
+            val account = cardClient.account()
+            val bills = if (includeBills) {
+                runCatching { cardClient.bills(6) }
+                    .onFailure { if (it is UpstreamException.SessionExpired) throw it }
+                    .getOrNull()
+            } else {
+                null
+            }
+            val now = System.currentTimeMillis()
+            updateSnapshot { current ->
+                current.copy(
+                    cardAccount = account,
+                    cardBills = bills ?: current.cardBills,
+                    cardUpdatedAt = now,
+                    casNeedsRenew = false,
+                )
+            }
+            account
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        }
+    }
+
+    suspend fun loadCardTransactions(
+        from: String,
+        to: String,
+        type: CardTradeType = CardTradeType.ALL,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): CardTransactionPage = withContext(Dispatchers.IO) {
+        cookieStore.ensureLoaded()
+        try {
+            cardClient.transactions(from = from, to = to, type = type, page = page, pageSize = pageSize)
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    // ---- 校园网 ----
+
+    suspend fun refreshInet(): InetHomeData = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            refreshInetInternal()
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    private suspend fun refreshInetInternal(): InetHomeData {
+        return try {
+            val home = inetClient.home()
+            val center = runCatching { inetClient.center() }
+                .onFailure {
+                    if (it is UpstreamException.SessionExpired || it is UpstreamException.InetAuthRequired) {
+                        throw it
+                    }
+                }
+                .getOrNull()
+            val packages = runCatching { inetClient.packages() }
+                .onFailure {
+                    if (it is UpstreamException.SessionExpired || it is UpstreamException.InetAuthRequired) {
+                        throw it
+                    }
+                }
+                .getOrNull()
+            val now = System.currentTimeMillis()
+            updateSnapshot { current ->
+                current.copy(
+                    inetLoggedIn = true,
+                    inetHome = home,
+                    inetCenter = center ?: current.inetCenter,
+                    inetPackages = packages ?: current.inetPackages,
+                    inetUpdatedAt = now,
+                )
+            }
+            home
+        } catch (err: UpstreamException.InetAuthRequired) {
+            updateSnapshot { it.copy(inetLoggedIn = false) }
+            throw err
+        } catch (err: UpstreamException.SessionExpired) {
+            updateSnapshot { it.copy(casNeedsRenew = true) }
+            throw err
+        }
+    }
+
+    suspend fun startInetLoginChallenge(): InetClient.InetLoginChallenge =
+        withContext(Dispatchers.IO) {
+            cookieStore.ensureLoaded()
+            try {
+                inetClient.startLoginChallenge()
+            } catch (err: UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+                throw err
+            } finally {
+                runCatching { cookieStore.flush() }
+            }
+        }
+
+    suspend fun refreshInetCaptcha(challenge: InetClient.InetLoginChallenge): ByteArray =
+        withContext(Dispatchers.IO) {
+            cookieStore.ensureLoaded()
+            inetClient.refreshCaptcha(challenge)
+        }
+
+    suspend fun submitInetCredentials(
+        challenge: InetClient.InetLoginChallenge,
+        username: String,
+        password: String,
+        verifyCode: String,
+    ): InetClient.InetLoginOutcome = withContext(Dispatchers.IO) {
+        cookieStore.ensureLoaded()
+        try {
+            val outcome = inetClient.submitCredentials(challenge, username, password, verifyCode)
+            if (outcome is InetClient.InetLoginOutcome.Success) {
+                refreshInetInternal()
+            }
+            outcome
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun submitInetSms(
+        challenge: InetClient.InetLoginChallenge,
+        pending: InetClient.InetLoginOutcome.SmsRequired,
+        smsCode: String,
+    ) = withContext(Dispatchers.IO) {
+        cookieStore.ensureLoaded()
+        try {
+            inetClient.submitSmsCode(challenge, pending, smsCode)
+            refreshInetInternal()
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun onInetWebLoginSuccess(): InetHomeData = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            refreshInetInternal()
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun logoutInet() = withContext(Dispatchers.IO) {
+        cookieStore.ensureLoaded()
+        cookieStore.clearDomain(INET_HOST)
+        cookieStore.flush()
+        updateSnapshot { current ->
+            current.copy(
+                inetLoggedIn = false,
+                inetHome = null,
+                inetCenter = null,
+                inetPackages = null,
+                inetUpdatedAt = null,
+            )
+        }
+    }
+
+    suspend fun loadInetDetailLogs(page: Int = 1, pageSize: Int = 15): InetDetailLogPage =
+        withContext(Dispatchers.IO) {
+            cookieStore.ensureLoaded()
+            try {
+                inetClient.detailLogs(page = page, pageSize = pageSize)
+            } catch (err: UpstreamException.InetAuthRequired) {
+                updateSnapshot { it.copy(inetLoggedIn = false) }
+                throw err
+            } catch (err: UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+                throw err
+            } finally {
+                runCatching { cookieStore.flush() }
+            }
+        }
+
+    suspend fun loadInetPayLogs(
+        page: Int = 1,
+        pageSize: Int = 15,
+        recordType: String? = null,
+    ): InetPayLogPage = withContext(Dispatchers.IO) {
+        cookieStore.ensureLoaded()
+        try {
+            inetClient.payLogs(page = page, pageSize = pageSize, recordType = recordType)
+        } catch (err: UpstreamException.InetAuthRequired) {
+            updateSnapshot { it.copy(inetLoggedIn = false) }
+            throw err
+        } catch (err: UpstreamException.SessionExpired) {
+            updateSnapshot { it.copy(casNeedsRenew = true) }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    // ---- 校园公告 ----
+
+    suspend fun refreshNoticesOverview(): NoticePage = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            refreshNoticesOverviewInternal()
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    private suspend fun refreshNoticesOverviewInternal(): NoticePage {
+        return try {
+            val columns = runCatching { portalClient.noticeColumns() }
+                .onFailure { if (it is UpstreamException.SessionExpired) throw it }
+                .getOrNull()
+            val page = portalClient.notices(columnId = null, page = 1, pageSize = 15)
+            val now = System.currentTimeMillis()
+            updateSnapshot { current ->
+                current.copy(
+                    noticeColumns = columns ?: current.noticeColumns,
+                    latestNotices = page.items,
+                    noticesTotal = page.total,
+                    noticesUpdatedAt = now,
+                    casNeedsRenew = false,
+                )
+            }
+            page
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        }
+    }
+
+    suspend fun loadNoticePage(
+        columnId: String? = null,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): NoticePage = withContext(Dispatchers.IO) {
+        cookieStore.ensureLoaded()
+        try {
+            portalClient.notices(columnId = columnId, page = page, pageSize = pageSize)
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun loadNoticeColumns(): List<NoticeColumn> = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            val cols = portalClient.noticeColumns()
+            updateSnapshot { it.copy(noticeColumns = cols, casNeedsRenew = false) }
+            cols
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    fun cachedNoticeDetail(noticeId: String): NoticeDetail? = noticeDetailCache[noticeId]
+
+    suspend fun loadNoticeDetail(
+        noticeId: String,
+        forceRefresh: Boolean = false,
+    ): NoticeDetail = withContext(Dispatchers.IO) {
+        if (!forceRefresh) {
+            noticeDetailCache[noticeId]?.let { return@withContext it }
+        }
+        cookieStore.ensureLoaded()
+        try {
+            val detail = portalClient.noticeDetail(noticeId)
+            noticeDetailCache[noticeId] = detail
+            detail
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    fun resolvePortalUrl(raw: String?): String? = portalClient.resolveUrl(raw)
+
+    fun noticeWebUrl(item: NoticeItem): String = portalClient.noticeWebUrl(item)
+
+    suspend fun clearAll() {
+        noticeDetailCache.clear()
+        stateMutex.withLock {
+            _snapshot.value = CampusSnapshot()
+            withContext(Dispatchers.IO) {
+                persistence.save("")
+            }
+            loaded = true
+        }
+    }
+
+    private suspend fun updateSnapshot(transform: (CampusSnapshot) -> CampusSnapshot) {
+        stateMutex.withLock {
+            val next = transform(_snapshot.value)
+            _snapshot.value = next
+            withContext(Dispatchers.IO) {
+                persistence.save(json.encodeToString(next))
+            }
+        }
+    }
+
+    companion object {
+        const val INET_HOST = "inet.cuc.edu.cn"
+        const val DEFAULT_STALE_THRESHOLD_MILLIS = 15L * 60_000L
+    }
+}
+
+class DataStoreCampusPersistence(context: Context) : CampusRepository.Persistence {
+    private val Context.campusStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_campus_cache")
+    private val appContext = context.applicationContext
+    private val key = stringPreferencesKey("campus_snapshot_json")
+
+    override suspend fun load(): String? = appContext.campusStore.data.first()[key]
+
+    override suspend fun save(json: String) {
+        appContext.campusStore.edit { prefs ->
+            if (json.isEmpty()) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = json
+            }
+        }
+    }
+}

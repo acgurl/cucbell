@@ -20,10 +20,12 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +63,11 @@ import androidx.navigation.compose.rememberNavController
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.campus.CampusScreen
+import com.acgurl.cucbell.ui.campus.CardScreen
+import com.acgurl.cucbell.ui.campus.InetScreen
+import com.acgurl.cucbell.ui.campus.InetWebLoginScreen
+import com.acgurl.cucbell.ui.campus.NoticesScreen
 import com.acgurl.cucbell.ui.home.HomeScreen
 import com.acgurl.cucbell.ui.ledger.LedgerScreen
 import com.acgurl.cucbell.ui.login.LoginScreen
@@ -70,7 +77,7 @@ import com.acgurl.cucbell.ui.todos.TodosScreen
 import kotlinx.coroutines.launch
 
 /**
- * 导航图与底部导航（设计 §8.1：首页 / 课表 / 待办 / 设置 + 登录页 + 台账二级页）。
+ * 导航图与底部导航（5 项 ≤ 5：首页 / 课表 / 待办 / 校园 / 设置 + 登录页 + 二级详情页）。
  */
 object Routes {
     const val SPLASH = "splash"
@@ -78,8 +85,13 @@ object Routes {
     const val HOME = "home"
     const val TIMETABLE = "timetable"
     const val TODOS = "todos"
+    const val CAMPUS = "campus"
     const val SETTINGS = "settings"
     const val LEDGER = "ledger"
+    const val CAMPUS_CARD = "campus_card"
+    const val CAMPUS_NET = "campus_net"
+    const val CAMPUS_NET_WEB_LOGIN = "campus_net_web_login"
+    const val CAMPUS_NOTICES = "campus_notices"
 }
 
 private data class BottomTab(
@@ -93,6 +105,7 @@ private val MAIN_TABS = listOf(
     BottomTab(Routes.HOME, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
     BottomTab(Routes.TIMETABLE, R.string.nav_timetable, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
     BottomTab(Routes.TODOS, R.string.nav_todos, Icons.Filled.Checklist, Icons.Outlined.Checklist),
+    BottomTab(Routes.CAMPUS, R.string.nav_campus, Icons.Filled.School, Icons.Outlined.School),
     BottomTab(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 )
 
@@ -216,9 +229,12 @@ fun CucBellApp(
                     onOpenLedger = { navController.navigate(Routes.LEDGER) },
                     onOpenTodos = { navController.navigateToTab(Routes.TODOS) },
                     onOpenTimetable = { navController.navigateToTab(Routes.TIMETABLE) },
+                    onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) },
+                    onOpenInet = { navController.navigate(Routes.CAMPUS_NET) },
+                    onOpenNotices = { navController.navigate(Routes.CAMPUS_NOTICES) },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {
-                            popUpTo(Routes.HOME) { inclusive = true }
+                            popUpTo(0) { inclusive = true }
                         }
                     },
                 )
@@ -230,6 +246,55 @@ fun CucBellApp(
                 TodosScreen(
                     deepLinkTodoId = deepLinkTodoId,
                     onConsumeDeepLinkTodo = onConsumeDeepLinkTodo,
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS) {
+                CampusScreen(
+                    onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) },
+                    onOpenInet = { navController.navigate(Routes.CAMPUS_NET) },
+                    onOpenNotices = { navController.navigate(Routes.CAMPUS_NOTICES) },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS_CARD) {
+                CardScreen(
+                    onBack = { navController.popBackStack() },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS_NET) {
+                InetScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenWebLogin = { navController.navigate(Routes.CAMPUS_NET_WEB_LOGIN) },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CAMPUS_NET_WEB_LOGIN) {
+                InetWebLoginScreen(
+                    onBack = { navController.popBackStack() },
+                    onLoggedIn = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.CAMPUS_NOTICES) {
+                NoticesScreen(
+                    onBack = { navController.popBackStack() },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }

@@ -171,7 +171,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             AppGraph.syncScheduler.cancelPeriodic()
             AppGraph.bkjwClient.clearSessionCache()
             AppGraph.lmsClient.clearSessionCache()
+            AppGraph.cardClient.clearSessionCache()
+            AppGraph.portalClient.clearSessionCache()
             AppGraph.todoDetailRepository.clearCache()
+            AppGraph.campusRepository.clearAll()
             AppGraph.cookieStore.clear()
             withContext(Dispatchers.IO) {
                 runCatching {
