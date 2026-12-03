@@ -29,3 +29,6 @@ app/keystore/
 .DS_Store
 Thumbs.db
 .temp/
+
+# 本地竞赛材料与录屏（不入库）
+competition/

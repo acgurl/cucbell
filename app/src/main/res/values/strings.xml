@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">中传早八</string>
+    <string name="app_name">轻传</string>
 
     <!-- 通知渠道（设计 §8.3） -->
     <string name="channel_reminders">待办提醒</string>
@@ -83,11 +83,11 @@
     <string name="todo_live_action_open">查看详情</string>
     <string name="todo_live_action_dismiss">我知道了</string>
     <string name="todo_live_pin_button">实况小窗</string>
-    <string name="todo_live_preview_course">中传早八 · 演示</string>
+    <string name="todo_live_preview_course">轻传 · 演示</string>
     <string name="todo_live_preview_title">实况小窗提醒测试</string>
     <string name="fallback_alarm_title">早八课程闹钟提醒</string>
     <string name="notify_renew_title">CUC 会话需要续期</string>
-    <string name="notify_renew_body">点击打开中传早八完成无感续期或重登</string>
+    <string name="notify_renew_body">点击打开轻传完成无感续期或重登</string>
     <string name="notify_pending_alarm_title">有 %1$d 条早八闹钟待创建</string>
     <string name="notify_pending_alarm_body">点击打开应用，确认后手动创建到系统时钟</string>
 

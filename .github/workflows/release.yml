@@ -135,7 +135,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.package.outputs.tag_name }}
-          name: "中传早八 ${{ steps.package.outputs.tag_name }}"
+          name: "轻传（CUC Lite） ${{ steps.package.outputs.tag_name }}"
           generate_release_notes: true
           files: |
             ${{ steps.package.outputs.apk_file }}
