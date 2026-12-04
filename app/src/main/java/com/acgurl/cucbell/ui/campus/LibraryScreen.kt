@@ -338,17 +338,32 @@ private fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
                 )
             } else {
                 overview.occupancy?.let { occ ->
-                    RatioProgressBlock(
-                        label = "在馆人数",
-                        valueText = "${occ.current} / ${occ.total}",
-                        progress = occ.occupancyRate,
-                    )
+                    if (overview.occupancyEstimatedFromSeats) {
+                        RatioProgressBlock(
+                            label = "在馆人数（按座位预约估算）",
+                            valueText = "约 ${occ.current} 人",
+                            progress = occ.occupancyRate,
+                        )
+                    } else {
+                        RatioProgressBlock(
+                            label = "在馆人数",
+                            valueText = "${occ.current} / ${occ.total}",
+                            progress = occ.occupancyRate,
+                        )
+                    }
                 }
                 overview.seats?.let { seats ->
                     RatioProgressBlock(
                         label = "座位占用（余 ${seats.remaining} 座）",
                         valueText = "${seats.current} / ${seats.total}",
                         progress = seats.occupancyRate,
+                    )
+                }
+                if (overview.occupancy == null && overview.seats == null) {
+                    Text(
+                        text = "暂未获取到在馆人数与空座数据，可下拉重试",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     )
                 }
             }

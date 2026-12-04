@@ -13,6 +13,7 @@ import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
+import com.acgurl.cucbell.net.LibrarySeatClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.CardAccount
@@ -67,6 +68,7 @@ class CampusRepository(
     private val identityQrCodeClient: IdentityQrCodeClient,
     private val libraryClient: LibraryClient,
     private val classroomClient: ClassroomClient,
+    private val librarySeatClient: LibrarySeatClient? = null,
 ) {
 
     enum class InetCredentialSavePolicy {
@@ -203,6 +205,7 @@ class CampusRepository(
                     portalClient.clearSessionCache()
                     identityQrCodeClient.clearSessionCache()
                     classroomClient.clearSessionCache()
+                    librarySeatClient?.clearSessionCache()
                 }
 
                 val shouldRefreshInet = hasSso && (
@@ -707,11 +710,32 @@ class CampusRepository(
 
     suspend fun refreshLibraryOverview(): LibraryOverview = withContext(Dispatchers.IO) {
         ensureLoaded()
+        cookieStore.ensureLoaded()
         refreshLibraryOverviewInternal()
     }
 
     private suspend fun refreshLibraryOverviewInternal(): LibraryOverview {
-        val overview = libraryClient.overview()
+        val baseOverview = libraryClient.overview()
+        val overview = if (
+            (baseOverview.occupancy == null || baseOverview.occupancyEstimatedFromSeats) &&
+            librarySeatClient != null &&
+            cookieStore.hasSsoToken()
+        ) {
+            val seatRatio = runCatching { librarySeatClient?.todaySeatSummary()?.toRatio() }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+            if (seatRatio != null) {
+                baseOverview.copy(
+                    occupancy = seatRatio,
+                    seats = seatRatio,
+                    occupancyEstimatedFromSeats = true,
+                )
+            } else {
+                baseOverview
+            }
+        } else {
+            baseOverview
+        }
         val now = System.currentTimeMillis()
         updateSnapshot { current ->
             current.copy(

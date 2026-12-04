@@ -67,10 +67,14 @@ class LibraryClient(
             throw (firstErr ?: UpstreamException.UpstreamFailure("无法获取图书馆实时数据"))
         }
 
+        val effectiveOccupancy = occ ?: seats
+        val occupancyEstimated = occ == null && seats != null
+
         LibraryOverview(
-            occupancy = occ,
+            occupancy = effectiveOccupancy,
             seats = seats,
             avgTemperature = temp,
+            occupancyEstimatedFromSeats = occupancyEstimated,
         )
     }
 

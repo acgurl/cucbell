@@ -38,6 +38,78 @@ class LibraryAndClassroomNormalizerTest {
         ).jsonObject
         assertEquals("23.5", LibraryNormalizer.parseAvgTemperature(tempObj))
         assertNull(LibraryNormalizer.parseRatio("invalid"))
+        assertNull(LibraryNormalizer.parseRatio("0/0"))
+
+        val validSeatRatio = LibraryNormalizer.parseRatio("123/3028")
+        assertEquals(LibraryRatio(123, 3028), validSeatRatio)
+
+        val nestedSeatObj = json.parseToJsonElement(
+            """{"datas":{"datas":[{"1":{"value":"123/3028"}}],"totalRecords":1}}""",
+        ).jsonObject
+        val nestedSeats = LibraryNormalizer.parseEngineRatio(nestedSeatObj)
+        assertEquals(LibraryRatio(123, 3028), nestedSeats)
+
+        val nestedOccZeroObj = json.parseToJsonElement(
+            """{"datas":{"datas":[{"1":{"value":"0/0"}}],"totalRecords":1}}""",
+        ).jsonObject
+        assertNull(LibraryNormalizer.parseEngineRatio(nestedOccZeroObj))
+    }
+
+    @Test
+    fun `library normalizer parses double-nested engine2 news and aggregates seat areas`() {
+        val nestedNewsObj = json.parseToJsonElement(
+            """
+            {
+              "datas": {
+                "pageNum": 2,
+                "totalPage": 10,
+                "totalRecords": 100,
+                "datas": [
+                  {
+                    "url": "https://mp.weixin.qq.com/s/fallback",
+                    "102": {"value": "书香校园阅读季"},
+                    "103": {"value": "中传大阅城"},
+                    "104": {"value": "2026-12-03 10:00"}
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val page = LibraryNormalizer.parseNewsPage(nestedNewsObj)
+        assertEquals(2, page.page)
+        assertEquals(10, page.totalPages)
+        assertEquals(100, page.totalRecords)
+        assertEquals(1, page.items.size)
+        assertEquals("书香校园阅读季", page.items[0].title)
+        assertEquals("https://mp.weixin.qq.com/s/fallback", page.items[0].url)
+        assertEquals("中传大阅城", page.items[0].author)
+
+        val areasObj = json.parseToJsonElement(
+            """
+            {
+              "pageList": [
+                {"name": "二层阅览区", "seatTotal": 1000, "seatFree": 850, "seatLock": 10},
+                {"name": "三层阅览区", "seatTotal": 2028, "seatFree": 1730, "seatLock": 18}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val summary = LibraryNormalizer.parseSeatAreasSummary(areasObj)
+        assertNotNull(summary)
+        assertEquals(3028, summary!!.totalSeats)
+        assertEquals(2580, summary.freeSeats)
+        assertEquals(28, summary.lockedSeats)
+        assertEquals(420, summary.usedSeats)
+        assertEquals(3000, summary.openSeats)
+        val ratio = summary.toRatio()
+        assertEquals(LibraryRatio(420, 3000), ratio)
+        assertEquals(summary.freeSeats, ratio!!.remaining)
+
+        val emptyAreas = json.parseToJsonElement("""{"pageList":[]}""").jsonObject
+        assertNull(LibraryNormalizer.parseSeatAreasSummary(emptyAreas))
+        val zeroAreas = json.parseToJsonElement("""{"pageList":[{"seatTotal":0,"seatFree":0}]}""").jsonObject
+        assertNull(LibraryNormalizer.parseSeatAreasSummary(zeroAreas))
     }
 
     @Test

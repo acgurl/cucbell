@@ -411,8 +411,9 @@ private fun CampusBentoGrid(
     }
 
     val lib = snapshot.libraryOverview
-    val libValue = lib?.occupancy?.let { "${it.current}/${it.total}" }
-        ?: lib?.seats?.let { "余${it.remaining}座" }
+    val libValue = lib?.occupancy?.let {
+        if (lib.occupancyEstimatedFromSeats) "约${it.current}人" else "${it.current}/${it.total}"
+    } ?: lib?.seats?.let { "余${it.remaining}座" }
         ?: "--"
     val libSubtitle = buildList {
         lib?.seats?.let { add("空座 ${it.remaining}") }

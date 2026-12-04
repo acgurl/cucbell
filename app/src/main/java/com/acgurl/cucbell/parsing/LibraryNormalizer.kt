@@ -28,7 +28,27 @@ data class LibraryOverview(
     val occupancy: LibraryRatio? = null,
     val seats: LibraryRatio? = null,
     val avgTemperature: String? = null,
+    val occupancyEstimatedFromSeats: Boolean = false,
 )
+
+@Serializable
+data class LibrarySeatSummary(
+    val totalSeats: Int,
+    val freeSeats: Int,
+    val lockedSeats: Int,
+    val usedSeats: Int,
+) {
+    val openSeats: Int get() = (totalSeats - lockedSeats).coerceAtLeast(usedSeats)
+
+    fun toRatio(): LibraryRatio? {
+        val capacity = openSeats
+        if (capacity <= 0) return null
+        return LibraryRatio(
+            current = usedSeats.coerceIn(0, capacity),
+            total = capacity,
+        )
+    }
+}
 
 @Serializable
 data class LibraryNewsItem(
@@ -84,15 +104,21 @@ object LibraryNormalizer {
 
     private val RATIO_RE = Regex("""(\d+)\s*/\s*(\d+)""")
 
-    /** 解析 `"512/2800"` 比率字符串，容错空白与非法分母。 */
+    /** 解析 `"512/2800"` 比率字符串，容错空白并将 `"0/0"` 等非正分母视为不可用。 */
     fun parseRatio(raw: String?): LibraryRatio? {
         val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val match = RATIO_RE.find(text) ?: return null
         val current = match.groupValues[1].toIntOrNull() ?: return null
         val total = match.groupValues[2].toIntOrNull() ?: return null
-        if (total < 0) return null
+        if (total <= 0) return null
         return LibraryRatio(current = current.coerceAtLeast(0), total = total)
     }
+
+    /**
+     * 兼容超星 engine2 两层 `data.datas.datas` 真实响应与单层 `data.datas` 扁平结构。
+     */
+    private fun unwrapEngineContainer(dataObj: JsonObject?): JsonObject? =
+        (dataObj?.get("datas") as? JsonObject) ?: dataObj
 
     /**
      * 提取超星 engine2 `datas[]` 行内字段：
@@ -109,7 +135,8 @@ object LibraryNormalizer {
     }
 
     fun parseEngineRatio(dataObj: JsonObject?): LibraryRatio? {
-        val rows = dataObj?.get("datas") as? JsonArray ?: return null
+        val container = unwrapEngineContainer(dataObj) ?: return null
+        val rows = container["datas"] as? JsonArray ?: return null
         val first = rows.firstOrNull() as? JsonObject ?: return null
         val raw = extractEngineField(first, "1") ?: return null
         return parseRatio(raw)
@@ -130,7 +157,7 @@ object LibraryNormalizer {
     }
 
     fun parseNewsPage(dataObj: JsonObject?, fallbackPage: Int = 1): LibraryNewsPage {
-        val data = dataObj ?: JsonObject(emptyMap())
+        val data = unwrapEngineContainer(dataObj) ?: JsonObject(emptyMap())
         val page = data["pageNum"].primitiveIntOrNull() ?: fallbackPage
         val totalPages = (data["totalPage"].primitiveIntOrNull() ?: 1).coerceAtLeast(1)
         val totalRecords = data["totalRecords"].primitiveIntOrNull() ?: 0
@@ -138,7 +165,7 @@ object LibraryNormalizer {
         val items = rows.mapIndexedNotNull { index, elem ->
             val obj = elem as? JsonObject ?: return@mapIndexedNotNull null
             val title = extractEngineField(obj, "102") ?: return@mapIndexedNotNull null
-            val url = extractEngineField(obj, "101")
+            val url = extractEngineField(obj, "101") ?: obj["url"].primitiveTextOrNull()
             val author = extractEngineField(obj, "103")
             val publishTime = extractEngineField(obj, "104")
             val coverUrl = extractEngineField(obj, "105")
@@ -157,6 +184,35 @@ object LibraryNormalizer {
             totalPages = totalPages,
             totalRecords = totalRecords,
             items = items,
+        )
+    }
+
+    /** 汇总座位预约系统 `findRoomDuration` 返回的各楼层/区域实时座位占用。 */
+    fun parseSeatAreasSummary(dataObj: JsonObject?): LibrarySeatSummary? {
+        val pageList = dataObj?.get("pageList") as? JsonArray ?: return null
+        var totalSeats = 0
+        var freeSeats = 0
+        var lockedSeats = 0
+        var usedSeats = 0
+        var validRows = 0
+        for (elem in pageList) {
+            val obj = elem as? JsonObject ?: continue
+            val total = obj["seatTotal"].primitiveIntOrNull()?.takeIf { it >= 0 } ?: continue
+            val free = (obj["seatFree"].primitiveIntOrNull() ?: continue).coerceAtLeast(0)
+            val locked = (obj["seatLock"].primitiveIntOrNull() ?: 0).coerceAtLeast(0)
+            val used = (total - free - locked).coerceAtLeast(0)
+            totalSeats += total
+            freeSeats += free
+            lockedSeats += locked
+            usedSeats += used
+            validRows++
+        }
+        if (validRows == 0 || totalSeats <= 0) return null
+        return LibrarySeatSummary(
+            totalSeats = totalSeats,
+            freeSeats = freeSeats,
+            lockedSeats = lockedSeats,
+            usedSeats = usedSeats,
         )
     }
 

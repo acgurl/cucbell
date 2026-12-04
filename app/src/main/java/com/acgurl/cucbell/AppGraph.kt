@@ -14,6 +14,7 @@ import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
+import com.acgurl.cucbell.net.LibrarySeatClient
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.SessionGuard
@@ -61,6 +62,8 @@ object AppGraph {
     lateinit var identityQrCodeClient: IdentityQrCodeClient
         private set
     lateinit var libraryClient: LibraryClient
+        private set
+    lateinit var librarySeatClient: LibrarySeatClient
         private set
     lateinit var classroomClient: ClassroomClient
         private set
@@ -114,6 +117,7 @@ object AppGraph {
             portalClient = PortalClient(businessClient, cookieStore = cookieStore)
             identityQrCodeClient = IdentityQrCodeClient(businessClient)
             libraryClient = LibraryClient(publicClient)
+            librarySeatClient = LibrarySeatClient(businessClient, cookieStore = cookieStore)
             classroomClient = ClassroomClient(businessClient, cookieStore = cookieStore)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
             campusRepository = CampusRepository(
@@ -126,6 +130,7 @@ object AppGraph {
                 identityQrCodeClient = identityQrCodeClient,
                 libraryClient = libraryClient,
                 classroomClient = classroomClient,
+                librarySeatClient = librarySeatClient,
             )
             academicRepository = AcademicRepository(
                 persistence = DataStoreAcademicPersistence(appContext),

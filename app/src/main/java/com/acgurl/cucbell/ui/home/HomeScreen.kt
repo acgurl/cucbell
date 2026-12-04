@@ -777,7 +777,9 @@ private fun CampusQuickStrip(
 ) {
     val cardValue = snapshot.cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "点击查看"
     val libValue = snapshot.libraryOverview?.seats?.let { "余${it.remaining}座" }
-        ?: snapshot.libraryOverview?.occupancy?.let { "${it.current}/${it.total}" }
+        ?: snapshot.libraryOverview?.occupancy?.let {
+            if (snapshot.libraryOverview.occupancyEstimatedFromSeats) "约${it.current}人" else "${it.current}/${it.total}"
+        }
         ?: "点击查看"
     val classroomValue = if (snapshot.classroomBuildings.isNotEmpty()) {
         "${snapshot.classroomBuildings.size} 栋楼"
