@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -106,6 +109,7 @@ fun InetScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
+    val showDashboard = state.loggedIn || (state.home != null && state.hasSavedCredentials && !state.forceFullLogin)
 
     Scaffold(
         topBar = {
@@ -119,7 +123,7 @@ fun InetScreen(
                             text = stringResource(R.string.campus_inet_title),
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        if (state.loggedIn && state.updatedAt != null) {
+                        if (showDashboard && state.updatedAt != null) {
                             Text(
                                 text = "更新于 ${Dates.formatLocalDateTime(state.updatedAt!!)}",
                                 style = MaterialTheme.typography.bodySmall.tabular(),
@@ -137,7 +141,7 @@ fun InetScreen(
                     }
                 },
                 actions = {
-                    if (state.loggedIn) {
+                    if (showDashboard) {
                         IconButton(
                             onClick = viewModel::refreshAll,
                             enabled = !state.refreshing,
@@ -165,12 +169,15 @@ fun InetScreen(
             )
         },
     ) { innerPadding ->
-        if (!state.loggedIn) {
+        if (!showDashboard) {
             InetLoginContent(
                 state = state,
                 onRefreshCaptcha = viewModel::refreshCaptcha,
                 onSubmitLogin = viewModel::submitLogin,
-                onOpenWebLogin = onOpenWebLogin,
+                onOpenWebLogin = {
+                    viewModel.onWebLoginReturned()
+                    onOpenWebLogin()
+                },
                 onNeedsRenew = onNeedsRenew,
                 onClearError = viewModel::clearError,
                 modifier = Modifier
@@ -189,11 +196,22 @@ fun InetScreen(
                     state = state,
                     onSelectTab = viewModel::selectTab,
                     onLoadMoreLogs = viewModel::loadMoreLogs,
+                    onRefreshAll = viewModel::refreshAll,
                     onNeedsRenew = onNeedsRenew,
                     onClearError = viewModel::clearError,
                 )
             }
         }
+    }
+
+    state.quickReauth?.let { quick ->
+        QuickReauthDialog(
+            state = quick,
+            onRefreshCaptcha = viewModel::refreshQuickReauthCaptcha,
+            onSubmit = viewModel::submitQuickReauthCaptcha,
+            onSwitchToFullLogin = viewModel::switchToFullLoginFromQuickReauth,
+            onDismiss = viewModel::dismissQuickReauth,
+        )
     }
 
     state.smsRequired?.let { sms ->
@@ -238,7 +256,7 @@ fun InetScreen(
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             title = { Text("退出校园网登录") },
-            text = { Text("仅清理校园网自助平台会话，不影响统一身份认证与课表同步。") },
+            text = { Text("将清理校园网会话 Cookie 并清除本机加密保存的校园网密码，不影响统一身份认证与课表同步。") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -259,10 +277,99 @@ fun InetScreen(
 }
 
 @Composable
+private fun QuickReauthDialog(
+    state: InetViewModel.QuickReauthState,
+    onRefreshCaptcha: () -> Unit,
+    onSubmit: (String) -> Unit,
+    onSwitchToFullLogin: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var verifyCode by remember(state.challenge) { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("校园网会话续期") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "已使用本机加密保存的账号 ${state.savedUsername}，请输入图形验证码以完成自动刷新。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!state.errorMessage.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = state.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = verifyCode,
+                        onValueChange = { verifyCode = it },
+                        label = { Text("图形验证码") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onSubmit(verifyCode) }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    CaptchaBox(
+                        bitmap = state.captchaBitmap,
+                        loading = state.loadingCaptcha,
+                        onClick = onRefreshCaptcha,
+                    )
+                }
+                TextButton(
+                    onClick = onSwitchToFullLogin,
+                    enabled = !state.submitting,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    Text("切换账号 / 重输密码")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSubmit(verifyCode) },
+                enabled = !state.submitting && verifyCode.isNotBlank(),
+            ) {
+                if (state.submitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text("验证并刷新")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !state.submitting,
+            ) {
+                Text("取消")
+            }
+        },
+    )
+}
+
+@Composable
 private fun InetLoginContent(
     state: InetViewModel.InetUiState,
     onRefreshCaptcha: () -> Unit,
-    onSubmitLogin: (String, String, String) -> Unit,
+    onSubmitLogin: (String, String, String, Boolean) -> Unit,
     onOpenWebLogin: () -> Unit,
     onNeedsRenew: () -> Unit,
     onClearError: () -> Unit,
@@ -271,11 +378,13 @@ private fun InetLoginContent(
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var verifyCode by remember { mutableStateOf("") }
+    var rememberPassword by rememberSaveable { mutableStateOf(true) }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(state.defaultUsername) {
-        if (username.isBlank() && state.defaultUsername.isNotBlank()) {
-            username = state.defaultUsername
+    val preferredUsername = state.savedUsername?.takeIf { it.isNotBlank() } ?: state.defaultUsername
+    LaunchedEffect(preferredUsername) {
+        if (username.isBlank() && preferredUsername.isNotBlank()) {
+            username = preferredUsername
         }
     }
 
@@ -359,7 +468,7 @@ private fun InetLoginContent(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "密码仅在内存中加密提交至 inet.cuc.edu.cn，不落盘保存",
+                                text = "密码经 RSA 加密提交至 inet.cuc.edu.cn，可选本机硬件加密保存",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -399,36 +508,79 @@ private fun InetLoginContent(
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next,
+                            imeAction = if (state.challengeCaptchaRequired) ImeAction.Next else ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (!state.challengeCaptchaRequired) {
+                                    onSubmitLogin(username, password, verifyCode, rememberPassword)
+                                }
+                            },
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
 
+                    if (state.challengeCaptchaRequired) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = verifyCode,
+                                onValueChange = { verifyCode = it },
+                                label = { Text("图形验证码") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { onSubmitLogin(username, password, verifyCode, rememberPassword) },
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            CaptchaBox(
+                                bitmap = state.captchaBitmap,
+                                loading = state.loadingChallenge,
+                                onClick = onRefreshCaptcha,
+                            )
+                        }
+                    }
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = rememberPassword,
+                                role = Role.Switch,
+                                onValueChange = { rememberPassword = it },
+                            )
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedTextField(
-                            value = verifyCode,
-                            onValueChange = { verifyCode = it },
-                            label = { Text("图形验证码") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = { onSubmitLogin(username, password, verifyCode) },
-                            ),
+                        Column(
                             modifier = Modifier.weight(1f),
-                        )
-                        CaptchaBox(
-                            bitmap = state.captchaBitmap,
-                            loading = state.loadingChallenge,
-                            onClick = onRefreshCaptcha,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "记住校园网密码",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "使用 Android Keystore 本机硬件加密存储，Cookie 失效时自动或快捷续期",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = rememberPassword,
+                            onCheckedChange = null,
                         )
                     }
 
                     Button(
-                        onClick = { onSubmitLogin(username, password, verifyCode) },
+                        onClick = { onSubmitLogin(username, password, verifyCode, rememberPassword) },
                         enabled = !state.submittingLogin && !state.loadingChallenge,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -485,7 +637,7 @@ private fun InetLoginContent(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "校外网络会自动经学校网关转发，若提示需统一认证请先在首页或上方横幅完成续期；登录成功后会缓存校园网 Cookie 以便直接查看流量。",
+                        text = "校外网络会自动经学校网关转发，若提示需统一认证请先在首页或上方横幅完成续期；开启「记住校园网密码」后，Cookie 过期时将在查询时自动尝试续期（若需图形验证码则弹出快捷验证）。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -538,6 +690,7 @@ private fun InetDashboardContent(
     state: InetViewModel.InetUiState,
     onSelectTab: (InetTab) -> Unit,
     onLoadMoreLogs: () -> Unit,
+    onRefreshAll: () -> Unit,
     onNeedsRenew: () -> Unit,
     onClearError: () -> Unit,
 ) {
@@ -546,6 +699,42 @@ private fun InetDashboardContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (!state.loggedIn && state.hasSavedCredentials) {
+            item(key = "inet_dash_reauth_hint") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Wifi,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "校园网会话已过期，当前展示上次缓存",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = onRefreshAll,
+                            enabled = !state.refreshing,
+                        ) {
+                            Text("立即续期")
+                        }
+                    }
+                }
+            }
+        }
+
         if (state.casNeedsRenew) {
             item(key = "inet_dash_renew") {
                 Surface(

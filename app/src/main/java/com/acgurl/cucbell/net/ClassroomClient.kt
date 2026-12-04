@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -22,6 +23,7 @@ import java.nio.charset.StandardCharsets
  */
 class ClassroomClient(
     private val client: OkHttpClient,
+    private val cookieStore: CookieStore? = null,
     private val origin: String = ORIGIN,
 ) {
 
@@ -35,7 +37,11 @@ class ClassroomClient(
         isLenient = true
     }
 
+    private val classroomHost: String = runCatching { URI(origin).host }.getOrNull() ?: "workflow.cuc.edu.cn"
     private val loginMutex = Mutex()
+
+    @Volatile
+    private var authGeneration: Long = 0L
 
     @Volatile
     private var sessionVerified = false
@@ -44,10 +50,16 @@ class ClassroomClient(
         sessionVerified = false
     }
 
-    suspend fun ensureLogin(force: Boolean = false) {
+    suspend fun ensureLogin(force: Boolean = false, expectedGeneration: Long? = null) {
         if (!force && sessionVerified) return
         loginMutex.withLock {
             if (!force && sessionVerified) return@withLock
+            if (force && expectedGeneration != null && authGeneration != expectedGeneration && sessionVerified) {
+                return@withLock
+            }
+            if (force) {
+                cookieStore?.clearDomain(classroomHost)
+            }
             val redirectUrl = URLEncoder.encode(
                 "$origin/fe/site/special/special?id=$TOPIC_ID",
                 StandardCharsets.UTF_8.name(),
@@ -73,6 +85,8 @@ class ClassroomClient(
                     throw UpstreamException.UpstreamFailure("空闲教室登录入口返回 HTTP ${it.code}")
                 }
                 sessionVerified = true
+                authGeneration++
+                runCatching { cookieStore?.flush() }
             }
         }
     }
@@ -100,9 +114,10 @@ class ClassroomClient(
 
     private suspend fun getReservationJson(path: String, label: String): JsonObject? {
         ensureLogin()
+        val genBefore = authGeneration
         var result = getOnce(path, label)
         if (result is ClassroomJsonResult.Unauthorized) {
-            ensureLogin(force = true)
+            ensureLogin(force = true, expectedGeneration = genBefore)
             result = getOnce(path, label)
         }
         return when (result) {

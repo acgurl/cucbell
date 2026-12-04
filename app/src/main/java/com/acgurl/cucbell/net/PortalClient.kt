@@ -33,6 +33,7 @@ import kotlin.math.ceil
  */
 class PortalClient(
     private val client: OkHttpClient,
+    private val cookieStore: CookieStore? = null,
     private val origin: String = ORIGIN,
     private val ssoOrigin: String = SSO_ORIGIN,
 ) {
@@ -47,8 +48,15 @@ class PortalClient(
         isLenient = true
     }
 
+    private val portalHost: String = runCatching { URI(origin).host }.getOrNull() ?: "i.cuc.edu.cn"
     private val loginMutex = Mutex()
     private val noticeLoginMutex = Mutex()
+
+    @Volatile
+    private var loginGeneration: Long = 0L
+
+    @Volatile
+    private var noticeLoginGeneration: Long = 0L
 
     @Volatile
     private var cachedUserAccount: String? = null
@@ -63,12 +71,13 @@ class PortalClient(
 
     suspend fun noticeColumns(): List<NoticeColumn> {
         val code = encoid()
+        val genBefore = loginGeneration
         val encodedCode = URLEncoder.encode(code, StandardCharsets.UTF_8.name())
         val path = "$NOTICE_APP_BASE/casp/user/getColumnList.do?encoid=$encodedCode&data=%7B%7D"
 
         var result = getPortalJson(path, "校园公告栏目")
         if (result is PortalJsonResult.Unauthorized) {
-            ensureLogin(force = true)
+            ensureLogin(force = true, expectedGeneration = genBefore)
             result = getPortalJson(path, "校园公告栏目")
         }
         val payload = when (result) {
@@ -87,6 +96,7 @@ class PortalClient(
         pageSize: Int = 20,
     ): NoticePage {
         val code = encoid()
+        val genBefore = loginGeneration
         val encodedCode = URLEncoder.encode(code, StandardCharsets.UTF_8.name())
         val path = "$NOTICE_APP_BASE/casp/user/getNoticeListByColumnId.do?encoid=$encodedCode&pageNum=$page&pageSize=$pageSize"
         val dataJson = if (!columnId.isNullOrBlank()) {
@@ -97,7 +107,7 @@ class PortalClient(
 
         var result = postPortalForm(path, dataJson, "校园公告列表")
         if (result is PortalJsonResult.Unauthorized) {
-            ensureLogin(force = true)
+            ensureLogin(force = true, expectedGeneration = genBefore)
             result = postPortalForm(path, dataJson, "校园公告列表")
         }
         val payload = when (result) {
@@ -131,6 +141,7 @@ class PortalClient(
         require(cleanId.isNotEmpty()) { "请提供公告 ID" }
 
         ensureNoticeLogin()
+        val genBefore = noticeLoginGeneration
         val path = "$NOTICE_APP_BASE/ggll/loadNoticeDetailInfo.do"
         val dataJson = buildJsonObject { put("GGDM", cleanId) }.toString()
 
@@ -143,7 +154,7 @@ class PortalClient(
         val needRetry = attempt is PortalJsonResult.Unauthorized ||
             (attempt is PortalJsonResult.Success && !isCodeZero(attempt.json["code"]))
         if (needRetry) {
-            ensureNoticeLogin(force = true)
+            ensureNoticeLogin(force = true, expectedGeneration = genBefore)
             attempt = postPortalForm(
                 path = path,
                 dataJson = dataJson,
@@ -181,7 +192,7 @@ class PortalClient(
         return Base64.getEncoder().encodeToString(account.toByteArray(StandardCharsets.UTF_8))
     }
 
-    private suspend fun ensureLogin(force: Boolean = false): String {
+    private suspend fun ensureLogin(force: Boolean = false, expectedGeneration: Long? = null): String {
         if (!force) {
             cachedUserAccount?.let { return it }
         }
@@ -192,6 +203,14 @@ class PortalClient(
                     cachedUserAccount = account
                     return@withLock account
                 }
+            } else if (expectedGeneration != null && loginGeneration != expectedGeneration) {
+                cachedUserAccount?.let { return@withLock it }
+            }
+
+            if (force) {
+                cookieStore?.clearDomain(portalHost)
+                cachedUserAccount = null
+                noticeSessionVerified = false
             }
 
             // 借助已有 CASTGC 通过 CAS 跳转建立 i.cuc.edu.cn 会话
@@ -214,6 +233,8 @@ class PortalClient(
             val after = fetchLoginUser()
                 ?: throw UpstreamException.SessionExpired("信息门户登录失败，请续期或重新登录")
             cachedUserAccount = after
+            loginGeneration++
+            runCatching { cookieStore?.flush() }
             after
         }
     }
@@ -233,10 +254,13 @@ class PortalClient(
         return (data["userAccount"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private suspend fun ensureNoticeLogin(force: Boolean = false) {
+    private suspend fun ensureNoticeLogin(force: Boolean = false, expectedGeneration: Long? = null) {
         if (!force && noticeSessionVerified) return
         noticeLoginMutex.withLock {
             if (!force && noticeSessionVerified) return@withLock
+            if (force && expectedGeneration != null && noticeLoginGeneration != expectedGeneration && noticeSessionVerified) {
+                return@withLock
+            }
             val serviceUrl = URLEncoder.encode("$origin$NOTICE_APP_BASE/index.do", StandardCharsets.UTF_8.name())
             val req = Request.Builder()
                 .url("$ssoOrigin/authserver/login?service=$serviceUrl")
@@ -256,6 +280,8 @@ class PortalClient(
                     throw UpstreamException.UpstreamFailure("校园公告登录入口返回 HTTP ${it.code}")
                 }
                 noticeSessionVerified = true
+                noticeLoginGeneration++
+                runCatching { cookieStore?.flush() }
             }
         }
     }

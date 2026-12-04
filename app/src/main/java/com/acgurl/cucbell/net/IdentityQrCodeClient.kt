@@ -49,19 +49,50 @@ class IdentityQrCodeClient(
             .build()
 
         val response = asTransport { UpstreamHttp.execute(client, request) }
-        val html = response.use {
+        var retryViaCas = false
+        val firstHtml = response.use {
             val finalUrl = it.request.url.toString()
-            if (it.code == 401 || it.code == 403 || LoginDetection.isCasLoginUrl(finalUrl)) {
+            if (LoginDetection.isCasLoginUrl(finalUrl)) {
                 throw UpstreamException.SessionExpired("统一认证会话已过期，请续期或重新登录")
             }
             val body = asTransport { it.body.string() }
             if (LoginDetection.isLoginHtml(body)) {
                 throw UpstreamException.SessionExpired("统一认证会话已过期，请续期或重新登录")
             }
-            if (it.code != 200) {
+            if (it.code == 401 || it.code == 403) {
+                retryViaCas = true
+                null
+            } else if (it.code != 200) {
                 throw UpstreamException.UpstreamFailure("校园身份二维码页面返回 HTTP ${it.code}")
+            } else {
+                body
             }
-            body
+        }
+
+        val html = if (!retryViaCas && firstHtml != null) {
+            firstHtml
+        } else {
+            val encodedService = URLEncoder.encode(pageUrl, StandardCharsets.UTF_8.name())
+            val casReq = Request.Builder()
+                .url("$ssoOrigin/authserver/login?service=$encodedService")
+                .get()
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .build()
+            val casResp = asTransport { UpstreamHttp.execute(client, casReq) }
+            casResp.use {
+                val finalUrl = it.request.url.toString()
+                if (it.code == 401 || it.code == 403 || LoginDetection.isCasLoginUrl(finalUrl)) {
+                    throw UpstreamException.SessionExpired("统一认证会话已过期，请续期或重新登录")
+                }
+                val body = asTransport { it.body.string() }
+                if (LoginDetection.isLoginHtml(body)) {
+                    throw UpstreamException.SessionExpired("统一认证会话已过期，请续期或重新登录")
+                }
+                if (it.code != 200) {
+                    throw UpstreamException.UpstreamFailure("校园身份二维码页面返回 HTTP ${it.code}")
+                }
+                body
+            }
         }
 
         val parsed = IdentityQrNormalizer.parseIdentityQrPage(html)

@@ -3,6 +3,7 @@ package com.acgurl.cucbell.net
 import com.acgurl.cucbell.parsing.CardBills
 import com.acgurl.cucbell.parsing.CardBillsSource
 import com.acgurl.cucbell.parsing.CardTradeType
+import com.acgurl.cucbell.parsing.ClassroomSlotStatus
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -34,6 +35,7 @@ class CampusClientsMockWebServerTest {
     private lateinit var cardClient: CardClient
     private lateinit var inetClient: InetClient
     private lateinit var portalClient: PortalClient
+    private lateinit var classroomClient: ClassroomClient
 
     @Before
     fun setUp() {
@@ -62,6 +64,10 @@ class CampusClientsMockWebServerTest {
             client = businessClient,
             origin = origin,
             ssoOrigin = origin,
+        )
+        classroomClient = ClassroomClient(
+            client = businessClient,
+            origin = origin,
         )
     }
 
@@ -395,6 +401,23 @@ class CampusClientsMockWebServerTest {
         assertEquals("19.50 GB", home.account.availableTraffic)
     }
 
+    @Test
+    fun `parseInetLoginForm detects captcha presence and reversed img attributes`() {
+        val noCaptcha = InetClient.parseInetLoginForm(
+            """<html><head><meta name="csrf-token" content="c1"/></head><body><input id="public" value="pk1"/><input name="LoginForm[username]"/></body></html>""",
+        )
+        assertEquals("c1", noCaptcha.csrfToken)
+        assertEquals("pk1", noCaptcha.publicKey)
+        assertEquals(false, noCaptcha.captchaRequired)
+        assertEquals(null, noCaptcha.captchaUrl)
+
+        val reversedImg = InetClient.parseInetLoginForm(
+            """<html><head><meta name="csrf-token" content="c2"/></head><body><input id="public" value="pk2"/><img src="/site/captcha?v=2" id="loginform-verifycode-image"/></body></html>""",
+        )
+        assertEquals(true, reversedImg.captchaRequired)
+        assertEquals("/site/captcha?v=2", reversedImg.captchaUrl)
+    }
+
     @Test(expected = UpstreamException.InetAuthRequired::class)
     fun `inetClient throws InetAuthRequired when redirected to login`() = runTest {
         server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/login"))
@@ -443,5 +466,43 @@ class CampusClientsMockWebServerTest {
         val detail = portalClient.noticeDetail("N1")
         assertEquals("今晚23点停水", detail.content)
         assertEquals(88, detail.readCount)
+    }
+
+    @Test
+    fun `classroomClient parses nested base buildings and retries calendar on UN_AUTH`() = runTest {
+        // 1. ensureLogin -> 200
+        server.enqueue(MockResponse().setResponseCode(200).setBody("<html>ok</html>"))
+        // 2. /api/topic/resource-list
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"e":"OK","m":"","d":{"data":[{"base":{"id":1002,"name":"教室借用（立德楼1教1-3层）"}},{"base":{"id":1211,"name":"教室借用（博学楼48教1-5层）"}}]}}""",
+            ),
+        )
+
+        val buildings = classroomClient.buildings()
+        assertEquals(2, buildings.size)
+        assertEquals("1002", buildings[0].id)
+        assertEquals("立德楼1教1-3层", buildings[0].name)
+        assertEquals("1211", buildings[1].id)
+        assertEquals("博学楼48教1-5层", buildings[1].name)
+
+        // 3. calendar -> UN_AUTH
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"e":"UN_AUTH","m":"未登录","d":null}"""))
+        // 4. ensureLogin(force=true) -> 200
+        server.enqueue(MockResponse().setResponseCode(200).setBody("<html>re-authed</html>"))
+        // 5. calendar retry -> OK
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"e":"OK","m":"","d":{"time":[{"id":138728,"str_time":"08:00-08:50"}],"resource":[{"id":12232,"name":"一教104@座位数量65"}],"data":[{"date":"2026-12-07","resource_id":12232,"time_id":138728,"status":0}]}}""",
+            ),
+        )
+
+        val cal = classroomClient.calendar("1002", "2026-12-07")
+        assertEquals("1002", cal.buildingId)
+        assertEquals("2026-12-07", cal.date)
+        assertEquals(1, cal.rooms.size)
+        assertEquals("一教104", cal.rooms[0].name)
+        assertEquals(65, cal.rooms[0].seats)
+        assertEquals(ClassroomSlotStatus.FREE, cal.rooms[0].statusFor("138728"))
     }
 }

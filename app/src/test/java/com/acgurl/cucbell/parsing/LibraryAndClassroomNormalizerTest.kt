@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -123,5 +124,55 @@ class LibraryAndClassroomNormalizerTest {
         assertEquals(1, cal.rooms[0].freeSlotCount())
         assertEquals(ClassroomSlotStatus.FREE, cal.rooms[0].statusFor("1"))
         assertEquals(ClassroomSlotStatus.FULL, cal.rooms[0].statusFor("2"))
+        assertFalse(cal.isPastBookingCutoff())
+    }
+
+    @Test
+    fun `classroom normalizer parses nested base buildings and detects past booking cutoff`() {
+        val buildingsObj = json.parseToJsonElement(
+            """
+            {
+              "data": [
+                {"base": {"id": 1002, "name": "教室借用（立德楼1教1-3层）"}},
+                {"id": 1206, "name": "教室借用（博学楼48教10层以上）"}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+
+        val buildings = ClassroomNormalizer.parseBuildings(buildingsObj)
+        assertEquals(2, buildings.size)
+        assertEquals("1002", buildings[0].id)
+        assertEquals("立德楼1教1-3层", buildings[0].name)
+        assertEquals("1206", buildings[1].id)
+        assertEquals("博学楼48教10层以上", buildings[1].name)
+
+        val calObj = json.parseToJsonElement(
+            """
+            {
+              "time": [
+                {"id": 138728, "str_time": "08:00-08:50", "start_time": "08:00:00", "end_time": "08:50:00"},
+                {"id": 138729, "str_time": "09:00-09:50", "start_time": "09:00:00", "end_time": "09:50:00"}
+              ],
+              "resource": [
+                {"id": 12232, "name": "四十八教1003"}
+              ],
+              "data": [
+                {"date": "2026-12-04", "resource_id": 12232, "time_id": 138728, "status": 2},
+                {"date": "2026-12-04", "resource_id": 12232, "time_id": 138729, "status": 4},
+                {"date": "2026-12-07", "resource_id": 12232, "time_id": 138728, "status": 0}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+
+        val cal = ClassroomNormalizer.parseCalendar("1206", "2026-12-04", calObj)
+        assertEquals(1, cal.rooms.size)
+        assertEquals("12232", cal.rooms[0].id)
+        assertEquals("四十八教1003", cal.rooms[0].name)
+        assertNull(cal.rooms[0].seats)
+        assertEquals(ClassroomSlotStatus.EXPIRED, cal.rooms[0].statusFor("138728"))
+        assertEquals(ClassroomSlotStatus.DISABLED, cal.rooms[0].statusFor("138729"))
+        assertTrue(cal.isPastBookingCutoff())
     }
 }

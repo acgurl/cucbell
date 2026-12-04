@@ -286,6 +286,7 @@ fun HomeScreen(
                 item(key = "campus_quick_strip", contentType = "campus_strip") {
                     CampusQuickStrip(
                         snapshot = state.campusSnapshot,
+                        hasSavedInetCredentials = state.hasSavedInetCredentials,
                         academicSnapshot = state.academicSnapshot,
                         onOpenCard = onOpenCard,
                         onOpenLibrary = onOpenLibrary,
@@ -765,6 +766,7 @@ private fun UpcomingExamHeroCard(
 @Composable
 private fun CampusQuickStrip(
     snapshot: CampusRepository.CampusSnapshot,
+    hasSavedInetCredentials: Boolean,
     academicSnapshot: AcademicRepository.AcademicSnapshot,
     onOpenCard: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -786,10 +788,11 @@ private fun CampusQuickStrip(
         AcademicNormalizer.computeGpaSummary(it).gpa
     }
     val academicValue = gpa?.let { "GPA %.2f".format(Locale.US, it) } ?: "查成绩"
-    val inetValue = if (snapshot.inetLoggedIn && snapshot.inetHome != null) {
-        snapshot.inetHome.account.availableTraffic ?: "已登录"
-    } else {
-        "未登录"
+    val inetValue = when {
+        (snapshot.inetLoggedIn || hasSavedInetCredentials) && snapshot.inetHome != null ->
+            snapshot.inetHome.account.availableTraffic ?: "已登录"
+        hasSavedInetCredentials -> "待续期"
+        else -> "未登录"
     }
     val unreadCount = snapshot.latestNotices.count { !it.read }
     val noticeValue = when {

@@ -515,7 +515,7 @@
 
 | 方法 | 路径与 Query | 原始返回 `d` 核心字段 |
 | --- | --- | --- |
-| `GET` | `/api/topic/resource-list?id=33&page=1&perpage=100` | `data[]`：专题 `33`（教室借用）下的教学楼/分组列表，含 `id`、`name`（如 `教室借用（一教）`、`教室借用（48教）`） |
+| `GET` | `/api/topic/resource-list?id=33&page=1&perpage=100` | `data[]`：专题 `33`（教室借用）下的教学楼/分组列表，字段包裹在 `base` 对象内（`data[].base.id`、`data[].base.name`，如 `教室借用（立德楼1教1-3层）`、`教室借用（博学楼48教1-5层）`） |
 | `GET` | `/site/batch/calendar?id={groupId}&date={json}`（`date` 为 JSON 字符串 `{"start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"}`） | `time[]`（`id`, `str_time`, `start_time`, `end_time`）、`resource[]`（`id`, `name` 形如 `一教104@座位数量65`）、`data[]`（`resource_id`, `time_id`, `status`, `amount`） |
 
 > [!NOTE]

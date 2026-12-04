@@ -29,6 +29,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     data class CampusUiState(
         val snapshot: CampusRepository.CampusSnapshot = CampusRepository.CampusSnapshot(),
         val academicSnapshot: AcademicRepository.AcademicSnapshot = AcademicRepository.AcademicSnapshot(),
+        val hasSavedInetCredentials: Boolean = false,
         val refreshing: Boolean = false,
         val statusMessage: String? = null,
         val selectedNotice: NoticeItem? = null,
@@ -47,13 +48,14 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<CampusUiState> = combine(
         repo.snapshot,
         academicRepo.snapshot,
+        repo.inetCredentialState,
         refreshingState,
-        statusMessageState,
-        combine(selectedNoticeState, detailLoadState) { n, d -> n to d },
-    ) { snapshot, academicSnap, refreshing, message, (selectedNotice, detailState) ->
+        combine(statusMessageState, selectedNoticeState, detailLoadState) { msg, n, d -> Triple(msg, n, d) },
+    ) { snapshot, academicSnap, inetCredState, refreshing, (message, selectedNotice, detailState) ->
         CampusUiState(
             snapshot = snapshot,
             academicSnapshot = academicSnap,
+            hasSavedInetCredentials = inetCredState.hasCredentials,
             refreshing = refreshing,
             statusMessage = message,
             selectedNotice = selectedNotice,

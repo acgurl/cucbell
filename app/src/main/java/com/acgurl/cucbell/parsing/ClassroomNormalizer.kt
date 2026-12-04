@@ -63,7 +63,26 @@ data class ClassroomCalendar(
     val date: String,
     val timeSlots: List<ClassroomTimeSlot> = emptyList(),
     val rooms: List<ClassroomItem> = emptyList(),
-)
+) {
+    /** 当日所有非禁用时段均已过期（受预约提前期限制，尚未或不再开放）。 */
+    fun isPastBookingCutoff(): Boolean {
+        if (rooms.isEmpty()) return false
+        var hasExpired = false
+        for (room in rooms) {
+            for (code in room.slotStatuses.values) {
+                when (ClassroomSlotStatus.fromCode(code)) {
+                    ClassroomSlotStatus.FREE,
+                    ClassroomSlotStatus.CLOSED,
+                    ClassroomSlotStatus.FULL -> return false
+                    ClassroomSlotStatus.EXPIRED -> hasExpired = true
+                    ClassroomSlotStatus.DISABLED,
+                    ClassroomSlotStatus.UNKNOWN -> Unit
+                }
+            }
+        }
+        return hasExpired
+    }
+}
 
 object ClassroomNormalizer {
 
@@ -97,8 +116,9 @@ object ClassroomNormalizer {
         val rows = dObj?.get("data") as? JsonArray ?: return emptyList()
         return rows.mapNotNull { elem ->
             val obj = elem as? JsonObject ?: return@mapNotNull null
-            val id = obj["id"].jsonTextOrNull() ?: return@mapNotNull null
-            val rawName = obj["name"].jsonTextOrNull() ?: return@mapNotNull null
+            val base = obj["base"] as? JsonObject ?: obj
+            val id = base["id"].jsonTextOrNull() ?: obj["id"].jsonTextOrNull() ?: return@mapNotNull null
+            val rawName = base["name"].jsonTextOrNull() ?: obj["name"].jsonTextOrNull() ?: return@mapNotNull null
             ClassroomBuilding(
                 id = id,
                 name = cleanBuildingName(rawName),
@@ -135,6 +155,8 @@ object ClassroomNormalizer {
         val statusByRoom = HashMap<String, MutableMap<String, Int>>()
         for (elem in dataArr) {
             val obj = elem as? JsonObject ?: continue
+            val rowDate = obj["date"].jsonTextOrNull()
+            if (rowDate != null && rowDate != date) continue
             val resId = obj["resource_id"].jsonTextOrNull() ?: continue
             val timeId = obj["time_id"].jsonTextOrNull() ?: continue
             val status = obj["status"].jsonIntOrNull() ?: continue

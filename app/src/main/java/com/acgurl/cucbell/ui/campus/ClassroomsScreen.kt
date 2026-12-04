@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -68,6 +70,13 @@ fun ClassroomsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val timeSlots = state.calendar?.timeSlots.orEmpty()
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(state.statusMessage) {
+        if (!state.statusMessage.isNullOrBlank()) {
+            listState.scrollToItem(0)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -126,6 +135,7 @@ fun ClassroomsScreen(
                 .padding(innerPadding),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -192,34 +202,14 @@ fun ClassroomsScreen(
                     }
                 }
 
-                // 日期 + 仅看空闲开关
-                item(key = "date_and_toggle") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            state.dateOptions.forEach { (date, label) ->
-                                FilterChip(
-                                    selected = state.selectedDate == date,
-                                    onClick = { viewModel.selectDate(date) },
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "仅看空闲",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Switch(
-                                checked = state.freeOnly,
-                                onCheckedChange = { viewModel.toggleFreeOnly() },
+                // 日期选择（7 天，应对周末/提前预约截止）
+                item(key = "date_chips") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.dateOptions, key = { it.first }) { (date, label) ->
+                            FilterChip(
+                                selected = state.selectedDate == date,
+                                onClick = { viewModel.selectDate(date) },
+                                label = { Text(label) },
                             )
                         }
                     }
@@ -267,13 +257,61 @@ fun ClassroomsScreen(
                     }
                 }
 
+                // 数量摘要 + 仅看空闲开关
+                item(key = "summary_and_toggle") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val cal = state.calendar
+                        val summaryText = when {
+                            cal == null -> ""
+                            state.freeOnly -> "${state.filteredRooms.size} / ${cal.rooms.size} 间可借"
+                            else -> "共 ${state.filteredRooms.size} 间教室"
+                        }
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "仅看空闲",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Switch(
+                                checked = state.freeOnly,
+                                onCheckedChange = { viewModel.toggleFreeOnly() },
+                            )
+                        }
+                    }
+                }
+
                 if (state.filteredRooms.isEmpty()) {
                     item(key = "empty_rooms") {
+                        val (emptyTitle, emptySubtitle) = when {
+                            state.loading -> "正在查询教室状态…" to "请稍候"
+                            state.buildings.isEmpty() ->
+                                "暂未获取到教学楼列表" to "可检查网络连接或下拉刷新重试"
+                            state.freeOnly && state.isPastBookingCutoff ->
+                                "当日已过预约截止时间" to "教室借用需提前预约，可切换至后续日期查看，或关闭「仅看空闲」"
+                            else ->
+                                "暂无符合条件的教室" to if (state.freeOnly) {
+                                    "可尝试关闭「仅看空闲」或切换时段/教学楼"
+                                } else {
+                                    "下拉刷新重试"
+                                }
+                        }
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.MeetingRoom,
-                                title = if (state.loading) "正在查询教室状态…" else "暂无符合条件的教室",
-                                subtitle = if (state.freeOnly) "可尝试关闭「仅看空闲」或切换时段/教学楼" else "下拉刷新重试",
+                                title = emptyTitle,
+                                subtitle = emptySubtitle,
                             )
                         }
                     }

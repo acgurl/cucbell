@@ -92,6 +92,9 @@ class CardClient(
     @Volatile
     private var context: CardContext? = null
 
+    @Volatile
+    private var authGeneration: Long = 0L
+
     fun clearSessionCache() {
         context = null
     }
@@ -332,6 +335,7 @@ class CardClient(
     }
 
     private suspend fun fetchPage(path: String, retried: Boolean = false): PageResult {
+        val genBefore = authGeneration
         val request = Request.Builder()
             .url("$baseUrl$path")
             .get()
@@ -350,7 +354,7 @@ class CardClient(
         if (retried) {
             throw UpstreamException.SessionExpired("校园卡会话已过期，请续期或重新登录")
         }
-        relogin()
+        relogin(genBefore)
         return fetchPage(path, retried = true)
     }
 
@@ -375,8 +379,9 @@ class CardClient(
         }
     }
 
-    private suspend fun relogin() {
+    private suspend fun relogin(genBefore: Long) {
         reloginMutex.withLock {
+            if (authGeneration != genBefore) return@withLock
             cookieStore.clearDomain(cardHost)
             context = null
             val request = Request.Builder()
@@ -398,6 +403,8 @@ class CardClient(
                     throw UpstreamException.UpstreamFailure("校园卡登录跳转返回 HTTP ${it.code}")
                 }
             }
+            authGeneration++
+            runCatching { cookieStore.flush() }
         }
     }
 
@@ -406,6 +413,7 @@ class CardClient(
         body: JsonObject,
         retried: Boolean = false,
     ): JsonElement? {
+        val genBefore = authGeneration
         val ctx = bootstrap()
         val encodedOpenid = URLEncoder.encode(ctx.openid, StandardCharsets.UTF_8.name())
         val request = Request.Builder()
@@ -428,7 +436,7 @@ class CardClient(
         if (statusCode == 401 || statusCode == 403 || LoginDetection.isSsoUrl(finalUrl)) {
             context = null
             if (retried) throw UpstreamException.SessionExpired("校园卡会话已过期，请续期或重新登录")
-            relogin()
+            relogin(genBefore)
             return postJson(path, body, retried = true)
         }
 
@@ -437,7 +445,7 @@ class CardClient(
             if (isCardLoginHtml(trimmed)) {
                 context = null
                 if (retried) throw UpstreamException.SessionExpired("校园卡会话已过期，请续期或重新登录")
-                relogin()
+                relogin(genBefore)
                 return postJson(path, body, retried = true)
             }
             throw UpstreamException.UpstreamFailure("校园卡接口返回了 HTML 页面")

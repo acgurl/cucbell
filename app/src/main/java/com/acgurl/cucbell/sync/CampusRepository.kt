@@ -11,6 +11,7 @@ import com.acgurl.cucbell.net.ClassroomClient
 import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
+import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
@@ -59,6 +60,7 @@ import java.util.concurrent.ConcurrentHashMap
 class CampusRepository(
     private val persistence: Persistence,
     private val cookieStore: CookieStore,
+    private val inetCredentialStore: InetCredentialStore,
     private val cardClient: CardClient,
     private val inetClient: InetClient,
     private val portalClient: PortalClient,
@@ -66,6 +68,12 @@ class CampusRepository(
     private val libraryClient: LibraryClient,
     private val classroomClient: ClassroomClient,
 ) {
+
+    enum class InetCredentialSavePolicy {
+        KEEP_EXISTING,
+        SAVE,
+        CLEAR,
+    }
 
     interface Persistence {
         suspend fun load(): String?
@@ -131,6 +139,10 @@ class CampusRepository(
     private val loadMutex = Mutex()
     private val stateMutex = Mutex()
     private val overviewMutex = Mutex()
+    private val inetReauthMutex = Mutex()
+
+    @Volatile
+    private var inetAuthGeneration: Long = 0L
 
     @Volatile
     private var loaded = false
@@ -138,9 +150,13 @@ class CampusRepository(
     private val _snapshot = MutableStateFlow(CampusSnapshot())
     val snapshot: StateFlow<CampusSnapshot> = _snapshot.asStateFlow()
 
+    val inetCredentialState: StateFlow<InetCredentialStore.SavedState>
+        get() = inetCredentialStore.savedState
+
     private val noticeDetailCache = ConcurrentHashMap<String, NoticeDetail>()
 
     suspend fun ensureLoaded() {
+        inetCredentialStore.ensureLoaded()
         if (loaded) return
         loadMutex.withLock {
             if (loaded) return@withLock
@@ -153,6 +169,11 @@ class CampusRepository(
                 loaded = true
             }
         }
+    }
+
+    suspend fun hasSavedInetCredentials(): Boolean {
+        inetCredentialStore.ensureLoaded()
+        return inetCredentialStore.hasSavedCredentials()
     }
 
     suspend fun refreshOverviewIfStale(
@@ -181,11 +202,13 @@ class CampusRepository(
                     cardClient.clearSessionCache()
                     portalClient.clearSessionCache()
                     identityQrCodeClient.clearSessionCache()
+                    classroomClient.clearSessionCache()
                 }
 
                 val shouldRefreshInet = hasSso && (
                     _snapshot.value.inetLoggedIn ||
-                        cookieStore.hasDomainCookies(INET_HOST)
+                        cookieStore.hasDomainCookies(INET_HOST) ||
+                        inetCredentialStore.hasSavedCredentials()
                     )
 
                 val (cardErr, inetErr, noticesErr, libraryErr) = coroutineScope {
@@ -312,14 +335,84 @@ class CampusRepository(
         ensureLoaded()
         cookieStore.ensureLoaded()
         try {
-            refreshInetInternal()
+            refreshInetInternal(allowAutoLogin = true)
         } finally {
             runCatching { cookieStore.flush() }
         }
     }
 
-    private suspend fun refreshInetInternal(): InetHomeData {
+    private suspend fun <T> executeInetWithAutoRefresh(
+        allowAutoLogin: Boolean = true,
+        block: suspend () -> T,
+    ): T {
+        val genBefore = inetAuthGeneration
         return try {
+            block()
+        } catch (err: UpstreamException.InetAuthRequired) {
+            if (!allowAutoLogin) {
+                updateSnapshot { it.copy(inetLoggedIn = false) }
+                throw err
+            }
+            val creds = inetCredentialStore.load()
+            if (creds == null) {
+                updateSnapshot { it.copy(inetLoggedIn = false) }
+                throw err
+            }
+
+            inetReauthMutex.withLock {
+                if (inetAuthGeneration == genBefore) {
+                    val outcome = try {
+                        inetClient.tryAutoLogin(creds.username, creds.password)
+                    } catch (e: UpstreamException.SessionExpired) {
+                        updateSnapshot { it.copy(casNeedsRenew = true) }
+                        throw e
+                    } catch (e: UpstreamException.UpstreamFailure) {
+                        updateSnapshot { it.copy(inetLoggedIn = false) }
+                        throw UpstreamException.InetAutoLoginFailed(
+                            e.message ?: "自动续期失败，请重新登录",
+                        )
+                    }
+                    when (outcome) {
+                        is InetClient.AutoLoginResult.Success -> {
+                            inetAuthGeneration++
+                            runCatching { cookieStore.flush() }
+                        }
+                        is InetClient.AutoLoginResult.CaptchaRequired -> {
+                            updateSnapshot { it.copy(inetLoggedIn = false) }
+                            throw UpstreamException.InetReauthRequired(
+                                challenge = outcome.challenge,
+                                savedUsername = creds.username,
+                                smsPending = null,
+                                message = outcome.message ?: "校园网会话已过期，请输入图形验证码快速续期",
+                            )
+                        }
+                        is InetClient.AutoLoginResult.SmsRequired -> {
+                            updateSnapshot { it.copy(inetLoggedIn = false) }
+                            throw UpstreamException.InetReauthRequired(
+                                challenge = outcome.challenge,
+                                savedUsername = creds.username,
+                                smsPending = outcome.pending,
+                                message = outcome.pending.message,
+                            )
+                        }
+                    }
+                }
+            }
+
+            try {
+                block()
+            } catch (retryErr: UpstreamException.InetAuthRequired) {
+                updateSnapshot { it.copy(inetLoggedIn = false) }
+                throw retryErr
+            }
+        } catch (err: UpstreamException.SessionExpired) {
+            updateSnapshot { it.copy(casNeedsRenew = true) }
+            throw err
+        }
+    }
+
+    private suspend fun refreshInetInternal(allowAutoLogin: Boolean = true): InetHomeData {
+        return executeInetWithAutoRefresh(allowAutoLogin = allowAutoLogin) {
             val home = inetClient.home()
             val center = runCatching { inetClient.center() }
                 .onFailure {
@@ -346,12 +439,6 @@ class CampusRepository(
                 )
             }
             home
-        } catch (err: UpstreamException.InetAuthRequired) {
-            updateSnapshot { it.copy(inetLoggedIn = false) }
-            throw err
-        } catch (err: UpstreamException.SessionExpired) {
-            updateSnapshot { it.copy(casNeedsRenew = true) }
-            throw err
         }
     }
 
@@ -379,12 +466,20 @@ class CampusRepository(
         username: String,
         password: String,
         verifyCode: String,
+        rememberPassword: Boolean = true,
     ): InetClient.InetLoginOutcome = withContext(Dispatchers.IO) {
+        ensureLoaded()
         cookieStore.ensureLoaded()
         try {
             val outcome = inetClient.submitCredentials(challenge, username, password, verifyCode)
             if (outcome is InetClient.InetLoginOutcome.Success) {
-                refreshInetInternal()
+                inetAuthGeneration++
+                if (rememberPassword) {
+                    inetCredentialStore.save(username, password)
+                } else {
+                    inetCredentialStore.clear()
+                }
+                refreshInetInternal(allowAutoLogin = false)
             }
             outcome
         } finally {
@@ -396,11 +491,56 @@ class CampusRepository(
         challenge: InetClient.InetLoginChallenge,
         pending: InetClient.InetLoginOutcome.SmsRequired,
         smsCode: String,
+        passwordToRemember: String? = null,
+        savePolicy: InetCredentialSavePolicy = InetCredentialSavePolicy.KEEP_EXISTING,
+        refreshAfterLogin: Boolean = true,
     ) = withContext(Dispatchers.IO) {
+        ensureLoaded()
         cookieStore.ensureLoaded()
         try {
             inetClient.submitSmsCode(challenge, pending, smsCode)
-            refreshInetInternal()
+            inetAuthGeneration++
+            when (savePolicy) {
+                InetCredentialSavePolicy.SAVE -> if (!passwordToRemember.isNullOrEmpty()) {
+                    inetCredentialStore.save(pending.username, passwordToRemember)
+                }
+                InetCredentialSavePolicy.CLEAR -> inetCredentialStore.clear()
+                InetCredentialSavePolicy.KEEP_EXISTING -> Unit
+            }
+            if (refreshAfterLogin) {
+                refreshInetInternal(allowAutoLogin = false)
+            } else {
+                updateSnapshot { it.copy(inetLoggedIn = true) }
+            }
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun submitInetQuickReauth(
+        challenge: InetClient.InetLoginChallenge,
+        verifyCode: String,
+    ): InetClient.InetLoginOutcome = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        val creds = inetCredentialStore.load()
+            ?: throw UpstreamException.InetAuthRequired("未找到已保存的校园网密码，请重新登录")
+        try {
+            val outcome = inetClient.submitCredentials(
+                challenge = challenge,
+                username = creds.username,
+                password = creds.password,
+                verifyCode = verifyCode,
+            )
+            if (outcome is InetClient.InetLoginOutcome.Success) {
+                inetAuthGeneration++
+                cookieStore.flush()
+                updateSnapshot { it.copy(inetLoggedIn = true) }
+            }
+            outcome
+        } catch (err: UpstreamException.SessionExpired) {
+            updateSnapshot { it.copy(casNeedsRenew = true) }
+            throw err
         } finally {
             runCatching { cookieStore.flush() }
         }
@@ -410,7 +550,8 @@ class CampusRepository(
         ensureLoaded()
         cookieStore.ensureLoaded()
         try {
-            refreshInetInternal()
+            inetAuthGeneration++
+            refreshInetInternal(allowAutoLogin = false)
         } finally {
             runCatching { cookieStore.flush() }
         }
@@ -420,6 +561,8 @@ class CampusRepository(
         cookieStore.ensureLoaded()
         cookieStore.clearDomain(INET_HOST)
         cookieStore.flush()
+        inetCredentialStore.clear()
+        inetAuthGeneration++
         updateSnapshot { current ->
             current.copy(
                 inetLoggedIn = false,
@@ -433,15 +576,12 @@ class CampusRepository(
 
     suspend fun loadInetDetailLogs(page: Int = 1, pageSize: Int = 15): InetDetailLogPage =
         withContext(Dispatchers.IO) {
+            ensureLoaded()
             cookieStore.ensureLoaded()
             try {
-                inetClient.detailLogs(page = page, pageSize = pageSize)
-            } catch (err: UpstreamException.InetAuthRequired) {
-                updateSnapshot { it.copy(inetLoggedIn = false) }
-                throw err
-            } catch (err: UpstreamException.SessionExpired) {
-                updateSnapshot { it.copy(casNeedsRenew = true) }
-                throw err
+                executeInetWithAutoRefresh(allowAutoLogin = true) {
+                    inetClient.detailLogs(page = page, pageSize = pageSize)
+                }
             } finally {
                 runCatching { cookieStore.flush() }
             }
@@ -452,15 +592,12 @@ class CampusRepository(
         pageSize: Int = 15,
         recordType: String? = null,
     ): InetPayLogPage = withContext(Dispatchers.IO) {
+        ensureLoaded()
         cookieStore.ensureLoaded()
         try {
-            inetClient.payLogs(page = page, pageSize = pageSize, recordType = recordType)
-        } catch (err: UpstreamException.InetAuthRequired) {
-            updateSnapshot { it.copy(inetLoggedIn = false) }
-            throw err
-        } catch (err: UpstreamException.SessionExpired) {
-            updateSnapshot { it.copy(casNeedsRenew = true) }
-            throw err
+            executeInetWithAutoRefresh(allowAutoLogin = true) {
+                inetClient.payLogs(page = page, pageSize = pageSize, recordType = recordType)
+            }
         } finally {
             runCatching { cookieStore.flush() }
         }
@@ -676,6 +813,8 @@ class CampusRepository(
 
     suspend fun clearAll() {
         noticeDetailCache.clear()
+        inetCredentialStore.clear()
+        inetAuthGeneration++
         stateMutex.withLock {
             _snapshot.value = CampusSnapshot()
             withContext(Dispatchers.IO) {

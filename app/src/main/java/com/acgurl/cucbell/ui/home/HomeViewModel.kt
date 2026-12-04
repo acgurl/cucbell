@@ -61,6 +61,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val detailLoadState: TodoDetailLoadState = TodoDetailLoadState.Loading,
         val openingUploadId: Long? = null,
         val campusSnapshot: CampusRepository.CampusSnapshot = CampusRepository.CampusSnapshot(),
+        val hasSavedInetCredentials: Boolean = false,
         val academicSnapshot: AcademicRepository.AcademicSnapshot = AcademicRepository.AcademicSnapshot(),
         val upcomingExams: List<ExamItem> = emptyList(),
     )
@@ -108,10 +109,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         db.syncStateDao().observeAll(),
         syncingState,
         statusMessageState,
-        AppGraph.campusRepository.snapshot,
+        combine(
+            AppGraph.campusRepository.snapshot,
+            AppGraph.campusRepository.inetCredentialState,
+        ) { campusSnap, inetCredState -> campusSnap to inetCredState.hasCredentials },
         AppGraph.academicRepository.snapshot,
-    ) { states, syncing, statusMsg, campusSnap, academicSnap ->
-        SyncMetaSnapshot(states.associateBy { it.key }, syncing, statusMsg, campusSnap, academicSnap)
+    ) { states, syncing, statusMsg, (campusSnap, hasSavedInet), academicSnap ->
+        SyncMetaSnapshot(states.associateBy { it.key }, syncing, statusMsg, campusSnap, hasSavedInet, academicSnap)
     }
 
     init {
@@ -199,6 +203,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             detailLoadState = detail.loadState,
             openingUploadId = detail.openingUploadId,
             campusSnapshot = campusSnap,
+            hasSavedInetCredentials = meta.hasSavedInetCredentials,
             academicSnapshot = academicSnap,
             upcomingExams = upcomingExams,
         )
@@ -390,6 +395,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val syncing: Boolean,
         val statusMsg: String?,
         val campusSnap: CampusRepository.CampusSnapshot,
+        val hasSavedInetCredentials: Boolean,
         val academicSnap: AcademicRepository.AcademicSnapshot,
     )
 

@@ -13,6 +13,7 @@ import com.acgurl.cucbell.parsing.InetDetailLogItem
 import com.acgurl.cucbell.parsing.InetHomeData
 import com.acgurl.cucbell.parsing.InetPackagesSummary
 import com.acgurl.cucbell.parsing.InetPayLogItem
+import com.acgurl.cucbell.sync.CampusRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,13 +30,24 @@ enum class InetTab(val label: String) {
 
 /**
  * 校园网流量查询 ViewModel：
- * - 未登录态：拉取 CSRF / RSA 公钥 / 图形验证码，支持账密 + 验证码 + 按需短信验证登录；
- * - 已登录态：展示 /home 总可用流量、流量包与在线设备，按需分页加载 /log/detail 与 /log/pay。
+ * - 未登录态：拉取 CSRF / RSA 公钥 / 图形验证码，支持账密 + 记住密码 + 按需验证码/短信验证登录；
+ * - 已登录或已保存凭据态：查询遇会话失效时优先静默续期，若需图形/短信验证则弹出快捷续期弹窗并在通过后自动重试。
  */
 class InetViewModel(application: Application) : AndroidViewModel(application) {
 
+    data class QuickReauthState(
+        val challenge: InetClient.InetLoginChallenge,
+        val savedUsername: String,
+        val captchaBitmap: Bitmap?,
+        val loadingCaptcha: Boolean = false,
+        val submitting: Boolean = false,
+        val errorMessage: String? = null,
+    )
+
     data class InetUiState(
         val loggedIn: Boolean = false,
+        val hasSavedCredentials: Boolean = false,
+        val savedUsername: String? = null,
         val defaultUsername: String = "",
         val home: InetHomeData? = null,
         val center: InetCenterData? = null,
@@ -55,11 +67,20 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val loadingMoreLogs: Boolean = false,
         val loadingChallenge: Boolean = false,
         val submittingLogin: Boolean = false,
+        val challengeCaptchaRequired: Boolean = true,
+        val forceFullLogin: Boolean = false,
         val captchaBitmap: Bitmap? = null,
         val smsRequired: InetClient.InetLoginOutcome.SmsRequired? = null,
+        val quickReauth: QuickReauthState? = null,
         val errorMessage: String? = null,
         val casNeedsRenew: Boolean = false,
     )
+
+    private sealed interface PendingInetAction {
+        data object RefreshAll : PendingInetAction
+        data class LoadDetailLogs(val page: Int, val append: Boolean) : PendingInetAction
+        data class LoadPayLogs(val page: Int, val append: Boolean) : PendingInetAction
+    }
 
     private val repo = AppGraph.campusRepository
     private val profileDao = AppGraph.database.studentProfileDao()
@@ -69,9 +90,15 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     private val paySnapState = MutableStateFlow(PayLogSnapshot())
     private val loadingFlagsState = MutableStateFlow(LoadingFlags())
     private val loginState = MutableStateFlow(LoginRuntimeState())
+    private val quickReauthState = MutableStateFlow<QuickReauthState?>(null)
+    private val forceFullLoginState = MutableStateFlow(false)
     private val errorState = MutableStateFlow<Pair<String?, Boolean>>(null to false)
 
     private var currentChallenge: InetClient.InetLoginChallenge? = null
+    private var pendingAction: PendingInetAction? = null
+    private var pendingSmsPassword: String? = null
+    private var pendingSmsRemember: Boolean = false
+    private var pendingSmsFromQuickReauth: Boolean = false
     private var logsJob: Job? = null
 
     private data class DetailLogSnapshot(
@@ -97,8 +124,24 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     private data class LoginRuntimeState(
         val loadingChallenge: Boolean = false,
         val submittingLogin: Boolean = false,
+        val challengeCaptchaRequired: Boolean = true,
         val captchaBitmap: Bitmap? = null,
         val smsRequired: InetClient.InetLoginOutcome.SmsRequired? = null,
+    )
+
+    private data class LogsCombined(
+        val tab: InetTab,
+        val detail: DetailLogSnapshot,
+        val pay: PayLogSnapshot,
+        val flags: LoadingFlags,
+    )
+
+    private data class AuthUiBundle(
+        val credSaved: com.acgurl.cucbell.net.InetCredentialStore.SavedState,
+        val login: LoginRuntimeState,
+        val quickReauth: QuickReauthState?,
+        val forceFullLogin: Boolean,
+        val err: Pair<String?, Boolean>,
     )
 
     private val logsCombinedFlow = combine(
@@ -110,22 +153,27 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         LogsCombined(tab, detail, pay, flags)
     }
 
-    private data class LogsCombined(
-        val tab: InetTab,
-        val detail: DetailLogSnapshot,
-        val pay: PayLogSnapshot,
-        val flags: LoadingFlags,
-    )
+    private val authBundleFlow = combine(
+        repo.inetCredentialState,
+        loginState,
+        quickReauthState,
+        forceFullLoginState,
+        errorState,
+    ) { credSaved, login, quickReauth, forceFullLogin, err ->
+        AuthUiBundle(credSaved, login, quickReauth, forceFullLogin, err)
+    }
 
     val uiState: StateFlow<InetUiState> = combine(
         repo.snapshot,
         profileDao.observeProfile(),
         logsCombinedFlow,
-        loginState,
-        errorState,
-    ) { snap, profile, logs, login, (errMsg, errRenew) ->
+        authBundleFlow,
+    ) { snap, profile, logs, auth ->
+        val (errMsg, errRenew) = auth.err
         InetUiState(
             loggedIn = snap.inetLoggedIn,
+            hasSavedCredentials = auth.credSaved.hasCredentials,
+            savedUsername = auth.credSaved.username,
             defaultUsername = profile?.xh.orEmpty(),
             home = snap.inetHome,
             center = snap.inetCenter,
@@ -143,10 +191,13 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             refreshing = logs.flags.refreshing,
             loadingLogs = logs.flags.loadingLogs,
             loadingMoreLogs = logs.flags.loadingMoreLogs,
-            loadingChallenge = login.loadingChallenge,
-            submittingLogin = login.submittingLogin,
-            captchaBitmap = login.captchaBitmap,
-            smsRequired = login.smsRequired,
+            loadingChallenge = auth.login.loadingChallenge,
+            submittingLogin = auth.login.submittingLogin,
+            challengeCaptchaRequired = auth.login.challengeCaptchaRequired,
+            forceFullLogin = auth.forceFullLogin,
+            captchaBitmap = auth.login.captchaBitmap,
+            smsRequired = auth.login.smsRequired,
+            quickReauth = auth.quickReauth,
             errorMessage = errMsg,
             casNeedsRenew = errRenew || snap.casNeedsRenew,
         )
@@ -159,12 +210,17 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             repo.ensureLoaded()
-            if (repo.snapshot.value.inetLoggedIn) {
+            if (repo.snapshot.value.inetLoggedIn || repo.hasSavedInetCredentials()) {
                 refreshAll()
             } else {
                 startLoginChallenge()
             }
         }
+    }
+
+    override fun onCleared() {
+        clearPendingSmsSecrets()
+        super.onCleared()
     }
 
     fun startLoginChallenge() {
@@ -178,13 +234,10 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { repo.startInetLoginChallenge() }
                 .onSuccess { challenge ->
                     currentChallenge = challenge
-                    val bmp = BitmapFactory.decodeByteArray(
-                        challenge.captchaBytes,
-                        0,
-                        challenge.captchaBytes.size,
-                    )
+                    val bmp = decodeCaptchaOrNull(challenge.captchaBytes)
                     loginState.value = loginState.value.copy(
                         loadingChallenge = false,
+                        challengeCaptchaRequired = challenge.captchaRequired,
                         captchaBitmap = bmp,
                     )
                 }
@@ -202,10 +255,11 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             startLoginChallenge()
             return
         }
+        if (!challenge.captchaRequired) return
         viewModelScope.launch {
             runCatching { repo.refreshInetCaptcha(challenge) }
                 .onSuccess { bytes ->
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val bmp = decodeCaptchaOrNull(bytes)
                     loginState.value = loginState.value.copy(captchaBitmap = bmp)
                 }
                 .onFailure {
@@ -214,15 +268,24 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun submitLogin(username: String, password: String, verifyCode: String) {
+    fun submitLogin(
+        username: String,
+        password: String,
+        verifyCode: String,
+        rememberPassword: Boolean,
+    ) {
         val challenge = currentChallenge
         if (challenge == null) {
             errorState.value = "登录参数未就绪，请点击验证码刷新" to false
             startLoginChallenge()
             return
         }
-        if (username.isBlank() || password.isBlank() || verifyCode.isBlank()) {
-            errorState.value = "请填写学工号、密码与图形验证码" to false
+        if (username.isBlank() || password.isBlank() || (challenge.captchaRequired && verifyCode.isBlank())) {
+            errorState.value = if (challenge.captchaRequired) {
+                "请填写学工号、密码与图形验证码" to false
+            } else {
+                "请填写学工号与密码" to false
+            }
             return
         }
         viewModelScope.launch {
@@ -234,15 +297,21 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     username = username,
                     password = password,
                     verifyCode = verifyCode,
+                    rememberPassword = rememberPassword,
                 )
             }.onSuccess { outcome ->
                 when (outcome) {
                     is InetClient.InetLoginOutcome.Success -> {
+                        clearPendingSmsSecrets()
                         loginState.value = LoginRuntimeState()
+                        forceFullLoginState.value = false
                         currentChallenge = null
                         activeTabState.value = InetTab.OVERVIEW
                     }
                     is InetClient.InetLoginOutcome.SmsRequired -> {
+                        pendingSmsPassword = password
+                        pendingSmsRemember = rememberPassword
+                        pendingSmsFromQuickReauth = false
                         loginState.value = loginState.value.copy(
                             submittingLogin = false,
                             smsRequired = outcome,
@@ -253,9 +322,110 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                 loginState.value = loginState.value.copy(submittingLogin = false)
                 errorState.value = (err.message ?: "校园网登录失败") to
                     (err is UpstreamException.SessionExpired)
-                refreshCaptcha()
+                if (challenge.captchaRequired) {
+                    refreshCaptcha()
+                } else {
+                    startLoginChallenge()
+                }
             }
         }
+    }
+
+    fun submitQuickReauthCaptcha(verifyCode: String) {
+        val quick = quickReauthState.value ?: return
+        val cleanCode = verifyCode.trim()
+        if (cleanCode.isEmpty()) {
+            quickReauthState.value = quick.copy(errorMessage = "请输入图形验证码")
+            return
+        }
+        viewModelScope.launch {
+            quickReauthState.value = quick.copy(submitting = true, errorMessage = null)
+            runCatching {
+                repo.submitInetQuickReauth(
+                    challenge = quick.challenge,
+                    verifyCode = cleanCode,
+                )
+            }.onSuccess { outcome ->
+                when (outcome) {
+                    is InetClient.InetLoginOutcome.Success -> {
+                        quickReauthState.value = null
+                        forceFullLoginState.value = false
+                        errorState.value = null to false
+                        retryPendingActionOrRefresh()
+                    }
+                    is InetClient.InetLoginOutcome.SmsRequired -> {
+                        currentChallenge = quick.challenge
+                        quickReauthState.value = null
+                        clearPendingSmsSecrets()
+                        pendingSmsFromQuickReauth = true
+                        loginState.value = loginState.value.copy(
+                            submittingLogin = false,
+                            smsRequired = outcome,
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                if (err is UpstreamException.SessionExpired) {
+                    quickReauthState.value = null
+                    errorState.value = (err.message ?: "统一认证已过期，请续期") to true
+                } else {
+                    val msg = err.message ?: "验证失败，请重试"
+                    quickReauthState.value = quick.copy(
+                        submitting = false,
+                        errorMessage = msg,
+                    )
+                    refreshQuickReauthCaptcha()
+                }
+            }
+        }
+    }
+
+    fun refreshQuickReauthCaptcha() {
+        val quick = quickReauthState.value ?: return
+        if (quick.loadingCaptcha) return
+        viewModelScope.launch {
+            quickReauthState.value = quick.copy(loadingCaptcha = true)
+            runCatching { repo.refreshInetCaptcha(quick.challenge) }
+                .onSuccess { bytes ->
+                    val current = quickReauthState.value ?: return@onSuccess
+                    quickReauthState.value = current.copy(
+                        loadingCaptcha = false,
+                        captchaBitmap = decodeCaptchaOrNull(bytes),
+                    )
+                }
+                .onFailure {
+                    runCatching { repo.startInetLoginChallenge() }
+                        .onSuccess { freshChallenge ->
+                            val current = quickReauthState.value ?: return@onSuccess
+                            quickReauthState.value = current.copy(
+                                challenge = freshChallenge,
+                                loadingCaptcha = false,
+                                captchaBitmap = decodeCaptchaOrNull(freshChallenge.captchaBytes),
+                            )
+                        }
+                        .onFailure { err ->
+                            val current = quickReauthState.value ?: return@onFailure
+                            quickReauthState.value = current.copy(
+                                loadingCaptcha = false,
+                                errorMessage = err.message ?: "验证码刷新失败",
+                            )
+                        }
+                }
+        }
+    }
+
+    fun dismissQuickReauth() {
+        quickReauthState.value = null
+        pendingAction = null
+    }
+
+    fun switchToFullLoginFromQuickReauth() {
+        quickReauthState.value = null
+        pendingAction = null
+        clearPendingSmsSecrets()
+        forceFullLoginState.value = true
+        errorState.value = null to false
+        startLoginChallenge()
     }
 
     fun submitSms(smsCode: String) {
@@ -265,14 +435,36 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             errorState.value = "请输入短信验证码" to false
             return
         }
+        val fromQuickReauth = pendingSmsFromQuickReauth
+        val passwordToSave = pendingSmsPassword
+        val savePolicy = when {
+            fromQuickReauth -> CampusRepository.InetCredentialSavePolicy.KEEP_EXISTING
+            pendingSmsRemember -> CampusRepository.InetCredentialSavePolicy.SAVE
+            else -> CampusRepository.InetCredentialSavePolicy.CLEAR
+        }
         viewModelScope.launch {
             loginState.value = loginState.value.copy(submittingLogin = true)
             errorState.value = null to false
-            runCatching { repo.submitInetSms(challenge, pending, smsCode) }
+            runCatching {
+                repo.submitInetSms(
+                    challenge = challenge,
+                    pending = pending,
+                    smsCode = smsCode,
+                    passwordToRemember = passwordToSave,
+                    savePolicy = savePolicy,
+                    refreshAfterLogin = !fromQuickReauth,
+                )
+            }
                 .onSuccess {
+                    clearPendingSmsSecrets()
                     loginState.value = LoginRuntimeState()
+                    forceFullLoginState.value = false
                     currentChallenge = null
-                    activeTabState.value = InetTab.OVERVIEW
+                    if (fromQuickReauth) {
+                        retryPendingActionOrRefresh()
+                    } else {
+                        activeTabState.value = InetTab.OVERVIEW
+                    }
                 }
                 .onFailure { err ->
                     loginState.value = loginState.value.copy(submittingLogin = false)
@@ -283,6 +475,8 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelSms() {
+        clearPendingSmsSecrets()
+        pendingAction = null
         loginState.value = loginState.value.copy(smsRequired = null)
     }
 
@@ -305,6 +499,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             errorState.value = null to false
             runCatching { repo.refreshInet() }
                 .onSuccess {
+                    forceFullLoginState.value = false
                     when (activeTabState.value) {
                         InetTab.DETAIL_LOGS -> loadDetailLogs(page = 1, append = false)
                         InetTab.PAY_LOGS -> loadPayLogs(page = 1, append = false)
@@ -312,7 +507,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { err ->
-                    handleInetFailure(err)
+                    handleInetFailure(err, PendingInetAction.RefreshAll)
                 }
             loadingFlagsState.value = loadingFlagsState.value.copy(refreshing = false)
         }
@@ -340,6 +535,10 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logoutInet() {
         viewModelScope.launch {
+            clearPendingSmsSecrets()
+            pendingAction = null
+            quickReauthState.value = null
+            forceFullLoginState.value = false
             repo.logoutInet()
             detailSnapState.value = DetailLogSnapshot()
             paySnapState.value = PayLogSnapshot()
@@ -349,6 +548,12 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearError() {
+        errorState.value = null to false
+    }
+
+    fun onWebLoginReturned() {
+        forceFullLoginState.value = false
+        quickReauthState.value = null
         errorState.value = null to false
     }
 
@@ -370,7 +575,9 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                         total = res.total,
                     )
                 }
-                .onFailure(::handleInetFailure)
+                .onFailure { err ->
+                    handleInetFailure(err, PendingInetAction.LoadDetailLogs(page, append))
+                }
             loadingFlagsState.value = loadingFlagsState.value.copy(loadingLogs = false, loadingMoreLogs = false)
         }
     }
@@ -393,15 +600,57 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                         total = res.total,
                     )
                 }
-                .onFailure(::handleInetFailure)
+                .onFailure { err ->
+                    handleInetFailure(err, PendingInetAction.LoadPayLogs(page, append))
+                }
             loadingFlagsState.value = loadingFlagsState.value.copy(loadingLogs = false, loadingMoreLogs = false)
         }
     }
 
-    private fun handleInetFailure(err: Throwable) {
+    private fun retryPendingActionOrRefresh() {
+        val action = pendingAction ?: PendingInetAction.RefreshAll
+        pendingAction = null
+        when (action) {
+            PendingInetAction.RefreshAll -> refreshAll()
+            is PendingInetAction.LoadDetailLogs -> loadDetailLogs(action.page, action.append)
+            is PendingInetAction.LoadPayLogs -> loadPayLogs(action.page, action.append)
+        }
+    }
+
+    private fun handleInetFailure(err: Throwable, retryAction: PendingInetAction) {
         when (err) {
+            is UpstreamException.InetReauthRequired -> {
+                pendingAction = retryAction
+                val sms = err.smsPending
+                if (sms != null) {
+                    currentChallenge = err.challenge
+                    clearPendingSmsSecrets()
+                    pendingSmsFromQuickReauth = true
+                    quickReauthState.value = null
+                    loginState.value = loginState.value.copy(
+                        submittingLogin = false,
+                        smsRequired = sms,
+                    )
+                } else {
+                    quickReauthState.value = QuickReauthState(
+                        challenge = err.challenge,
+                        savedUsername = err.savedUsername,
+                        captchaBitmap = decodeCaptchaOrNull(err.challenge.captchaBytes),
+                    )
+                }
+            }
+            is UpstreamException.InetAutoLoginFailed -> {
+                pendingAction = null
+                quickReauthState.value = null
+                forceFullLoginState.value = true
+                errorState.value = "${err.message ?: "自动续期失败"}（如已修改密码请重新登录）" to false
+                startLoginChallenge()
+            }
             is UpstreamException.InetAuthRequired -> {
-                errorState.value = "校园网会话已过期，请重新登录" to false
+                pendingAction = null
+                quickReauthState.value = null
+                forceFullLoginState.value = true
+                errorState.value = (err.message ?: "校园网会话已过期，请重新登录") to false
                 startLoginChallenge()
             }
             is UpstreamException.SessionExpired -> {
@@ -411,5 +660,16 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                 errorState.value = (err.message ?: "校园网请求失败") to false
             }
         }
+    }
+
+    private fun clearPendingSmsSecrets() {
+        pendingSmsPassword = null
+        pendingSmsRemember = false
+        pendingSmsFromQuickReauth = false
+    }
+
+    private fun decodeCaptchaOrNull(bytes: ByteArray): Bitmap? {
+        if (bytes.isEmpty()) return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 }

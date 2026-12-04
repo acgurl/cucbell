@@ -232,6 +232,7 @@ fun CampusScreen(
                     CampusBentoGrid(
                         snapshot = snap,
                         academicSnapshot = academicSnap,
+                        hasSavedInetCredentials = state.hasSavedInetCredentials,
                         onOpenCard = onOpenCard,
                         onOpenInet = onOpenInet,
                         onOpenLibrary = onOpenLibrary,
@@ -278,6 +279,7 @@ fun CampusScreen(
                         CampusSyncFooterCard(
                             snapshot = snap,
                             academicSnapshot = academicSnap,
+                            hasSavedInetCredentials = state.hasSavedInetCredentials,
                         )
                     }
                 }
@@ -373,6 +375,7 @@ private fun CampusQrHeroCard(
 private fun CampusBentoGrid(
     snapshot: CampusRepository.CampusSnapshot,
     academicSnapshot: AcademicRepository.AcademicSnapshot,
+    hasSavedInetCredentials: Boolean,
     onOpenCard: () -> Unit,
     onOpenInet: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -389,17 +392,22 @@ private fun CampusBentoGrid(
 
     val inetHome = snapshot.inetHome
     val inetLoggedIn = snapshot.inetLoggedIn && inetHome != null
-    val inetValue = if (inetLoggedIn) {
-        inetHome.account.availableTraffic ?: snapshot.inetPackages?.remainingTraffic ?: "--"
-    } else {
-        "未登录"
+    val inetCachedWithCreds = !inetLoggedIn && inetHome != null && hasSavedInetCredentials
+    val inetValue = when {
+        inetLoggedIn || inetCachedWithCreds ->
+            inetHome.account.availableTraffic ?: snapshot.inetPackages?.remainingTraffic ?: "--"
+        hasSavedInetCredentials -> "待续期"
+        else -> "未登录"
     }
-    val inetSubtitle = if (inetLoggedIn) {
-        val online = inetHome.account.onlineCount ?: inetHome.onlineDevices.size
-        val status = inetHome.account.status ?: "正常"
-        "$status · 在线 $online 台设备"
-    } else {
-        "点击登录查询流量"
+    val inetSubtitle = when {
+        inetLoggedIn -> {
+            val online = inetHome.account.onlineCount ?: inetHome.onlineDevices.size
+            val status = inetHome.account.status ?: "正常"
+            "$status · 在线 $online 台设备"
+        }
+        inetCachedWithCreds -> "会话待续期 · 点击快速刷新"
+        hasSavedInetCredentials -> "点击验证并刷新流量"
+        else -> "点击登录查询流量"
     }
 
     val lib = snapshot.libraryOverview
@@ -456,17 +464,17 @@ private fun CampusBentoGrid(
                 value = inetValue,
                 subtitle = inetSubtitle,
                 icon = Icons.Default.Wifi,
-                containerColor = if (inetLoggedIn) {
+                containerColor = if (inetLoggedIn || inetCachedWithCreds) {
                     MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
-                contentColor = if (inetLoggedIn) {
+                contentColor = if (inetLoggedIn || inetCachedWithCreds) {
                     MaterialTheme.colorScheme.onSecondaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
-                accentColor = if (inetLoggedIn) {
+                accentColor = if (inetLoggedIn || inetCachedWithCreds) {
                     MaterialTheme.colorScheme.secondary
                 } else {
                     MaterialTheme.colorScheme.primary
@@ -545,7 +553,7 @@ private fun CampusCompactToolsRow(
         else -> "查成绩与培养进度"
     }
     val classroomSubtitle = if (snapshot.classroomBuildings.isNotEmpty()) {
-        "${snapshot.classroomBuildings.size} 栋教学楼可查"
+        "${snapshot.classroomBuildings.size} 个教室分区可查"
     } else {
         "按教学楼查空教室"
     }
@@ -750,6 +758,7 @@ private fun NoticePreviewCard(
 private fun CampusSyncFooterCard(
     snapshot: CampusRepository.CampusSnapshot,
     academicSnapshot: AcademicRepository.AcademicSnapshot,
+    hasSavedInetCredentials: Boolean,
 ) {
     val libOrExamStamp = listOfNotNull(
         snapshot.libraryUpdatedAt,
@@ -773,7 +782,11 @@ private fun CampusSyncFooterCard(
                 CampusStampColumn(
                     label = "校园网",
                     epoch = snapshot.inetUpdatedAt,
-                    fallback = if (snapshot.inetLoggedIn) "未刷新" else "未登录",
+                    fallback = when {
+                        snapshot.inetLoggedIn -> "未刷新"
+                        hasSavedInetCredentials -> "待续期"
+                        else -> "未登录"
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }

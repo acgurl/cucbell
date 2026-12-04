@@ -462,7 +462,7 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodyLarge,
                                     )
                                     Text(
-                                        text = "直连 *.cuc.edu.cn，不保存密码，无第三方收集",
+                                        text = "直连 *.cuc.edu.cn，校园网密码可选硬件加密保存",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -538,7 +538,7 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.settings_privacy_title)) },
             text = {
                 Text(
-                    "1. 不保存账号密码：仅在应用私有沙箱内保存统一认证与教务/畅课会话 Cookie，卸载即清除。\n\n" +
+                    "1. 凭据与会话安全：统一认证不保存密码，仅在应用私有沙箱内保存会话 Cookie；校园网自助平台仅在您开启「记住密码」时使用 Android Keystore 硬件加密保存于本机，退出校园网、退出登录或卸载即彻底清除。\n\n" +
                         "2. 纯本地直连与只读：所有请求由手机直发 *.cuc.edu.cn，仅执行只读查询，无任何第三方服务器。\n\n" +
                         "3. 最小权限原则：仅使用网络（INTERNET）、通知（POST_NOTIFICATIONS / POST_PROMOTED_NOTIFICATIONS）与系统闹钟（SET_ALARM），闹钟仅在您主动点击创建时写入系统时钟。",
                 )
@@ -555,7 +555,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             title = { Text("退出登录") },
-            text = { Text("将清除本地会话 Cookie、离线课表/待办缓存，取消后台提醒任务，并尝试清理全部 [CUC] 系统闹钟。确定继续吗？") },
+            text = { Text("将清除本地会话 Cookie、加密保存的校园网密码、离线课表/待办缓存，取消后台提醒任务，并尝试清理全部 [CUC] 系统闹钟。确定继续吗？") },
             confirmButton = {
                 TextButton(
                     onClick = {

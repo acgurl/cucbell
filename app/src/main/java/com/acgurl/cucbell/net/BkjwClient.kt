@@ -1,5 +1,7 @@
 package com.acgurl.cucbell.net
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -9,6 +11,9 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -21,7 +26,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class BkjwClient(
     private val client: OkHttpClient,
+    private val cookieStore: CookieStore? = null,
     private val origin: String = ORIGIN,
+    private val ssoOrigin: String = SSO_ORIGIN,
 ) {
 
     private val json = Json {
@@ -29,7 +36,10 @@ class BkjwClient(
         isLenient = true
     }
 
+    private val bkjwHost: String = runCatching { URI(origin).host }.getOrNull() ?: "bkjw.cuc.edu.cn"
+    private val reloginMutex = Mutex()
     private val shellHtmlByApp = ConcurrentHashMap<String, String>()
+    @Volatile private var authGeneration: Long = 0L
     @Volatile private var studentId: String? = null
     @Volatile private var currentTermCache: RawTermRow? = null
 
@@ -285,7 +295,9 @@ class BkjwClient(
         key: String,
     ): BkjwPageResult<T> {
         var roleRetried = false
+        var sessionRetried = false
         while (true) {
+            val genBefore = authGeneration
             val body = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
             val request = Request.Builder()
                 .url("$origin/dtjwapp/sys/$app$path")
@@ -295,22 +307,56 @@ class BkjwClient(
                 .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                 .build()
             val response = asTransport { UpstreamHttp.execute(client, request) }
-            response.use {
-                if (it.code == 401) throw UpstreamException.SessionExpired("教务会话已过期")
-                if (LoginDetection.isSsoUrl(it.request.url.toString())) {
-                    throw UpstreamException.SessionExpired("教务会话已过期（跳转统一认证）")
+            val retryMode = response.use {
+                if (it.code == 401 || LoginDetection.isSsoUrl(it.request.url.toString())) {
+                    if (!sessionRetried && renewSessionViaCas(app, genBefore)) {
+                        return@use 1
+                    }
+                    throw UpstreamException.SessionExpired(
+                        if (it.code == 401) "教务会话已过期" else "教务会话已过期（跳转统一认证）",
+                    )
                 }
                 if (it.code == 403) {
                     if (!roleRetried) {
-                        ensureAppRole(app)
-                        roleRetried = true
-                        continue
+                        try {
+                            ensureAppRole(app)
+                            return@use 2
+                        } catch (expired: UpstreamException.SessionExpired) {
+                            if (!sessionRetried && renewSessionViaCas(app, genBefore)) {
+                                return@use 1
+                            }
+                            throw expired
+                        }
                     }
                     throw UpstreamException.UpstreamFailure(
                         "教务接口拒绝访问（HTTP 403），当前账号可能没有该功能的权限",
                     )
                 }
-                return postOnceChecked(it, key)
+                val viaSsoRedirect = hasSsoRedirectInChain(it)
+                try {
+                    return postOnceChecked(it, key)
+                } catch (expired: UpstreamException.SessionExpired) {
+                    if (!sessionRetried && renewSessionViaCas(app, genBefore)) {
+                        return@use 1
+                    }
+                    throw expired
+                } catch (other: UpstreamException.UpstreamFailure) {
+                    if (!sessionRetried && viaSsoRedirect) {
+                        authGeneration++
+                        runCatching { cookieStore?.flush() }
+                        return@use 1
+                    }
+                    throw other
+                }
+            }
+            when (retryMode) {
+                1 -> {
+                    sessionRetried = true
+                    roleRetried = false
+                }
+                2 -> {
+                    roleRetried = true
+                }
             }
         }
     }
@@ -360,25 +406,90 @@ class BkjwClient(
         if (!forceRefresh) {
             shellHtmlByApp[app]?.let { return it }
         }
+        val genBefore = authGeneration
         val request = Request.Builder().url(shellUrl(app)).get()
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .build()
         val response = asTransport { UpstreamHttp.execute(client, request) }
-        response.use {
+        val needsCasRenew: Boolean
+        val textResult = response.use {
             val finalUrl = it.request.url.toString()
             val text = asTransport { it.body.string() }
             if (it.code == 401 || it.code == 403 || LoginDetection.isSsoUrl(finalUrl) ||
                 LoginDetection.isLoginHtml(text)
             ) {
-                throw UpstreamException.SessionExpired("教务会话已过期（壳页落地登录页）")
-            }
-            if (it.code !in 200..299) {
+                needsCasRenew = true
+                null
+            } else if (it.code !in 200..299) {
                 throw UpstreamException.UpstreamFailure("教务壳页返回 HTTP ${it.code}")
+            } else {
+                needsCasRenew = false
+                extractStudentId(text)?.let { id -> studentId = id }
+                shellHtmlByApp[app] = text
+                text
             }
-            extractStudentId(text)?.let { id -> studentId = id }
-            shellHtmlByApp[app] = text
-            return text
         }
+        if (!needsCasRenew && textResult != null) {
+            return textResult
+        }
+        if (renewSessionViaCas(app, genBefore)) {
+            shellHtmlByApp[app]?.let { return it }
+        }
+        throw UpstreamException.SessionExpired("教务会话已过期（壳页落地登录页）")
+    }
+
+    private suspend fun renewSessionViaCas(app: String, genBefore: Long): Boolean {
+        val store = cookieStore ?: return false
+        if (!store.hasSsoToken()) return false
+        return reloginMutex.withLock {
+            if (authGeneration != genBefore) return@withLock true
+            store.clearDomain(bkjwHost)
+            shellHtmlByApp.clear()
+
+            val encodedService = URLEncoder.encode(shellUrl(app), StandardCharsets.UTF_8.name())
+            val req = Request.Builder()
+                .url("$ssoOrigin/authserver/login?service=$encodedService")
+                .get()
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .build()
+            val resp = asTransport { UpstreamHttp.execute(client, req) }
+            resp.use {
+                val finalUrl = it.request.url.toString()
+                val body = asTransport { it.body.string() }
+                if (it.code == 401 || it.code == 403 ||
+                    LoginDetection.isSsoUrl(finalUrl) ||
+                    LoginDetection.isCasLoginUrl(finalUrl) ||
+                    LoginDetection.isLoginHtml(body)
+                ) {
+                    return@withLock false
+                }
+                if (it.code !in 200..299) {
+                    throw UpstreamException.UpstreamFailure("教务统一认证续期返回 HTTP ${it.code}")
+                }
+                extractStudentId(body)?.let { id -> studentId = id }
+                shellHtmlByApp[app] = body
+                authGeneration++
+                runCatching { store.flush() }
+                true
+            }
+        }
+    }
+
+    private fun hasSsoRedirectInChain(response: Response): Boolean {
+        var cur: Response? = response
+        while (cur != null) {
+            if (LoginDetection.isSsoUrl(cur.request.url.toString()) ||
+                LoginDetection.isCasLoginUrl(cur.request.url.toString())
+            ) {
+                return true
+            }
+            val loc = cur.header("Location")
+            if (LoginDetection.isSsoUrl(loc) || LoginDetection.isCasLoginUrl(loc)) {
+                return true
+            }
+            cur = cur.priorResponse
+        }
+        return false
     }
 
     /** 403 角色初始化三连（引擎 selectAppRole）。SessionExpired 绝不吞掉。 */
@@ -450,6 +561,7 @@ class BkjwClient(
 
     companion object {
         const val ORIGIN = "https://bkjw.cuc.edu.cn"
+        const val SSO_ORIGIN = "https://sso.cuc.edu.cn"
         const val APP = "wdkb"
         const val APP_EXAMS = "studentWdksapApp"
         const val APP_GRADES = "cjcx"

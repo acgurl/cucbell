@@ -3,13 +3,16 @@ package com.acgurl.cucbell
 import android.content.Context
 import com.acgurl.cucbell.data.db.AppDatabase
 import com.acgurl.cucbell.data.settings.SettingsRepository
+import com.acgurl.cucbell.net.AndroidKeystoreCipherProvider
 import com.acgurl.cucbell.net.BkjwClient
 import com.acgurl.cucbell.net.CardClient
 import com.acgurl.cucbell.net.ClassroomClient
 import com.acgurl.cucbell.net.CookieStore
 import com.acgurl.cucbell.net.DataStoreCookiePersistence
+import com.acgurl.cucbell.net.DataStoreInetCredentialPersistence
 import com.acgurl.cucbell.net.IdentityQrCodeClient
 import com.acgurl.cucbell.net.InetClient
+import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.PortalClient
@@ -42,6 +45,8 @@ object AppGraph {
     lateinit var settingsRepository: SettingsRepository
         private set
     lateinit var cookieStore: CookieStore
+        private set
+    lateinit var inetCredentialStore: InetCredentialStore
         private set
     lateinit var bkjwClient: BkjwClient
         private set
@@ -86,6 +91,10 @@ object AppGraph {
             database = AppDatabase.build(appContext)
             settingsRepository = SettingsRepository(appContext)
             cookieStore = CookieStore(DataStoreCookiePersistence(appContext))
+            inetCredentialStore = InetCredentialStore(
+                persistence = DataStoreInetCredentialPersistence(appContext),
+                cipher = AndroidKeystoreCipherProvider(),
+            )
 
             val readOnlyCookieJar = object : CookieJar {
                 override fun loadForRequest(url: HttpUrl): List<Cookie> =
@@ -98,18 +107,19 @@ object AppGraph {
             val probeClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = false)
             val publicClient = UpstreamHttp.newClient(CookieJar.NO_COOKIES, followRedirects = true)
 
-            bkjwClient = BkjwClient(businessClient)
-            lmsClient = LmsClient(businessClient)
+            bkjwClient = BkjwClient(businessClient, cookieStore = cookieStore)
+            lmsClient = LmsClient(businessClient, cookieStore = cookieStore)
             cardClient = CardClient(businessClient, noSaveRedirectClient, cookieStore)
             inetClient = InetClient(businessClient, cookieStore)
-            portalClient = PortalClient(businessClient)
+            portalClient = PortalClient(businessClient, cookieStore = cookieStore)
             identityQrCodeClient = IdentityQrCodeClient(businessClient)
             libraryClient = LibraryClient(publicClient)
-            classroomClient = ClassroomClient(businessClient)
+            classroomClient = ClassroomClient(businessClient, cookieStore = cookieStore)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
             campusRepository = CampusRepository(
                 persistence = DataStoreCampusPersistence(appContext),
                 cookieStore = cookieStore,
+                inetCredentialStore = inetCredentialStore,
                 cardClient = cardClient,
                 inetClient = inetClient,
                 portalClient = portalClient,

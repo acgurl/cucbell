@@ -7,6 +7,8 @@ import com.acgurl.cucbell.parsing.InetNormalizer
 import com.acgurl.cucbell.parsing.InetPackagesSummary
 import com.acgurl.cucbell.parsing.InetPayLogPage
 import com.acgurl.cucbell.parsing.decodeHtmlEntities
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,8 +37,9 @@ class InetClient(
     data class InetLoginChallenge(
         val csrfToken: String,
         val publicKey: String,
-        val captchaUrl: String,
+        val captchaUrl: String?,
         val captchaBytes: ByteArray,
+        val captchaRequired: Boolean = true,
     )
 
     sealed interface InetLoginOutcome {
@@ -49,20 +52,39 @@ class InetClient(
         ) : InetLoginOutcome
     }
 
+    sealed interface AutoLoginResult {
+        data object Success : AutoLoginResult
+        data class CaptchaRequired(
+            val challenge: InetLoginChallenge,
+            val message: String? = null,
+        ) : AutoLoginResult
+        data class SmsRequired(
+            val challenge: InetLoginChallenge,
+            val pending: InetLoginOutcome.SmsRequired,
+        ) : AutoLoginResult
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
     }
 
     private val inetHost: String = runCatching { URI(origin).host }.getOrNull() ?: "inet.cuc.edu.cn"
+    private val gatewayRenewMutex = Mutex()
+    @Volatile private var gatewayGeneration: Long = 0L
 
     // ---- 原生登录流程（Yii2 表单 + RSA + 按需短信验证）----
 
-    suspend fun startLoginChallenge(): InetLoginChallenge {
+    suspend fun startLoginChallenge(): InetLoginChallenge =
+        startLoginChallengeInternal(retriedGateway = false)
+
+    private suspend fun startLoginChallengeInternal(retriedGateway: Boolean): InetLoginChallenge {
         // 仅清理校园网自身域 Cookie，保留 sso / ng1 网关 Cookie
         cookieStore.clearDomain(inetHost)
+        val pageUrl = "$origin/"
+        val genBefore = gatewayGeneration
         val loginPageReq = Request.Builder()
-            .url("$origin/")
+            .url(pageUrl)
             .get()
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .build()
@@ -76,6 +98,9 @@ class InetClient(
             html = asTransport { it.body.string() }
         }
         if (isInetGatewayAuthUrl(finalUrl, origin)) {
+            if (!retriedGateway && tryRenewGatewaySession(pageUrl, finalUrl, genBefore)) {
+                return startLoginChallengeInternal(retriedGateway = true)
+            }
             throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
         }
         if (statusCode !in 200..299) {
@@ -83,23 +108,35 @@ class InetClient(
         }
 
         val form = parseInetLoginForm(html)
-        val captchaReqUrl = resolveUrl(origin, form.captchaUrl)
-        val captchaReq = Request.Builder()
-            .url(captchaReqUrl)
-            .get()
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-            .header("Referer", "$origin/")
-            .build()
-        val captchaResp = asTransport { UpstreamHttp.execute(client, captchaReq) }
-        val captchaBytes = captchaResp.use {
-            val capFinal = it.request.url.toString()
-            if (isInetGatewayAuthUrl(capFinal, origin)) {
+        val captchaBytes = if (form.captchaRequired) {
+            val captchaReqUrl = resolveUrl(origin, form.captchaUrl ?: "/site/captcha")
+            val captchaGenBefore = gatewayGeneration
+            val captchaReq = Request.Builder()
+                .url(captchaReqUrl)
+                .get()
+                .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                .header("Referer", "$origin/")
+                .build()
+            val captchaResp = asTransport { UpstreamHttp.execute(client, captchaReq) }
+            val capOutcome = captchaResp.use {
+                val capFinal = it.request.url.toString()
+                if (isInetGatewayAuthUrl(capFinal, origin)) {
+                    null to capFinal
+                } else if (it.code !in 200..299) {
+                    throw UpstreamException.UpstreamFailure("校园网验证码加载失败（HTTP ${it.code}）")
+                } else {
+                    asTransport { it.body.bytes() } to capFinal
+                }
+            }
+            if (capOutcome.first == null) {
+                if (!retriedGateway && tryRenewGatewaySession(captchaReqUrl, capOutcome.second, captchaGenBefore)) {
+                    return startLoginChallengeInternal(retriedGateway = true)
+                }
                 throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
             }
-            if (it.code !in 200..299) {
-                throw UpstreamException.UpstreamFailure("校园网验证码加载失败（HTTP ${it.code}）")
-            }
-            asTransport { it.body.bytes() }
+            capOutcome.first!!
+        } else {
+            ByteArray(0)
         }
 
         return InetLoginChallenge(
@@ -107,12 +144,21 @@ class InetClient(
             publicKey = form.publicKey,
             captchaUrl = form.captchaUrl,
             captchaBytes = captchaBytes,
+            captchaRequired = form.captchaRequired,
         )
     }
 
-    suspend fun refreshCaptcha(challenge: InetLoginChallenge): ByteArray {
-        val separator = if (challenge.captchaUrl.contains("?")) "&" else "?"
-        val url = resolveUrl(origin, "${challenge.captchaUrl}${separator}t=${System.currentTimeMillis()}")
+    suspend fun refreshCaptcha(challenge: InetLoginChallenge): ByteArray =
+        refreshCaptchaInternal(challenge, retriedGateway = false)
+
+    private suspend fun refreshCaptchaInternal(
+        challenge: InetLoginChallenge,
+        retriedGateway: Boolean,
+    ): ByteArray {
+        val rawUrl = challenge.captchaUrl ?: "/site/captcha"
+        val separator = if (rawUrl.contains("?")) "&" else "?"
+        val url = resolveUrl(origin, "${rawUrl}${separator}t=${System.currentTimeMillis()}")
+        val genBefore = gatewayGeneration
         val req = Request.Builder()
             .url(url)
             .get()
@@ -120,15 +166,23 @@ class InetClient(
             .header("Referer", "$origin/")
             .build()
         val resp = asTransport { UpstreamHttp.execute(client, req) }
-        return resp.use {
-            if (isInetGatewayAuthUrl(it.request.url.toString(), origin)) {
-                throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
-            }
-            if (it.code !in 200..299) {
+        val outcome = resp.use {
+            val finalUrl = it.request.url.toString()
+            if (isInetGatewayAuthUrl(finalUrl, origin)) {
+                null to finalUrl
+            } else if (it.code !in 200..299) {
                 throw UpstreamException.UpstreamFailure("刷新验证码失败（HTTP ${it.code}）")
+            } else {
+                asTransport { it.body.bytes() } to finalUrl
             }
-            asTransport { it.body.bytes() }
         }
+        if (outcome.first == null) {
+            if (!retriedGateway && tryRenewGatewaySession(url, outcome.second, genBefore)) {
+                return refreshCaptchaInternal(challenge, retriedGateway = true)
+            }
+            throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
+        }
+        return outcome.first!!
     }
 
     suspend fun submitCredentials(
@@ -141,7 +195,9 @@ class InetClient(
         val cleanCode = verifyCode.trim()
         require(cleanUser.isNotEmpty()) { "请输入校园网账号" }
         require(password.isNotEmpty()) { "请输入校园网密码" }
-        require(cleanCode.isNotEmpty()) { "请输入图形验证码" }
+        if (challenge.captchaRequired) {
+            require(cleanCode.isNotEmpty()) { "请输入图形验证码" }
+        }
 
         val encryptedPassword = runCatching {
             CampusCrypto.rsaPkcs1EncryptBase64(password, challenge.publicKey)
@@ -198,6 +254,25 @@ class InetClient(
             verifyCode = cleanCode,
             smsCode = "",
         )
+    }
+
+    /**
+     * 使用已保存账密尝试自动登录校园网：
+     * - 若登录页要求图形验证码，立即返回 [AutoLoginResult.CaptchaRequired]，不做任何识别或绕过；
+     * - 若无需图形验证码，提交账密并返回登录结果或按需短信挑战。
+     */
+    suspend fun tryAutoLogin(username: String, password: String): AutoLoginResult {
+        val challenge = startLoginChallenge()
+        if (challenge.captchaRequired) {
+            return AutoLoginResult.CaptchaRequired(challenge = challenge)
+        }
+        return when (val outcome = submitCredentials(challenge, username, password, verifyCode = "")) {
+            is InetLoginOutcome.Success -> AutoLoginResult.Success
+            is InetLoginOutcome.SmsRequired -> AutoLoginResult.SmsRequired(
+                challenge = challenge,
+                pending = outcome,
+            )
+        }
     }
 
     suspend fun submitSmsCode(
@@ -331,26 +406,74 @@ class InetClient(
         return InetNormalizer.parseInetPayLog(html, requestedPage = page, requestedSize = pageSize)
     }
 
-    suspend fun getHtml(pathWithQuery: String, label: String = "校园网自助平台"): String {
+    suspend fun getHtml(pathWithQuery: String, label: String = "校园网自助平台"): String =
+        getHtmlInternal(pathWithQuery, label, retriedGateway = false)
+
+    private suspend fun getHtmlInternal(
+        pathWithQuery: String,
+        label: String,
+        retriedGateway: Boolean,
+    ): String {
+        val targetUrl = "$origin$pathWithQuery"
+        val genBefore = gatewayGeneration
         val request = Request.Builder()
-            .url("$origin$pathWithQuery")
+            .url(targetUrl)
             .get()
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .build()
         val response = asTransport { UpstreamHttp.execute(client, request) }
-        return response.use {
+        val outcome = response.use {
             val finalUrl = it.request.url.toString()
             val html = asTransport { it.body.string() }
             if (isInetGatewayAuthUrl(finalUrl, origin)) {
-                throw UpstreamException.SessionExpired("校外访问校园网需要先完成统一认证")
-            }
-            if (it.code == 401 || it.code == 403 || isInetLoginPage(finalUrl, html, origin)) {
+                null to finalUrl
+            } else if (it.code == 401 || it.code == 403 || isInetLoginPage(finalUrl, html, origin)) {
                 throw UpstreamException.InetAuthRequired()
-            }
-            if (it.code !in 200..299) {
+            } else if (it.code !in 200..299) {
                 throw UpstreamException.UpstreamFailure("${label}返回 HTTP ${it.code}")
+            } else {
+                html to finalUrl
             }
-            html
+        }
+        val html = outcome.first
+        if (html != null) return html
+
+        if (!retriedGateway && tryRenewGatewaySession(targetUrl, outcome.second, genBefore)) {
+            return getHtmlInternal(pathWithQuery, label, retriedGateway = true)
+        }
+        throw UpstreamException.SessionExpired("校外访问校园网需要先完成统一认证")
+    }
+
+    /**
+     * 当校外访问被 WebVPN 网关（ng1 / wengine-auth）拦截且本地仍持有有效 CASTGC 时，
+     * 仅清理网关域 Cookie 并重试跳转，尝试利用统一认证免密重过网关。
+     */
+    private suspend fun tryRenewGatewaySession(
+        targetUrl: String,
+        finalUrl: String,
+        genBefore: Long,
+    ): Boolean {
+        if (!isWengineAuthUrl(finalUrl, origin) || !cookieStore.hasSsoToken()) {
+            return false
+        }
+        return gatewayRenewMutex.withLock {
+            if (gatewayGeneration != genBefore) return@withLock true
+            cookieStore.clearDomain(WENGINE_HOST)
+            val probeReq = Request.Builder()
+                .url(targetUrl)
+                .get()
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .build()
+            val resp = asTransport { UpstreamHttp.execute(client, probeReq) }
+            resp.use {
+                val landedUrl = it.request.url.toString()
+                if (isInetGatewayAuthUrl(landedUrl, origin)) {
+                    return@withLock false
+                }
+                gatewayGeneration++
+                runCatching { cookieStore.flush() }
+                true
+            }
         }
     }
 
@@ -362,7 +485,8 @@ class InetClient(
         data class ParsedLoginForm(
             val csrfToken: String,
             val publicKey: String,
-            val captchaUrl: String,
+            val captchaUrl: String?,
+            val captchaRequired: Boolean,
         )
 
         fun isWengineAuthUrl(url: String?, baseOrigin: String = ORIGIN): Boolean {
@@ -411,8 +535,21 @@ class InetClient(
                 ?: Regex("""value=["']([^"']+)["'][^>]*id=["']public["']""", RegexOption.IGNORE_CASE)
                     .find(html)
 
-            val captchaMatch = Regex("""id=["']loginform-verifycode-image["'][^>]*src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                .find(html)
+            val captchaMatch = Regex(
+                """<img[^>]*id=["']loginform-verifycode-image["'][^>]*src=["']([^"']+)["']""",
+                RegexOption.IGNORE_CASE,
+            ).find(html)
+                ?: Regex(
+                    """<img[^>]*src=["']([^"']+)["'][^>]*id=["']loginform-verifycode-image["']""",
+                    RegexOption.IGNORE_CASE,
+                ).find(html)
+
+            val hasVerifyCodeField = Regex(
+                """name=["']LoginForm\[verifyCode\]["']|id=["']loginform-verifycode["']""",
+                RegexOption.IGNORE_CASE,
+            ).containsMatchIn(html)
+
+            val captchaRequired = captchaMatch != null || hasVerifyCodeField
 
             if (csrfMatch == null || pubMatch == null) {
                 throw UpstreamException.UpstreamFailure("校园网登录页解析失败，请稍后重试")
@@ -420,7 +557,9 @@ class InetClient(
             return ParsedLoginForm(
                 csrfToken = decodeHtmlEntities(csrfMatch.groupValues[1]),
                 publicKey = decodeHtmlEntities(pubMatch.groupValues[1]),
-                captchaUrl = captchaMatch?.let { decodeHtmlEntities(it.groupValues[1]) } ?: "/site/captcha",
+                captchaUrl = captchaMatch?.let { decodeHtmlEntities(it.groupValues[1]) }
+                    ?: if (hasVerifyCodeField) "/site/captcha" else null,
+                captchaRequired = captchaRequired,
             )
         }
 

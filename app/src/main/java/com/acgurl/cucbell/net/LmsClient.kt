@@ -3,6 +3,8 @@ package com.acgurl.cucbell.net
 import com.acgurl.cucbell.parsing.TodoDetail
 import com.acgurl.cucbell.parsing.normalizeActivityDetail
 import com.acgurl.cucbell.parsing.normalizeExamDetail
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URI
 
 /**
  * 畅课客户端（v2.0 D11，对照引擎 lms.js 翻译，覆盖待办列表与活动/考试详情）。
@@ -22,6 +25,7 @@ import okhttp3.Request
  */
 class LmsClient(
     private val client: OkHttpClient,
+    private val cookieStore: CookieStore? = null,
     private val origin: String = ORIGIN,
 ) {
 
@@ -29,6 +33,10 @@ class LmsClient(
         ignoreUnknownKeys = true
         isLenient = true
     }
+
+    private val lmsHost: String = runCatching { URI(origin).host }.getOrNull() ?: "courses.cuc.edu.cn"
+    private val loginMutex = Mutex()
+    @Volatile private var authGeneration: Long = 0L
 
     private val noRedirectClient: OkHttpClient by lazy {
         client.newBuilder()
@@ -54,31 +62,42 @@ class LmsClient(
     }
 
     /** 登录探测（对齐引擎 lms.login 的判定：状态码 / sso 域 / 登录 HTML / login 路径）。 */
-    suspend fun ensureLogin(force: Boolean = false): Boolean {
+    suspend fun ensureLogin(force: Boolean = false, expectedGeneration: Long? = null): Boolean {
         if (!force && sessionVerified) return true
-        val request = Request.Builder()
-            .url(loginEntryUrl())
-            .get()
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .build()
-        val response = asTransport { UpstreamHttp.execute(client, request) }
-        response.use {
-            val finalUrl = it.request.url.toString()
-            val text = asTransport { it.body.string() }
-            val onLoginPage = it.code == 401 || it.code == 403 ||
-                LoginDetection.isSsoUrl(finalUrl) ||
-                LoginDetection.isLoginHtml(text) ||
-                runCatching { Regex("""/login(?:/|$)""").containsMatchIn(java.net.URI(finalUrl).path.orEmpty()) }
-                    .getOrDefault(false)
-            if (onLoginPage) {
-                sessionVerified = false
-                throw UpstreamException.SessionExpired("畅课会话已过期")
+        return loginMutex.withLock {
+            if (!force && sessionVerified) return@withLock true
+            if (force && expectedGeneration != null && authGeneration != expectedGeneration && sessionVerified) {
+                return@withLock true
             }
-            if (it.code != 200) {
-                throw UpstreamException.UpstreamFailure("畅课站点返回 HTTP ${it.code}")
+            if (force) {
+                cookieStore?.clearDomain(lmsHost)
             }
-            sessionVerified = true
-            return true
+            val request = Request.Builder()
+                .url(loginEntryUrl())
+                .get()
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .build()
+            val response = asTransport { UpstreamHttp.execute(client, request) }
+            response.use {
+                val finalUrl = it.request.url.toString()
+                val text = asTransport { it.body.string() }
+                val onLoginPage = it.code == 401 || it.code == 403 ||
+                    LoginDetection.isSsoUrl(finalUrl) ||
+                    LoginDetection.isLoginHtml(text) ||
+                    runCatching { Regex("""/login(?:/|$)""").containsMatchIn(URI(finalUrl).path.orEmpty()) }
+                        .getOrDefault(false)
+                if (onLoginPage) {
+                    sessionVerified = false
+                    throw UpstreamException.SessionExpired("畅课会话已过期")
+                }
+                if (it.code != 200) {
+                    throw UpstreamException.UpstreamFailure("畅课站点返回 HTTP ${it.code}")
+                }
+                sessionVerified = true
+                authGeneration++
+                runCatching { cookieStore?.flush() }
+                true
+            }
         }
     }
 
@@ -141,10 +160,11 @@ class LmsClient(
      */
     suspend fun resolveUploadDownloadUrl(uploadId: Long): String {
         ensureLogin()
+        val genBefore = authGeneration
         return try {
             resolveUploadOnce(uploadId)
         } catch (expired: UpstreamException.SessionExpired) {
-            ensureLogin(force = true)
+            ensureLogin(force = true, expectedGeneration = genBefore)
             resolveUploadOnce(uploadId)
         }
     }
@@ -186,10 +206,11 @@ class LmsClient(
 
     private suspend fun getJson(path: String): String {
         ensureLogin()
+        val genBefore = authGeneration
         return try {
             getJsonOnce(path)
         } catch (expired: UpstreamException.SessionExpired) {
-            ensureLogin(force = true)
+            ensureLogin(force = true, expectedGeneration = genBefore)
             getJsonOnce(path)
         }
     }

@@ -95,7 +95,18 @@ sealed class UpstreamException(message: String, cause: Throwable? = null) : Exce
     class SessionExpired(message: String = "会话已过期，请续期或重新登录") : UpstreamException(message)
 
     /** 校园网自助平台独立会话未登录或过期（不影响 CAS，仅需校园网登录）。 */
-    class InetAuthRequired(message: String = "校园网自助平台未登录或会话已过期") : UpstreamException(message)
+    open class InetAuthRequired(message: String = "校园网自助平台未登录或会话已过期") : UpstreamException(message)
+
+    /** 校园网本地已存凭据但仍需图形/短信验证才能完成续期。 */
+    class InetReauthRequired(
+        val challenge: InetClient.InetLoginChallenge,
+        val savedUsername: String,
+        val smsPending: InetClient.InetLoginOutcome.SmsRequired? = null,
+        message: String = "校园网会话已过期，请输入图形验证码快速续期",
+    ) : InetAuthRequired(message)
+
+    /** 校园网使用本地存储账密自动登录失败（例如密码已变更）。 */
+    class InetAutoLoginFailed(message: String) : InetAuthRequired(message)
 
     /** 上游业务失败（code != 0、extParams.code != 1、HTTP >= 400 等）。 */
     class UpstreamFailure(message: String) : UpstreamException(message)
