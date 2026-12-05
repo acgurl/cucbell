@@ -539,6 +539,9 @@
 | 4. 短信验证（按需） | `POST /site/validate-smscode` | 当第 3 步 `inputSms` 为真时调用；表单 `uname`, `code`；返回 `{ success, message }` |
 | 5. 提交登录 | `POST /` | 表单：`_csrf-8800`, `LoginForm[username]`, `LoginForm[password]`, `LoginForm[verifyCode]`, `LoginForm[smsCode]`；成功后重定向到 `/home` |
 
+> [!IMPORTANT]
+> 2026-12-05 实测：校外网关票据（`wengine_new_ticket`）失效时，第 3/4/5 步的 POST 会被 `302` 到统一认证再跳回原地址；HTTP 客户端跟随 302 会把 POST 降级成 GET，于是落回原地址的其实是 GET，Yii 返回 `400` 纯文本 `Bad Request (#400): 非法请求`（CSRF 不匹配时是 `Bad Request (#400): 您提交的数据无法被验证。`），而不是 JSON。此时重定向链已换发新票据，原样重放一次即可拿到正常 JSON。`InetClient.executeFormPost` 只在「方法被降级且落点仍是原地址」时重放一次。
+
 ### 10.2 业务 HTML 接口清单（均为服务端渲染 HTML）
 
 | 方法 | 路径与 Query | 页面 DOM 提取目标（选择器与表格列顺序） |

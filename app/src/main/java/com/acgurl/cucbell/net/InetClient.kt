@@ -19,6 +19,7 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -221,16 +222,22 @@ class InetClient(
             .header("Referer", "$origin/")
             .build()
 
-        val resp = asTransport { UpstreamHttp.execute(client, validateReq) }
+        val resp = executeFormPost(validateReq)
+        val statusCode: Int
         val text = resp.use {
             if (isInetGatewayAuthUrl(it.request.url.toString(), origin)) {
                 throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
             }
+            statusCode = it.code
             asTransport { it.body.string() }
         }
 
         val root = runCatching { json.parseToJsonElement(text).jsonObject }
-            .getOrElse { throw UpstreamException.UpstreamFailure("校园网登录校验响应无法解析") }
+            .getOrElse {
+                throw UpstreamException.UpstreamFailure(
+                    describeNonJsonResponse(statusCode, text, "校园网登录校验"),
+                )
+            }
         val success = (root["success"] as? JsonPrimitive)?.booleanOrNull == true
         val message = (root["message"] as? JsonPrimitive)?.contentOrNull?.trim()
         if (!success) {
@@ -296,16 +303,22 @@ class InetClient(
             .header("Referer", "$origin/")
             .build()
 
-        val resp = asTransport { UpstreamHttp.execute(client, req) }
+        val resp = executeFormPost(req)
+        val statusCode: Int
         val text = resp.use {
             if (isInetGatewayAuthUrl(it.request.url.toString(), origin)) {
                 throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
             }
+            statusCode = it.code
             asTransport { it.body.string() }
         }
 
         val root = runCatching { json.parseToJsonElement(text).jsonObject }
-            .getOrElse { throw UpstreamException.UpstreamFailure("校园网短信校验响应无法解析") }
+            .getOrElse {
+                throw UpstreamException.UpstreamFailure(
+                    describeNonJsonResponse(statusCode, text, "校园网短信校验"),
+                )
+            }
         val success = (root["success"] as? JsonPrimitive)?.booleanOrNull == true
         val message = (root["message"] as? JsonPrimitive)?.contentOrNull?.trim()
         if (!success) {
@@ -343,7 +356,7 @@ class InetClient(
             .header("Referer", "$origin/")
             .build()
 
-        val submitResp = asTransport { UpstreamHttp.execute(client, submitReq) }
+        val submitResp = executeFormPost(submitReq)
         submitResp.use {
             val finalUrl = it.request.url.toString()
             val html = asTransport { it.body.string() }
@@ -365,6 +378,9 @@ class InetClient(
         verifyResp.use {
             val finalUrl = it.request.url.toString()
             val html = asTransport { it.body.string() }
+            if (isInetGatewayAuthUrl(finalUrl, origin)) {
+                throw UpstreamException.SessionExpired("校外访问校园网需要先续期统一认证")
+            }
             if (it.code != 200 || isInetLoginPage(finalUrl, html, origin)) {
                 throw UpstreamException.UpstreamFailure("校园网登录成功但会话校验失败")
             }
@@ -372,6 +388,40 @@ class InetClient(
 
         cookieStore.flush()
         return InetLoginOutcome.Success
+    }
+
+    /**
+     * 执行登录表单类 POST，并把「被网关 302 拦截后降级成 GET 又弹回原地址」的请求原样重放一次。
+     *
+     * 校外网关（ng1 / wengine-auth）票据失效时，会把请求 302 到统一认证再跳回原地址；OkHttp 跟随
+     * 302 时会把 POST 改成 GET，于是落回原地址的其实是 GET，Yii 对它返回 400「非法请求」纯文本，
+     * 而不是表单提交结果（2026-12-05 实测）。此时重定向链已换发新的网关票据，原样重放即可拿到
+     * 正常响应；重放只做一次，且仅在最终落点仍是原地址（非网关页）时进行，登录成功后的
+     * `POST / → 302 /home` 不会被重复提交。
+     */
+    private suspend fun executeFormPost(request: Request): Response {
+        val first = asTransport { UpstreamHttp.execute(client, request) }
+        val landed = first.request.url
+        val bouncedBack = first.request.method != request.method &&
+            landed.host == request.url.host &&
+            landed.encodedPath == request.url.encodedPath &&
+            !isInetGatewayAuthUrl(landed.toString(), origin)
+        if (!bouncedBack) return first
+        first.close()
+        return asTransport { UpstreamHttp.execute(client, request) }
+    }
+
+    /** 把非 JSON 的校验响应翻译成可操作的提示（CSRF/会话失效与上游改版分开）。 */
+    private fun describeNonJsonResponse(statusCode: Int, text: String, label: String): String {
+        val snippet = text.replace(Regex("\\s+"), " ").trim().take(40)
+        val rejected = statusCode == 400 ||
+            snippet.contains("无法被验证") ||
+            snippet.contains("非法请求")
+        return if (rejected) {
+            "${label}未通过：登录页会话已失效，请重试（HTTP $statusCode）"
+        } else {
+            "${label}返回了无法解析的响应（HTTP $statusCode）：$snippet"
+        }
     }
 
     // ---- 业务 HTML 查询接口 ----

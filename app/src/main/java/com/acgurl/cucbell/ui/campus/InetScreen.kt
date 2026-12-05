@@ -277,6 +277,9 @@ private fun QuickReauthDialog(
 ) {
     var verifyCode by remember(state.challenge) { mutableStateOf("") }
 
+    // 提交失败后服务端会换发新的验证码图片，清空已输入的旧码避免直接再提交一次
+    LaunchedEffect(state.captchaBitmap) { verifyCode = "" }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("校园网会话续期") },
@@ -378,6 +381,8 @@ private fun InetLoginContent(
             username = preferredUsername
         }
     }
+    // 提交失败后服务端会换发新的验证码图片，清空已输入的旧码避免直接再提交一次
+    LaunchedEffect(state.captchaBitmap) { verifyCode = "" }
 
     LazyColumn(
         modifier = modifier,

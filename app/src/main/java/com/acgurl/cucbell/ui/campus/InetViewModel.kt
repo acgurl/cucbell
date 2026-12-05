@@ -322,9 +322,9 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                 loginState.value = loginState.value.copy(submittingLogin = false)
                 errorState.value = (err.message ?: "校园网登录失败") to
                     (err is UpstreamException.SessionExpired)
-                if (challenge.captchaRequired) {
-                    refreshCaptcha()
-                } else {
+                // 提交失败后旧验证码与 CSRF 都可能已失效：整页重新取挑战（登录页 + 验证码），
+                // 只刷验证码会继续带着失效的 CSRF 反复被 400 拒绝
+                if (err !is UpstreamException.SessionExpired) {
                     startLoginChallenge()
                 }
             }
@@ -369,12 +369,12 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     quickReauthState.value = null
                     errorState.value = (err.message ?: "统一认证已过期，请续期") to true
                 } else {
-                    val msg = err.message ?: "验证失败，请重试"
+                    // 提交失败后旧验证码与 CSRF 都可能已失效，直接换一整套新挑战（登录页 + 验证码）
                     quickReauthState.value = quick.copy(
                         submitting = false,
-                        errorMessage = msg,
+                        errorMessage = err.message ?: "验证失败，请重试",
                     )
-                    refreshQuickReauthCaptcha()
+                    restartQuickReauthChallenge()
                 }
             }
         }
@@ -394,22 +394,37 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 .onFailure {
-                    runCatching { repo.startInetLoginChallenge() }
-                        .onSuccess { freshChallenge ->
-                            val current = quickReauthState.value ?: return@onSuccess
-                            quickReauthState.value = current.copy(
-                                challenge = freshChallenge,
-                                loadingCaptcha = false,
-                                captchaBitmap = decodeCaptchaOrNull(freshChallenge.captchaBytes),
-                            )
-                        }
-                        .onFailure { err ->
-                            val current = quickReauthState.value ?: return@onFailure
-                            quickReauthState.value = current.copy(
-                                loadingCaptcha = false,
-                                errorMessage = err.message ?: "验证码刷新失败",
-                            )
-                        }
+                    restartQuickReauthChallenge()
+                }
+        }
+    }
+
+    /** 重新拉取登录页与验证码：CSRF 令牌与验证码一起换新，失败时保留原提示。 */
+    private fun restartQuickReauthChallenge() {
+        val quick = quickReauthState.value ?: return
+        if (quick.loadingCaptcha) return
+        viewModelScope.launch {
+            quickReauthState.value = quick.copy(loadingCaptcha = true)
+            runCatching { repo.startInetLoginChallenge() }
+                .onSuccess { freshChallenge ->
+                    val current = quickReauthState.value ?: return@onSuccess
+                    quickReauthState.value = current.copy(
+                        challenge = freshChallenge,
+                        loadingCaptcha = false,
+                        captchaBitmap = decodeCaptchaOrNull(freshChallenge.captchaBytes),
+                    )
+                }
+                .onFailure { err ->
+                    val current = quickReauthState.value ?: return@onFailure
+                    if (err is UpstreamException.SessionExpired) {
+                        quickReauthState.value = null
+                        errorState.value = (err.message ?: "统一认证已过期，请续期") to true
+                    } else {
+                        quickReauthState.value = current.copy(
+                            loadingCaptcha = false,
+                            errorMessage = current.errorMessage ?: err.message ?: "验证码刷新失败",
+                        )
+                    }
                 }
         }
     }

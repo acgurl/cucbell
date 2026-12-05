@@ -433,6 +433,79 @@ class CampusClientsMockWebServerTest {
     }
 
     @Test
+    fun `inetClient replays validate-user once when gateway downgrades the POST to GET`() = runTest {
+        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
+        val pubBase64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+
+        // 1. GET / + 2. GET /site/captcha
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """<html><head><meta name="csrf-token" content="csrf-abc"/></head><body><input id="public" value="$pubBase64"/><img id="loginform-verifycode-image" src="/site/captcha"/></body></html>""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("PNG_BYTES"))
+        val challenge = inetClient.startLoginChallenge()
+
+        // 3. 网关票据失效：302 → 302 → 落回 /site/validate-user（此时已被降级为 GET）
+        server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/wengine-auth/login"))
+        server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/site/validate-user"))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("Bad Request (#400): 非法请求"))
+        // 4. 原样重放 POST /site/validate-user，拿到正常 JSON
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true,"inputSms":false}"""))
+        // 5. finalizeLogin: POST / 成功后会 302 到 /home（不得重放）
+        server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/home"))
+        // 6. 跟随 302 落到 /home
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """<div class="query-user"><li class="list-group-item"><label>总可用流量：</label>20.00 GB</li></div>""",
+            ),
+        )
+        // 7. finalizeLogin 随后再单独 GET /home 做会话校验
+        server.enqueue(MockResponse().setResponseCode(200).setBody("<html>done</html>"))
+
+        val outcome = inetClient.submitCredentials(challenge, "202600000001", "secret", "ABCD")
+        assertTrue(outcome is InetClient.InetLoginOutcome.Success)
+
+        val recorded = (0 until server.requestCount).map { server.takeRequest() }
+        assertEquals(
+            listOf("/site/validate-user", "/site/validate-user", "/"),
+            recorded.filter { it.method == "POST" }.map { it.path },
+        )
+        val replay = recorded.last { it.method == "POST" && it.path == "/site/validate-user" }
+        assertEquals("ABCD", replay.body.readUtf8().formField("LoginForm[verifyCode]"))
+    }
+
+    @Test
+    fun `inetClient reports session rejection instead of parse error when validate-user returns 400 text`() = runTest {
+        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
+        val pubBase64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """<html><head><meta name="csrf-token" content="csrf-abc"/></head><body><input id="public" value="$pubBase64"/><img id="loginform-verifycode-image" src="/site/captcha"/></body></html>""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("PNG_BYTES"))
+        val challenge = inetClient.startLoginChallenge()
+
+        server.enqueue(MockResponse().setResponseCode(400).setBody("Bad Request (#400): 您提交的数据无法被验证。"))
+
+        val err = runCatching { inetClient.submitCredentials(challenge, "202600000001", "secret", "ABCD") }
+            .exceptionOrNull()
+        assertTrue(err is UpstreamException.UpstreamFailure)
+        assertTrue(err!!.message.orEmpty().contains("登录页会话已失效"))
+        // 不重放：直接 400 的响应不是网关降级造成的
+        assertEquals(3, server.requestCount)
+    }
+
+    /** 从 `application/x-www-form-urlencoded` 请求体里取某个字段值（测试内的小工具）。 */
+    private fun String.formField(name: String): String? =
+        split('&').map { it.split('=', limit = 2) }
+            .firstOrNull { java.net.URLDecoder.decode(it[0], "UTF-8") == name }
+            ?.getOrNull(1)
+            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+
+    @Test
     fun `portalClient fetches columns notices and detail with separate notice login`() = runTest {
         // 1. /getLoginUser -> 401 触发 CAS 建会话
         server.enqueue(MockResponse().setResponseCode(401))
