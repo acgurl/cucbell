@@ -61,6 +61,8 @@ import com.acgurl.cucbell.parsing.NoticeItem
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.bellEntrance
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.tabular
 
 /**
@@ -106,22 +108,11 @@ fun NoticesScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.loading,
+                        contentDescription = "刷新公告",
                         onClick = viewModel::refresh,
-                        enabled = !state.loading,
-                    ) {
-                        if (state.loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "刷新公告",
-                            )
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -264,6 +255,7 @@ fun NoticesScreen(
                         NoticeListCard(
                             notice = notice,
                             onClick = { viewModel.openNotice(notice) },
+                            modifier = Modifier.bellEntrance(index = 1, key = "notice_${notice.id}"),
                         )
                     }
                 }
@@ -309,9 +301,11 @@ fun NoticesScreen(
 private fun NoticeListCard(
     notice: NoticeItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     BellCard(
         onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(18.dp),
     ) {
         Row(

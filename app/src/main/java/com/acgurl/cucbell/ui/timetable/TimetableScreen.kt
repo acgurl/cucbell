@@ -81,6 +81,7 @@ import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellMetaRow
 import com.acgurl.cucbell.ui.components.BellPill
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.ui.theme.courseBlockTone
 import com.acgurl.cucbell.util.Dates
@@ -392,6 +393,8 @@ fun TimetableScreen(
                                     dayEvents = dayEvents,
                                     isToday = isTodayCol,
                                     onSelectEvent = { selectedEvent = it },
+                                    dayOfWeek = day,
+                                    selectedWeek = state.selectedWeek,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -549,6 +552,8 @@ private fun DayColumn(
     dayEvents: List<ClassEventEntity>,
     isToday: Boolean,
     onSelectEvent: (ClassEventEntity) -> Unit,
+    dayOfWeek: Int,
+    selectedWeek: Int,
     modifier: Modifier = Modifier,
 ) {
     val totalHeight = SLOT_HEIGHT * maxPeriod
@@ -596,7 +601,14 @@ private fun DayColumn(
                     .height(blockHeight.coerceAtLeast(48.dp))
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onSelectEvent(ev) }
-                    .semantics { contentDescription = "${ev.displayName} ${ev.room.orEmpty()}" },
+                    .semantics { contentDescription = "${ev.displayName} ${ev.room.orEmpty()}" }
+                    // 课程块按「节次 + 星期」错峰落位；切周时同一门课在新周里重新入场
+                    .bellEntrance(
+                        index = (start - 1) + (dayOfWeek - 1),
+                        key = "tt_${ev.id}_w$selectedWeek",
+                        offsetY = 12.dp,
+                        durationMillis = 460,
+                    ),
                 shape = RoundedCornerShape(10.dp),
                 color = tone.container,
                 border = if (ev.isAdjusted) {

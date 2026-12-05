@@ -4,6 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -63,7 +68,9 @@ import com.acgurl.cucbell.parsing.todoTypeLabel
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellMetaRow
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
+import com.acgurl.cucbell.ui.theme.BellMotion
 import com.acgurl.cucbell.util.Dates
 
 sealed interface TodoDetailLoadState {
@@ -273,7 +280,15 @@ fun TodoDetailSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            when (loadState) {
+            // 加载中 / 出错 / 正文三态之间交叉淡入，避免弹层内容整块跳变
+            AnimatedContent(
+                targetState = loadState,
+                transitionSpec = {
+                    fadeIn(tween(BellMotion.MEDIUM, easing = BellMotion.EmphasizedDecelerate)) togetherWith
+                        fadeOut(tween(BellMotion.SHORT))
+                },
+                label = "todoDetail",
+            ) { state -> when (state) {
                 is TodoDetailLoadState.Loading -> {
                     Row(
                         modifier = Modifier
@@ -305,7 +320,7 @@ fun TodoDetailSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = loadState.message,
+                                text = state.message,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
@@ -313,7 +328,7 @@ fun TodoDetailSheet(
                                 TextButton(onClick = onRefreshDetail) {
                                     Text(stringResource(R.string.todos_detail_retry))
                                 }
-                                if (loadState.sessionExpired && onNeedsRenew != null) {
+                                if (state.sessionExpired && onNeedsRenew != null) {
                                     TextButton(onClick = {
                                         onDismiss()
                                         onNeedsRenew()
@@ -327,7 +342,7 @@ fun TodoDetailSheet(
                 }
 
                 is TodoDetailLoadState.Loaded -> {
-                    val desc = loadState.detail.description
+                    val desc = state.detail.description
                     if (desc.isNotBlank()) {
                         BellCard(shape = RoundedCornerShape(16.dp)) {
                             SelectionContainer {
@@ -340,7 +355,7 @@ fun TodoDetailSheet(
                         }
                     } else {
                         Text(
-                            text = if (loadState.detail.uploads.isNotEmpty()) {
+                            text = if (state.detail.uploads.isNotEmpty()) {
                                 "暂无文字说明，请查看下方附件"
                             } else {
                                 stringResource(R.string.todos_detail_empty_desc)
@@ -350,24 +365,25 @@ fun TodoDetailSheet(
                         )
                     }
 
-                    if (loadState.detail.uploads.isNotEmpty()) {
+                    if (state.detail.uploads.isNotEmpty()) {
                         Text(
-                            text = "附件（${loadState.detail.uploads.size}）",
+                            text = "附件（${state.detail.uploads.size}）",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (upload in loadState.detail.uploads) {
+                            state.detail.uploads.forEachIndexed { index, upload ->
                                 AttachmentRow(
                                     upload = upload,
                                     loading = openingUploadId == upload.id,
                                     onClick = { onOpenUpload(upload) },
+                                    modifier = Modifier.bellEntrance(index = index, key = "todo_att_${upload.id}"),
                                 )
                             }
                         }
                     }
                 }
-            }
+            } }
 
             // 底部主次操作区
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -434,9 +450,11 @@ private fun AttachmentRow(
     upload: TodoUpload,
     loading: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     BellCard(
         onClick = if (loading) null else onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(14.dp),
     ) {
         Row(

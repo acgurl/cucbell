@@ -69,6 +69,7 @@ import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellKpiTile
 import com.acgurl.cucbell.ui.components.BellPill
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 
@@ -180,6 +181,7 @@ fun LedgerScreen(
                     pendingCount = pendingEntries.size,
                     writtenCount = writtenEntries.size,
                     archivedCount = historyEntries.size,
+                    modifier = Modifier.bellEntrance(index = 0, key = "ledger_kpi"),
                 )
             }
 
@@ -189,6 +191,7 @@ fun LedgerScreen(
                     onFlushPending = { viewModel.flushPending(context) },
                     onRewriteWindow = { viewModel.rewriteWindow(context) },
                     onOpenClock = { viewModel.openSystemAlarms(context) },
+                    modifier = Modifier.bellEntrance(index = 1, key = "ledger_actions"),
                 )
             }
 
@@ -221,6 +224,7 @@ fun LedgerScreen(
                             dimmed = false,
                             onCreate = { viewModel.createSingle(entry.dedupKey, context) },
                             onDismiss = { viewModel.dismissSingle(entry.dedupKey, context) },
+                            modifier = Modifier.bellEntrance(index = 2, key = "ledger_${entry.dedupKey}"),
                         )
                     }
                 }
@@ -245,6 +249,7 @@ fun LedgerScreen(
                             dimmed = false,
                             onCreate = { viewModel.createSingle(entry.dedupKey, context) },
                             onDismiss = { viewModel.dismissSingle(entry.dedupKey, context) },
+                            modifier = Modifier.bellEntrance(index = 2, key = "ledger_${entry.dedupKey}"),
                         )
                     }
                 }
@@ -342,9 +347,10 @@ private fun LedgerKpiRow(
     pendingCount: Int,
     writtenCount: Int,
     archivedCount: Int,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -414,8 +420,12 @@ private fun LedgerActionsZone(
     onFlushPending: () -> Unit,
     onRewriteWindow: () -> Unit,
     onOpenClock: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (pendingCount > 0) {
             Button(
                 onClick = onFlushPending,
@@ -465,6 +475,7 @@ private fun LedgerEntryCard(
     dimmed: Boolean,
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val statusText = when (entry.status) {
         AlarmLedgerEntity.STATUS_WRITTEN -> "已创建"
@@ -483,7 +494,7 @@ private fun LedgerEntryCard(
 
     BellCard(
         shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.alpha(if (dimmed) 0.72f else 1f),
+        modifier = modifier.alpha(if (dimmed) 0.72f else 1f),
     ) {
         Row(
             modifier = Modifier

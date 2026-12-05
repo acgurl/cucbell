@@ -69,9 +69,12 @@ import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellHeroSurface
 import com.acgurl.cucbell.ui.components.BellKpiTile
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 import java.util.Locale
@@ -122,22 +125,11 @@ fun CampusScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.refreshing,
+                        contentDescription = stringResource(R.string.campus_refresh),
                         onClick = viewModel::refresh,
-                        enabled = !state.refreshing,
-                    ) {
-                        if (state.refreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.campus_refresh),
-                            )
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -224,6 +216,7 @@ fun CampusScreen(
                     CampusQrHeroCard(
                         snapshot = snap,
                         onClick = onOpenCampusQr,
+                        modifier = Modifier.bellEntrance(index = 0, key = "campus_qr_hero"),
                     )
                 }
 
@@ -237,6 +230,7 @@ fun CampusScreen(
                         onOpenInet = onOpenInet,
                         onOpenLibrary = onOpenLibrary,
                         onOpenExams = onOpenExams,
+                        modifier = Modifier.bellEntrance(index = 1, key = "campus_bento"),
                     )
                 }
 
@@ -247,13 +241,17 @@ fun CampusScreen(
                         academicSnapshot = academicSnap,
                         onOpenAcademic = onOpenAcademic,
                         onOpenClassrooms = onOpenClassrooms,
+                        modifier = Modifier.bellEntrance(index = 2, key = "campus_tools"),
                     )
                 }
 
                 // Tier 3: 最新校园公告预览
                 item(key = "campus_notices_preview") {
                     val unreadCount = snap.latestNotices.count { !it.read }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.bellEntrance(index = 3, key = "campus_notices"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         BellSectionHeader(
                             title = "最新校园公告",
                             count = snap.noticesTotal.takeIf { it > 0 } ?: snap.latestNotices.size.takeIf { it > 0 },
@@ -274,7 +272,10 @@ fun CampusScreen(
 
                 // Tier 4: 2×2 数据刷新状态底栏
                 item(key = "campus_sync_footer") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.bellEntrance(index = 4, key = "campus_footer"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         BellSectionHeader(title = "数据刷新状态")
                         CampusSyncFooterCard(
                             snapshot = snap,
@@ -304,18 +305,17 @@ fun CampusScreen(
 private fun CampusQrHeroCard(
     snapshot: CampusRepository.CampusSnapshot,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val defaultScene = snapshot.identityQrInfo?.scenes?.firstOrNull { it.status == 1 }
         ?: snapshot.identityQrInfo?.scenes?.firstOrNull()
     val subtitle = defaultScene?.name?.takeIf { it.isNotBlank() }
         ?: "门禁通行 · 食堂消费 · 校医院就医"
 
-    Surface(
+    BellHeroSurface(
+        modifier = modifier,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Row(
             modifier = Modifier
@@ -380,6 +380,7 @@ private fun CampusBentoGrid(
     onOpenInet: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenExams: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cardAccount = snapshot.cardAccount
     val cardValue = cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "--"
@@ -440,7 +441,10 @@ private fun CampusBentoGrid(
         else -> "点击查看考场与座位号"
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -540,6 +544,7 @@ private fun CampusCompactToolsRow(
     academicSnapshot: AcademicRepository.AcademicSnapshot,
     onOpenAcademic: () -> Unit,
     onOpenClassrooms: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val gpaSummary = academicSnapshot.grades.takeIf { it.isNotEmpty() }?.let {
         AcademicNormalizer.computeGpaSummary(it)
@@ -560,7 +565,7 @@ private fun CampusCompactToolsRow(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

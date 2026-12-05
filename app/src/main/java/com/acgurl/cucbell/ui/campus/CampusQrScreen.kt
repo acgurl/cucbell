@@ -4,6 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -85,10 +90,14 @@ import com.acgurl.cucbell.R
 import com.acgurl.cucbell.parsing.CardNormalizer
 import com.acgurl.cucbell.parsing.IdentityQrInfo
 import com.acgurl.cucbell.parsing.IdentityQrScene
+import com.acgurl.cucbell.ui.components.BellAnimatedText
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellAnimatedProgress
 import com.acgurl.cucbell.ui.components.tabular
+import com.acgurl.cucbell.ui.theme.BellMotion
 import kotlin.math.ceil
 
 /**
@@ -202,22 +211,11 @@ fun CampusQrScreen(
                             },
                         )
                     }
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.isLoading || state.isRefreshing,
+                        contentDescription = stringResource(R.string.campus_qr_refresh),
                         onClick = { viewModel.refresh(forcePageRefresh = true) },
-                        enabled = !state.isLoading && !state.isRefreshing,
-                    ) {
-                        if (state.isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.campus_qr_refresh),
-                            )
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -505,13 +503,23 @@ private fun CampusQrPassCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (imageBitmap != null) {
-                        Image(
-                            bitmap = imageBitmap,
-                            contentDescription = "校园身份动态二维码",
-                            filterQuality = FilterQuality.None,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        // 换码时新旧二维码交叉淡入，避免整块闪白影响扫码枪识别
+                        AnimatedContent(
+                            targetState = imageBitmap,
+                            transitionSpec = {
+                                fadeIn(tween(BellMotion.MEDIUM, easing = BellMotion.EmphasizedDecelerate)) togetherWith
+                                    fadeOut(tween(BellMotion.SHORT))
+                            },
+                            label = "qr",
+                        ) { bitmap ->
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = "校园身份动态二维码",
+                                filterQuality = FilterQuality.None,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
 
                     if (state.isLoading && imageBitmap == null) {
@@ -579,14 +587,14 @@ private fun CampusQrPassCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val targetProgress = when {
+                    state.isLoading || state.isRefreshing -> progress.coerceAtLeast(0.08f)
+                    imageBitmap == null -> 0f
+                    else -> progress
+                }
+                val animatedProgress = bellAnimatedProgress(targetProgress)
                 LinearProgressIndicator(
-                    progress = {
-                        when {
-                            state.isLoading || state.isRefreshing -> progress.coerceAtLeast(0.08f)
-                            imageBitmap == null -> 0f
-                            else -> progress
-                        }
-                    },
+                    progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
@@ -606,15 +614,16 @@ private fun CampusQrPassCard(
                         remainingSec > 0 -> "${remainingSec}s 后自动刷新"
                         else -> "已过期，点击二维码刷新"
                     }
-                    Text(
+                    // 倒计时秒数用上下滑动切换，而不是每 15 秒一次整行跳变
+                    BellAnimatedText(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        fontWeight = FontWeight.Medium,
                         color = if (isExpired || state.sessionExpired) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.primary
                         },
+                        modifier = Modifier.defaultMinSize(minHeight = 18.dp),
                     )
                     Text(
                         text = "点击二维码可手动刷新",

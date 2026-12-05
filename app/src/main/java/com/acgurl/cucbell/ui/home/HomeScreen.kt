@@ -2,6 +2,10 @@ package com.acgurl.cucbell.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,10 +80,14 @@ import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.components.BellCard
+import com.acgurl.cucbell.ui.components.BellHeroSurface
 import com.acgurl.cucbell.ui.components.BellKpiTile
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
+import com.acgurl.cucbell.ui.theme.BellMotion
 import com.acgurl.cucbell.ui.todos.TodoDetailSheet
 import com.acgurl.cucbell.util.Dates
 import java.time.LocalDate
@@ -170,23 +178,11 @@ fun HomeScreen(
                             )
                         }
                     }
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.syncing,
+                        contentDescription = stringResource(R.string.home_refresh),
                         onClick = { viewModel.refresh(context) },
-                        enabled = !state.syncing,
-                    ) {
-                        if (state.syncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.home_refresh),
-                            )
-                        }
-                    }
-                },
+                    )                },
             )
         },
     ) { innerPadding ->
@@ -259,6 +255,7 @@ fun HomeScreen(
                     HeroClassCard(
                         state = state,
                         onOpenTimetable = onOpenTimetable,
+                        modifier = Modifier.bellEntrance(index = 0, key = "home_hero"),
                     )
                 }
 
@@ -269,6 +266,7 @@ fun HomeScreen(
                             exams = state.upcomingExams,
                             onOpenExams = onOpenExams,
                             onShowLive = { exam -> viewModel.showExamInLiveIsland(exam, context) },
+                            modifier = Modifier.bellEntrance(index = 1, key = "home_exam_hero"),
                         )
                     }
                 }
@@ -279,6 +277,7 @@ fun HomeScreen(
                         state = state,
                         onOpenLedger = onOpenLedger,
                         onOpenTodos = onOpenTodos,
+                        modifier = Modifier.bellEntrance(index = 2, key = "home_bento"),
                     )
                 }
 
@@ -294,12 +293,16 @@ fun HomeScreen(
                         onOpenAcademic = onOpenAcademic,
                         onOpenInet = onOpenInet,
                         onOpenNotices = onOpenNotices,
+                        modifier = Modifier.bellEntrance(index = 3, key = "home_campus_strip"),
                     )
                 }
 
                 // Tier 3: 今日课表时间轴
                 item(key = "today_timeline", contentType = "timeline") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.bellEntrance(index = 4, key = "home_timeline"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         BellSectionHeader(
                             title = "今日课表",
                             count = state.todayEvents.size,
@@ -317,7 +320,10 @@ fun HomeScreen(
 
                 // Tier 3: 近期待办清单
                 item(key = "upcoming_todos", contentType = "todos") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.bellEntrance(index = 5, key = "home_todos"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         BellSectionHeader(
                             title = "近期待办",
                             count = state.activeTodoCount,
@@ -338,7 +344,10 @@ fun HomeScreen(
 
                 // Tier 4: 账号与同步底栏
                 item(key = "sync_profile_card", contentType = "profile") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.bellEntrance(index = 6, key = "home_profile"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         BellSectionHeader(title = stringResource(R.string.home_sync_status_title))
                         SyncAndProfileFooterCard(state = state)
                     }
@@ -416,16 +425,18 @@ private fun BannerCard(
 private fun HeroClassCard(
     state: HomeViewModel.HomeUiState,
     onOpenTimetable: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val focusEvent = state.currentClass ?: state.nextClass
     val isOngoing = state.currentClass != null
 
-    Surface(
+    BellHeroSurface(
+        modifier = modifier,
         onClick = onOpenTimetable,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        // 焦点卡始终用主色容器：它是首页的视觉锚点，「正在上课 / 下一节 / 已结束」由胶囊文案区分
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        glowColor = MaterialTheme.colorScheme.primary,
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -569,6 +580,7 @@ private fun BentoQuickOverview(
     state: HomeViewModel.HomeUiState,
     onOpenLedger: () -> Unit,
     onOpenTodos: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val nextAlarm = state.nextAlarm
     val hasPendingAlarm = state.pendingAlarmCount > 0
@@ -622,7 +634,7 @@ private fun BentoQuickOverview(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -661,6 +673,7 @@ private fun UpcomingExamHeroCard(
     exams: List<ExamItem>,
     onOpenExams: () -> Unit,
     onShowLive: (ExamItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val first = exams.first()
     val nowEpoch = System.currentTimeMillis()
@@ -671,12 +684,13 @@ private fun UpcomingExamHeroCard(
         first.seatNumber?.takeIf { it.isNotBlank() }?.let { "座位 $it" },
     ).joinToString(" · ").ifBlank { "考场待定" }
 
-    Surface(
+    BellHeroSurface(
+        modifier = modifier,
         onClick = onOpenExams,
-        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        glowColor = MaterialTheme.colorScheme.tertiary,
     ) {
         Row(
             modifier = Modifier
@@ -774,6 +788,7 @@ private fun CampusQuickStrip(
     onOpenAcademic: () -> Unit,
     onOpenInet: () -> Unit,
     onOpenNotices: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cardValue = snapshot.cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "点击查看"
     val libValue = snapshot.libraryOverview?.seats?.let { "余${it.remaining}座" }
@@ -804,7 +819,7 @@ private fun CampusQuickStrip(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
@@ -997,6 +1012,14 @@ private fun TimelineCourseRow(
         else -> MaterialTheme.colorScheme.secondary
     }
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    // 正在上课：时间轴圆点向外扩散一圈光环
+    val pulse = rememberInfiniteTransition(label = "timelinePulse")
+    val pulseProgress by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = BellMotion.Emphasized)),
+        label = "pulse",
+    )
 
     Row(
         modifier = Modifier
@@ -1038,11 +1061,24 @@ private fun TimelineCourseRow(
                     .background(if (showTopLine) lineColor else androidx.compose.ui.graphics.Color.Transparent),
             )
             Box(
-                modifier = Modifier
-                    .size(if (isHighlighted) 10.dp else 8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-            )
+                modifier = Modifier.size(22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isOngoing) {
+                    Box(
+                        modifier = Modifier
+                            .size((8 + 14 * pulseProgress).dp)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = 0.28f * (1f - pulseProgress))),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(if (isHighlighted) 10.dp else 8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            }
             Box(
                 modifier = Modifier
                     .width(1.5.dp)

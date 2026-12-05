@@ -72,6 +72,7 @@ import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellPill
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 
 private val THRESHOLD_OPTIONS = listOf("08:00", "08:30", "09:00", "09:30", "10:00")
@@ -143,7 +144,10 @@ fun SettingsScreen(
         ) {
             // 1. 早八闹钟策略
             item(key = "alarm_section", contentType = "settings_group") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.bellEntrance(index = 0, key = "settings_alarm"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     BellSectionHeader(
                         title = "早八闹钟策略",
                         accentColor = MaterialTheme.colorScheme.primary,
@@ -262,7 +266,10 @@ fun SettingsScreen(
 
             // 2. 待办与通知提醒
             item(key = "todo_section", contentType = "settings_group") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.bellEntrance(index = 1, key = "settings_todo"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     BellSectionHeader(
                         title = "待办与通知提醒",
                         accentColor = MaterialTheme.colorScheme.tertiary,
@@ -396,7 +403,10 @@ fun SettingsScreen(
 
             // 3. 同步与外观
             item(key = "sync_appearance_section", contentType = "settings_group") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.bellEntrance(index = 2, key = "settings_sync"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     BellSectionHeader(title = "同步与外观")
                     BellCard {
                         Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -434,7 +444,10 @@ fun SettingsScreen(
 
             // 4. 隐私与关于
             item(key = "privacy_about_section", contentType = "settings_group") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.bellEntrance(index = 3, key = "settings_privacy"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     BellSectionHeader(title = "隐私与关于")
                     BellCard {
                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -515,7 +528,8 @@ fun SettingsScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(48.dp)
+                        .bellEntrance(index = 4, key = "settings_logout"),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,

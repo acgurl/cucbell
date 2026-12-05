@@ -63,8 +63,12 @@ import com.acgurl.cucbell.parsing.CardTradeType
 import com.acgurl.cucbell.parsing.CardTransaction
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellHeroSurface
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.BellSkeleton
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 import kotlin.math.abs
@@ -119,22 +123,11 @@ fun CardScreen(
                             contentDescription = stringResource(R.string.campus_qr_open),
                         )
                     }
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.refreshing,
+                        contentDescription = "刷新校园卡",
                         onClick = { viewModel.refreshAll(forceAccount = true) },
-                        enabled = !state.refreshing,
-                    ) {
-                        if (state.refreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "刷新校园卡",
-                            )
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -281,23 +274,40 @@ fun CardScreen(
 
                 if (state.loadingTx && state.transactions.isEmpty()) {
                     item(key = "card_tx_loading") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.5.dp,
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "正在拉取近 6 个月完整账单…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        // 首次拉流水用骨架屏占位，卡片结构先到位，数字后填
+                        BellCard {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                repeat(4) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            BellSkeleton(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.62f)
+                                                    .height(14.dp),
+                                            )
+                                            BellSkeleton(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.42f)
+                                                    .height(11.dp),
+                                            )
+                                        }
+                                        BellSkeleton(
+                                            modifier = Modifier
+                                                .width(64.dp)
+                                                .height(16.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 } else if (state.transactions.isEmpty()) {
@@ -357,12 +367,7 @@ fun CardScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardHeroSection(account: CardAccount?) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
+    BellHeroSurface {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -499,6 +504,7 @@ private fun CardMonthlyBillsChart(bills: CardBills) {
                                 .height(72.dp),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
+                            // 柱子从底部长出来，逐月错峰
                             Box(
                                 modifier = Modifier
                                     .width(22.dp)
@@ -510,6 +516,12 @@ private fun CardMonthlyBillsChart(bills: CardBills) {
                                         } else {
                                             MaterialTheme.colorScheme.primaryContainer
                                         },
+                                    )
+                                    .bellEntrance(
+                                        index = index,
+                                        key = "card_bar_${item.month}",
+                                        offsetY = 16.dp,
+                                        durationMillis = 520,
                                     ),
                             )
                         }

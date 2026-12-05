@@ -66,7 +66,9 @@ import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellKpiTile
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 import java.time.LocalDate
@@ -121,16 +123,11 @@ fun ExamsScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.refreshing,
+                        contentDescription = "刷新考试安排",
                         onClick = { viewModel.refresh() },
-                        enabled = !state.refreshing,
-                    ) {
-                        if (state.refreshing) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新考试安排")
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -292,6 +289,7 @@ fun ExamsScreen(
                                     nowEpoch = nowEpoch,
                                     onSetAlarm = { viewModel.createExamAlarm(exam, context) },
                                     onShowLive = { viewModel.showExamInLiveIsland(exam, context) },
+                                    modifier = Modifier.bellEntrance(index = 1, key = "exam_${exam.id}"),
                                 )
                             }
                         }
@@ -332,6 +330,7 @@ private fun ExamCard(
     nowEpoch: Long,
     onSetAlarm: () -> Unit,
     onShowLive: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isFinished = exam.endAtEpoch != null && exam.endAtEpoch <= nowEpoch
     val isOngoing = exam.startAtEpoch != null && exam.endAtEpoch != null &&
@@ -362,7 +361,7 @@ private fun ExamCard(
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
-    BellCard {
+    BellCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

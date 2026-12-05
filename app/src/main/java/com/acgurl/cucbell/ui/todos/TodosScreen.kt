@@ -66,7 +66,10 @@ import com.acgurl.cucbell.sync.TodoIngestor
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
+import com.acgurl.cucbell.ui.components.bellBounce
+import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 
@@ -151,22 +154,11 @@ fun TodosScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.syncing,
+                        contentDescription = stringResource(R.string.home_refresh),
                         onClick = { viewModel.refresh(context) },
-                        enabled = !state.syncing,
-                    ) {
-                        if (state.syncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.home_refresh),
-                            )
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -197,6 +189,7 @@ fun TodosScreen(
                 ) {
                     item(key = "filter_chips", contentType = "filter") {
                         LazyRow(
+                            modifier = Modifier.bellEntrance(index = 0, key = "todos_filters"),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 4.dp),
                         ) {
@@ -243,7 +236,9 @@ fun TodosScreen(
                                     title = group.title,
                                     count = groupItems.size,
                                     accentColor = groupAccentColor(group),
-                                    modifier = Modifier.padding(top = if (groupIdx == 0) 4.dp else 10.dp),
+                                    modifier = Modifier
+                                        .padding(top = if (groupIdx == 0) 4.dp else 10.dp)
+                                        .bellEntrance(index = groupIdx + 1, key = "todos_hdr_${group.name}"),
                                 )
                             }
 
@@ -258,6 +253,7 @@ fun TodosScreen(
                                     accentColor = groupAccentColor(group),
                                     onClick = { viewModel.openTodoDetail(todo) },
                                     onToggleImportant = { viewModel.toggleImportant(todo, context) },
+                                    modifier = Modifier.bellEntrance(index = 2, key = "todo_card_${todo.id}"),
                                 )
                             }
                         }
@@ -299,6 +295,7 @@ private fun TodoItemCard(
     accentColor: Color,
     onClick: () -> Unit,
     onToggleImportant: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isOverdue = group == TodoIngestor.TodoGroup.OVERDUE
     val isUrgent = isOverdue || group == TodoIngestor.TodoGroup.TODAY
@@ -310,6 +307,7 @@ private fun TodoItemCard(
 
     BellCard(
         onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         containerColor = containerColor,
     ) {
@@ -421,6 +419,7 @@ private fun TodoItemCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                    modifier = Modifier.bellBounce(todo.isImportant, amplitude = 0.28f),
                 )
             }
         }

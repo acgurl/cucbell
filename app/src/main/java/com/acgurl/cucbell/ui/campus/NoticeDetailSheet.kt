@@ -1,5 +1,10 @@
 package com.acgurl.cucbell.ui.campus
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,6 +55,7 @@ import com.acgurl.cucbell.parsing.NoticeItem
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellMetaRow
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.theme.BellMotion
 
 sealed interface NoticeDetailLoadState {
     data object Loading : NoticeDetailLoadState
@@ -195,7 +201,15 @@ fun NoticeDetailSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            when (loadState) {
+            // 加载中 / 出错 / 正文三态之间交叉淡入，避免弹层内容整块跳变
+            AnimatedContent(
+                targetState = loadState,
+                transitionSpec = {
+                    fadeIn(tween(BellMotion.MEDIUM, easing = BellMotion.EmphasizedDecelerate)) togetherWith
+                        fadeOut(tween(BellMotion.SHORT))
+                },
+                label = "noticeDetail",
+            ) { state -> when (state) {
                 is NoticeDetailLoadState.Loading -> {
                     Row(
                         modifier = Modifier
@@ -227,7 +241,7 @@ fun NoticeDetailSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = loadState.message,
+                                text = state.message,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
@@ -235,7 +249,7 @@ fun NoticeDetailSheet(
                                 TextButton(onClick = onRefreshDetail) {
                                     Text(stringResource(R.string.todos_detail_retry))
                                 }
-                                if (loadState.sessionExpired && onNeedsRenew != null) {
+                                if (state.sessionExpired && onNeedsRenew != null) {
                                     TextButton(onClick = {
                                         onDismiss()
                                         onNeedsRenew()
@@ -249,7 +263,7 @@ fun NoticeDetailSheet(
                 }
 
                 is NoticeDetailLoadState.Loaded -> {
-                    val content = loadState.detail.content ?: notice.summary.orEmpty()
+                    val content = state.detail.content ?: notice.summary.orEmpty()
                     if (content.isNotBlank()) {
                         BellCard(shape = RoundedCornerShape(16.dp)) {
                             SelectionContainer {
@@ -268,7 +282,7 @@ fun NoticeDetailSheet(
                         )
                     }
 
-                    val attachments = loadState.detail.attachments.ifEmpty { notice.attachments }
+                    val attachments = state.detail.attachments.ifEmpty { notice.attachments }
                     if (attachments.isNotEmpty()) {
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -319,6 +333,7 @@ fun NoticeDetailSheet(
                         }
                     }
                 }
+            }
             }
 
             Button(

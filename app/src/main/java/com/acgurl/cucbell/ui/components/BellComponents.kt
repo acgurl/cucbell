@@ -1,5 +1,17 @@
 package com.acgurl.cucbell.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +37,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.acgurl.cucbell.ui.theme.BellMotion
 
 const val TabularFeature = "tnum"
 
@@ -44,6 +60,8 @@ fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = TabularFeature)
 
 /**
  * 区块外置标题：左侧语义色点 + 标题 + 数量小胶囊 + 右侧轻操作按钮。
+ *
+ * 数量变化时胶囊会弹一下并换色，让「多了两条待办」这种变化在余光里就能被看到。
  */
 @Composable
 fun BellSectionHeader(
@@ -81,12 +99,26 @@ fun BellSectionHeader(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(999.dp),
             ) {
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
+                AnimatedContent(
+                    targetState = count,
+                    transitionSpec = {
+                        (fadeIn(tween(BellMotion.SHORT)) + scaleIn(
+                            initialScale = 0.6f,
+                            animationSpec = BellMotion.bouncy(),
+                        )) togetherWith (fadeOut(tween(BellMotion.SHORT)) + scaleOut(
+                            targetScale = 0.6f,
+                            animationSpec = tween(BellMotion.SHORT),
+                        ))
+                    },
+                    label = "count",
+                ) { value ->
+                    Text(
+                        text = value.toString(),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.weight(1f))
@@ -112,6 +144,8 @@ fun BellSectionHeader(
 
 /**
  * 统一层级的分组容器卡片（Tier 2）：0.5dp 细描边 + 20dp 圆角。
+ *
+ * 可点击时带按压缩放；容器色变化走补间，避免筛选/状态切换时闪一下。
  */
 @Composable
 fun BellCard(
@@ -122,13 +156,20 @@ fun BellCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val animatedContainer by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = tween(BellMotion.MEDIUM, easing = BellMotion.Emphasized),
+        label = "cardColor",
+    )
     val border = BorderStroke(0.5.dp, borderColor)
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .bellPressable(),
             shape = shape,
-            color = containerColor,
+            color = animatedContainer,
             border = border,
         ) {
             Column(content = content)
@@ -137,7 +178,7 @@ fun BellCard(
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            color = containerColor,
+            color = animatedContainer,
             border = border,
         ) {
             Column(content = content)
@@ -183,6 +224,8 @@ fun BellPill(
 
 /**
  * Bento / 台账 KPI 瓷砖：顶部标签与图标 + 大号等宽数字 + 底部状态副文案。
+ *
+ * 数值用上下滑动切换，图标随容器状态换色时带一点回弹。
  */
 @Composable
 fun BellKpiTile(
@@ -237,16 +280,14 @@ fun BellKpiTile(
                     .defaultMinSize(minHeight = 36.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Text(
+                BellAnimatedText(
                     text = value,
                     style = MaterialTheme.typography.headlineSmall.tabular().copy(
                         fontSize = 24.sp,
                         lineHeight = 32.sp,
                     ),
-                    fontWeight = FontWeight.Bold,
                     color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
                 )
             }
             Box(
@@ -305,7 +346,9 @@ fun BellMetaRow(
 }
 
 /**
- * 统一空状态：柔和圆形图标底托 + 清晰主文案 + 可选引导副文案。
+ * 统一空状态：双层光晕图标托 + 主文案 + 引导副文案。
+ *
+ * 图标托带一圈缓慢呼吸的柔光，避免「没数据」看起来像「页面坏了」。
  */
 @Composable
 fun BellEmptyState(
@@ -314,6 +357,17 @@ fun BellEmptyState(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
+    val glow = MaterialTheme.colorScheme.primary
+    val transition = rememberInfiniteTransition(label = "emptyGlow")
+    val breath by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = BellMotion.Emphasized),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "breath",
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -321,18 +375,36 @@ fun BellEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = CircleShape,
-            modifier = Modifier.size(64.dp),
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                glow.copy(alpha = 0.10f + 0.10f * breath),
+                                glow.copy(alpha = 0f),
+                            ),
+                            center = center,
+                            radius = size.minDimension / 2f,
+                        ),
+                    )
+                },
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
-                )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = CircleShape,
+                modifier = Modifier.size(64.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(2.dp))

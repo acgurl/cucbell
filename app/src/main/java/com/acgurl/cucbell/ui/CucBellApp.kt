@@ -4,12 +4,40 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
@@ -24,8 +52,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,15 +61,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -67,6 +100,7 @@ import com.acgurl.cucbell.ui.ledger.LedgerScreen
 import com.acgurl.cucbell.ui.login.LoginScreen
 import com.acgurl.cucbell.ui.settings.SettingsScreen
 import com.acgurl.cucbell.ui.splash.BrandSplash
+import com.acgurl.cucbell.ui.theme.BellMotion
 import com.acgurl.cucbell.ui.timetable.TimetableScreen
 import com.acgurl.cucbell.ui.todos.TodosScreen
 import kotlinx.coroutines.launch
@@ -183,37 +217,10 @@ fun CucBellApp(
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                    )
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp,
-                    ) {
-                        for (tab in MAIN_TABS) {
-                            val selected = currentRoute == tab.route
-                            val label = stringResource(tab.labelRes)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navController.navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = label,
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
+                BellBottomBar(
+                    currentRoute = currentRoute,
+                    onSelect = { navController.navigateToTab(it) },
+                )
             }
         },
     ) { innerPadding ->
@@ -225,6 +232,11 @@ fun CucBellApp(
                 .fillMaxSize()
                 .padding(bottomInsetOnly)
                 .consumeWindowInsets(bottomInsetOnly),
+            // 底部 Tab 之间是平级切换：整页交叉淡入，不做方向性位移
+            enterTransition = { tabEnter() },
+            exitTransition = { tabExit() },
+            popEnterTransition = { tabEnter() },
+            popExitTransition = { tabExit() },
         ) {
             // 启动占位：真正的启动画面是叠在 NavHost 之上的 BrandSplash
             composable(Routes.SPLASH) { }
@@ -290,7 +302,7 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.CAMPUS_EXAMS) {
+            detail(Routes.CAMPUS_EXAMS) {
                 ExamsScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = {
@@ -300,7 +312,7 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.CAMPUS_ACADEMIC) {
+            detail(Routes.CAMPUS_ACADEMIC) {
                 AcademicScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = {
@@ -310,12 +322,12 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.CAMPUS_LIBRARY) {
+            detail(Routes.CAMPUS_LIBRARY) {
                 LibraryScreen(
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable(Routes.CAMPUS_CLASSROOMS) {
+            detail(Routes.CAMPUS_CLASSROOMS) {
                 ClassroomsScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = {
@@ -325,7 +337,7 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.CAMPUS_QR) {
+            detail(Routes.CAMPUS_QR) {
                 CampusQrScreen(
                     onBack = { navController.popBackStack() },
                     onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) { launchSingleTop = true } },
@@ -336,7 +348,7 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.CAMPUS_CARD) {
+            detail(Routes.CAMPUS_CARD) {
                 CardScreen(
                     onBack = { navController.popBackStack() },
                     onOpenCampusQr = { navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true } },
@@ -347,7 +359,7 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.CAMPUS_NET) {
+            detail(Routes.CAMPUS_NET) {
                 InetScreen(
                     onBack = { navController.popBackStack() },
                     onOpenWebLogin = { navController.navigate(Routes.CAMPUS_NET_WEB_LOGIN) },
@@ -364,7 +376,7 @@ fun CucBellApp(
                     onLoggedIn = { navController.popBackStack() },
                 )
             }
-            composable(Routes.CAMPUS_NOTICES) {
+            detail(Routes.CAMPUS_NOTICES) {
                 NoticesScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = {
@@ -383,7 +395,7 @@ fun CucBellApp(
                     },
                 )
             }
-            composable(Routes.LEDGER) {
+            detail(Routes.LEDGER) {
                 LedgerScreen(
                     onBack = { navController.popBackStack() },
                 )
@@ -422,3 +434,162 @@ private fun NavHostController.navigateToTab(route: String) {
         restoreState = true
     }
 }
+
+/* ───────────────────────────── 转场 ───────────────────────────── */
+
+/** Tab 间平级切换：只做交叉淡入，位移留给二级页。 */
+private fun tabEnter() = fadeIn(tween(BellMotion.MEDIUM, easing = BellMotion.Emphasized))
+
+private fun tabExit() = fadeOut(tween(BellMotion.SHORT, easing = BellMotion.EmphasizedAccelerate))
+
+/** 二级页推入：从右侧滑入 + 淡入。 */
+private fun detailEnter() = slideInHorizontally(
+    animationSpec = tween(BellMotion.LONG, easing = BellMotion.EmphasizedDecelerate),
+    initialOffsetX = { it / 6 },
+) + fadeIn(tween(BellMotion.MEDIUM))
+
+/** 二级页弹出：向右侧滑出 + 淡出。 */
+private fun detailExit() = slideOutHorizontally(
+    animationSpec = tween(BellMotion.MEDIUM, easing = BellMotion.EmphasizedAccelerate),
+    targetOffsetX = { it / 6 },
+) + fadeOut(tween(BellMotion.SHORT))
+
+/** 底层页在二级页推入时后退：略微缩暗缩放，制造景深。 */
+private fun tabUnderEnter() = fadeIn(tween(BellMotion.MEDIUM)) +
+    scaleIn(initialScale = 0.96f, animationSpec = tween(BellMotion.MEDIUM))
+
+private fun tabUnderExit() = fadeOut(tween(BellMotion.SHORT)) +
+    scaleOut(targetScale = 0.96f, animationSpec = tween(BellMotion.SHORT))
+
+/** 二级页路由：统一推入/弹出转场。 */
+private fun NavGraphBuilder.detail(
+    route: String,
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) {
+    composable(
+        route = route,
+        enterTransition = { detailEnter() },
+        exitTransition = { detailExit() },
+        popEnterTransition = { tabUnderEnter() },
+        popExitTransition = { detailExit() },
+        content = content,
+    )
+}
+
+/* ───────────────────────────── 底部导航 ───────────────────────────── */
+
+/**
+ * 底部导航：5 个固定入口（首页 / 课表 / 待办 / 校园 / 设置）。
+ *
+ * 选中态不用整块药丸底色，而是「图标上浮 + 指示条滑到当前项」：
+ * 指示条用弹簧在项之间滑动，图标在选中时向上跳一下并换成实心图标。
+ */
+@Composable
+private fun BellBottomBar(
+    currentRoute: String?,
+    onSelect: (String) -> Unit,
+) {
+    val selectedIndex = MAIN_TABS.indexOfFirst { it.route == currentRoute }
+    // 进入/退出主界面时整条导航上滑/下滑，而不是硬切
+    val enter = slideInVertically(tween(BellMotion.LONG, easing = BellMotion.EmphasizedDecelerate)) { it } +
+        fadeIn(tween(BellMotion.MEDIUM))
+    val exit = slideOutVertically(tween(BellMotion.MEDIUM, easing = BellMotion.EmphasizedAccelerate)) { it } +
+        fadeOut(tween(BellMotion.SHORT))
+
+    AnimatedVisibility(
+        visible = selectedIndex >= 0,
+        enter = enter,
+        exit = exit,
+    ) {
+        Column {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface),
+            ) {
+                val slotWidth = maxWidth / MAIN_TABS.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = slotWidth * selectedIndex.coerceAtLeast(0) +
+                        (slotWidth - INDICATOR_WIDTH) / 2,
+                    animationSpec = BellMotion.bouncy(),
+                    label = "tabIndicator",
+                )
+                // 滑动的选中指示条
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(INDICATOR_WIDTH)
+                        .height(3.dp)
+                        .align(Alignment.TopStart)
+                        .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    MAIN_TABS.forEachIndexed { index, tab ->
+                        val selected = index == selectedIndex
+                        val label = stringResource(tab.labelRes)
+                        // 选中时图标上浮、字重变粗、颜色切到主色
+                        val iconLift by animateDpAsState(
+                            targetValue = if (selected) (-3).dp else 0.dp,
+                            animationSpec = BellMotion.bouncy(),
+                            label = "tabLift",
+                        )
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = tween(BellMotion.MEDIUM),
+                            label = "tabTint",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(NAV_BAR_HEIGHT)
+                                .selectable(
+                                    selected = selected,
+                                    onClick = { onSelect(tab.route) },
+                                    role = Role.Tab,
+                                )
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .offset(y = iconLift),
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = tint,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            )
+        }
+    }
+}
+
+private val INDICATOR_WIDTH = 28.dp
+private val NAV_BAR_HEIGHT = 64.dp

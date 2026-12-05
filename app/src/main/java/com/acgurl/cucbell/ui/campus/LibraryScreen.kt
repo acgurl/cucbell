@@ -56,6 +56,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +69,11 @@ import com.acgurl.cucbell.parsing.LibraryNewsItem
 import com.acgurl.cucbell.parsing.LibraryOverview
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellHeroSurface
+import com.acgurl.cucbell.ui.components.bellAnimatedProgress
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.bellEntrance
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 
@@ -114,16 +119,11 @@ fun LibraryScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.refreshing,
+                        contentDescription = "刷新图书馆数据",
                         onClick = viewModel::refresh,
-                        enabled = !state.refreshing,
-                    ) {
-                        if (state.refreshing) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新图书馆数据")
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -274,6 +274,7 @@ fun LibraryScreen(
                             DatabaseRowCard(
                                 db = db,
                                 onClick = { viewModel.openDatabase(db) },
+                                modifier = Modifier.bellEntrance(index = 1, key = "libdb_${db.id}"),
                             )
                         }
                     }
@@ -294,12 +295,7 @@ fun LibraryScreen(
 
 @Composable
 private fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
+    BellHeroSurface(shape = RoundedCornerShape(22.dp)) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -393,11 +389,14 @@ private fun RatioProgressBlock(
                 fontWeight = FontWeight.Bold,
             )
         }
+        val animated = bellAnimatedProgress(progress)
         LinearProgressIndicator(
-            progress = { progress },
+            progress = { animated },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(7.dp),
+                .height(7.dp)
+                .clip(RoundedCornerShape(999.dp)),
+            trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
         )
     }
 }
@@ -457,8 +456,9 @@ private fun LibraryNewsListCard(
 private fun DatabaseRowCard(
     db: LibraryDatabase,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    BellCard(onClick = onClick) {
+    BellCard(onClick = onClick, modifier = modifier) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),

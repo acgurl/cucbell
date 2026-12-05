@@ -89,7 +89,9 @@ import com.acgurl.cucbell.parsing.InetPayLogItem
 import com.acgurl.cucbell.parsing.InetProduct
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellHeroSurface
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
@@ -142,22 +144,11 @@ fun InetScreen(
                 },
                 actions = {
                     if (showDashboard) {
-                        IconButton(
+                        BellRefreshAction(
+                            refreshing = state.refreshing,
+                            contentDescription = "刷新校园网流量",
                             onClick = viewModel::refreshAll,
-                            enabled = !state.refreshing,
-                        ) {
-                            if (state.refreshing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "刷新校园网流量",
-                                )
-                            }
-                        }
+                        )
                         IconButton(onClick = { showLogoutDialog = true }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -1042,11 +1033,10 @@ private fun InetHeroCard(state: InetViewModel.InetUiState) {
         "在线 $onlineCount 台"
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+    BellHeroSurface(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        glowColor = MaterialTheme.colorScheme.secondary,
     ) {
         Column(
             modifier = Modifier.padding(20.dp),

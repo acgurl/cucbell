@@ -56,6 +56,8 @@ import com.acgurl.cucbell.parsing.ClassroomTimeSlot
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.bellEntrance
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.tabular
 
 /**
@@ -113,16 +115,11 @@ fun ClassroomsScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.loading,
+                        contentDescription = "刷新空闲教室",
                         onClick = viewModel::refresh,
-                        enabled = !state.loading,
-                    ) {
-                        if (state.loading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新空闲教室")
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -321,6 +318,7 @@ fun ClassroomsScreen(
                             room = room,
                             timeSlots = timeSlots,
                             highlightedSlotId = state.selectedTimeSlotId,
+                            modifier = Modifier.bellEntrance(index = 1, key = "room_${room.id}"),
                         )
                     }
                 }
@@ -335,9 +333,10 @@ private fun ClassroomRowCard(
     room: ClassroomItem,
     timeSlots: List<ClassroomTimeSlot>,
     highlightedSlotId: String?,
+    modifier: Modifier = Modifier,
 ) {
     val freeCount = room.freeSlotCount()
-    BellCard {
+    BellCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

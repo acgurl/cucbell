@@ -52,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +66,10 @@ import com.acgurl.cucbell.parsing.GradeItem
 import com.acgurl.cucbell.parsing.ProgramCourse
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
+import com.acgurl.cucbell.ui.components.BellHeroSurface
+import com.acgurl.cucbell.ui.components.bellAnimatedProgress
 import com.acgurl.cucbell.ui.components.BellPill
+import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.BellSectionHeader
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
@@ -118,16 +122,11 @@ fun AcademicScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    BellRefreshAction(
+                        refreshing = state.refreshing,
+                        contentDescription = "刷新学业数据",
                         onClick = viewModel::refresh,
-                        enabled = !state.refreshing,
-                    ) {
-                        if (state.refreshing) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = "刷新学业数据")
-                        }
-                    }
+                    )
                 },
             )
         },
@@ -347,12 +346,7 @@ fun AcademicScreen(
 
 @Composable
 private fun GpaHeroCard(summary: GpaSummary, scopeLabel: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
+    BellHeroSurface(shape = RoundedCornerShape(22.dp)) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -507,12 +501,7 @@ private fun ProgressHeroCard(progress: AcademicProgress) {
     } else {
         0f
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
+    BellHeroSurface(shape = RoundedCornerShape(22.dp)) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -546,11 +535,14 @@ private fun ProgressHeroCard(progress: AcademicProgress) {
                     )
                 }
             }
+            val animated = bellAnimatedProgress(ratio)
             LinearProgressIndicator(
-                progress = { ratio },
+                progress = { animated },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp),
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
             )
         }
     }
@@ -606,11 +598,13 @@ private fun GroupProgressCard(
                     )
                 }
             }
+            val animated = bellAnimatedProgress(ratio)
             LinearProgressIndicator(
-                progress = { ratio },
+                progress = { animated },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp)),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
