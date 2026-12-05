@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">轻传</string>
+    <string name="app_name_subtitle" translatable="false">CUC Lite</string>
 
     <!-- 通知渠道（设计 §8.3） -->
     <string name="channel_reminders">待办提醒</string>

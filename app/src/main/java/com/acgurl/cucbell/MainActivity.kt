@@ -23,8 +23,13 @@ class MainActivity : ComponentActivity() {
     private val pendingTodoId = mutableStateOf<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // 品牌启动浮层（BrandSplash）的第一帧与系统启动画面逐像素重合，
+        // 所以系统启动画面在首帧画出后立即移除，跳过平台默认的「图标先淡出」退场动画
+        splashScreen.setOnExitAnimationListener { provider ->
+            window.decorView.post { provider.remove() }
+        }
         AppGraph.initialize(this)
         consumeIntentExtras(intent)
         enableEdgeToEdge()

@@ -4,19 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Home
@@ -27,24 +21,20 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -77,6 +66,7 @@ import com.acgurl.cucbell.ui.home.HomeScreen
 import com.acgurl.cucbell.ui.ledger.LedgerScreen
 import com.acgurl.cucbell.ui.login.LoginScreen
 import com.acgurl.cucbell.ui.settings.SettingsScreen
+import com.acgurl.cucbell.ui.splash.BrandSplash
 import com.acgurl.cucbell.ui.timetable.TimetableScreen
 import com.acgurl.cucbell.ui.todos.TodosScreen
 import kotlinx.coroutines.launch
@@ -135,13 +125,16 @@ fun CucBellApp(
     val scope = rememberCoroutineScope()
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
 
+    // 品牌启动浮层：盖在导航内容之上，判定完成后淡出移除
+    var splashVisible by rememberSaveable { mutableStateOf(true) }
+
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { /* 用户拒绝不重复弹窗；可在设置页手动开启 */ }
 
-    // 进入主界面后：场景化申请通知权限
-    LaunchedEffect(showBottomBar) {
-        if (showBottomBar && !askedNotificationPermission) {
+    // 进入主界面后：场景化申请通知权限（等启动浮层淡出再弹，避免打断品牌动效）
+    LaunchedEffect(showBottomBar, splashVisible) {
+        if (showBottomBar && !splashVisible && !askedNotificationPermission) {
             askedNotificationPermission = true
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -233,16 +226,8 @@ fun CucBellApp(
                 .padding(bottomInsetOnly)
                 .consumeWindowInsets(bottomInsetOnly),
         ) {
-            composable(Routes.SPLASH) {
-                SplashScreen(
-                    onDecided = { loggedIn ->
-                        val dest = if (loggedIn) Routes.HOME else Routes.LOGIN
-                        navController.navigate(dest) {
-                            popUpTo(Routes.SPLASH) { inclusive = true }
-                        }
-                    },
-                )
-            }
+            // 启动占位：真正的启动画面是叠在 NavHost 之上的 BrandSplash
+            composable(Routes.SPLASH) { }
             composable(Routes.LOGIN) {
                 LoginScreen(
                     onLoggedIn = {
@@ -404,6 +389,27 @@ fun CucBellApp(
                 )
             }
         }
+
+        if (splashVisible) {
+            BrandSplash(
+                onDecided = { loggedIn ->
+                    navController.leaveSplash(if (loggedIn) Routes.HOME else Routes.LOGIN)
+                },
+                onExited = { splashVisible = false },
+            )
+        }
+    }
+}
+
+/**
+ * 离开启动占位页。浮层可能在进程重建后恢复（此时导航栈里已经没有 splash），
+ * 所以只在当前目的地仍是占位页时才跳转。
+ */
+private fun NavHostController.leaveSplash(target: String) {
+    if (currentDestination?.route != Routes.SPLASH) return
+    navigate(target) {
+        popUpTo(Routes.SPLASH) { inclusive = true }
+        launchSingleTop = true
     }
 }
 
@@ -414,58 +420,5 @@ private fun NavHostController.navigateToTab(route: String) {
         }
         launchSingleTop = true
         restoreState = true
-    }
-}
-
-@Composable
-private fun SplashScreen(
-    onDecided: (Boolean) -> Unit,
-    viewModel: BootViewModel = viewModel(),
-) {
-    val decision by viewModel.decision.collectAsState()
-
-    LaunchedEffect(decision) {
-        when (decision) {
-            is BootViewModel.Decision.LoggedIn -> onDecided(true)
-            is BootViewModel.Decision.NeedLogin -> onDecided(false)
-            is BootViewModel.Decision.Loading -> Unit
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.size(72.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Alarm,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.5.dp,
-            )
-            Text(
-                text = stringResource(R.string.boot_checking),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
