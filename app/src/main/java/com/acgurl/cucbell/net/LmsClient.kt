@@ -1,19 +1,34 @@
 package com.acgurl.cucbell.net
 
+import com.acgurl.cucbell.parsing.LmsCourseDetail
 import com.acgurl.cucbell.parsing.TodoDetail
 import com.acgurl.cucbell.parsing.normalizeActivityDetail
 import com.acgurl.cucbell.parsing.normalizeExamDetail
+import com.acgurl.cucbell.parsing.normalizeLmsBulletins
+import com.acgurl.cucbell.parsing.normalizeLmsModules
+import com.acgurl.cucbell.parsing.normalizeLmsScore
+import com.acgurl.cucbell.parsing.normalizeLmsScoreGroups
+import com.acgurl.cucbell.parsing.normalizeLmsScoreItems
+import com.acgurl.cucbell.parsing.normalizeLmsVideoScore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.net.URI
 
 /**
@@ -120,6 +135,106 @@ class LmsClient(
     suspend fun courseExams(courseId: Long): RawLmsExamsResponse =
         decodeJson(getJson("/api/courses/$courseId/exams"))
 
+    /* ── 课程只读扩展：我的课程 / 学期 / 成绩构成 / 公告 / 章节 ── */
+
+    /** 我的课程（POST /api/my-courses）。 */
+    suspend fun myCourses(
+        page: Int = 1,
+        pageSize: Int = 100,
+        semesterId: Long? = null,
+    ): RawLmsCoursesResponse {
+        val body = buildJsonObject {
+            put("page", page.coerceAtLeast(1))
+            put("page_size", pageSize.coerceIn(1, 100))
+            if (semesterId != null) {
+                put("conditions", buildJsonObject { put("semester_id", semesterId) })
+            }
+        }
+        return decodeJson(postJson("/api/my-courses", body))
+    }
+
+    /** 学期列表（GET /api/my-semesters-all）。 */
+    suspend fun semesters(): RawLmsSemestersResponse =
+        decodeJson(getJson("/api/my-semesters-all"))
+
+    /** 课程总分（GET /api/course/{courseId}/score，注意单数 course）。 */
+    suspend fun courseScore(courseId: Long): RawLmsScore =
+        decodeJson(getJson("/api/course/$courseId/score"))
+
+    /** 成绩项（GET /api/courses/{courseId}/score-items）。 */
+    suspend fun scoreItems(courseId: Long): RawLmsScoreItemsResponse =
+        decodeJson(getJson("/api/courses/$courseId/score-items"))
+
+    /** 成绩分组（GET /api/courses/{courseId}/student/score-item-groups）。 */
+    suspend fun scoreGroups(courseId: Long): RawLmsScoreGroupsResponse =
+        decodeJson(getJson("/api/courses/$courseId/student/score-item-groups"))
+
+    /** 视频完成度（GET /api/course/{courseId}/online-video-completeness/score，注意单数 course）。 */
+    suspend fun videoScore(courseId: Long): RawLmsVideoScore =
+        decodeJson(getJson("/api/course/$courseId/online-video-completeness/score"))
+
+    /** 课程公告列表（GET /api/courses/{courseId}/bulletins）。 */
+    suspend fun bulletins(courseId: Long): RawLmsBulletinsResponse =
+        decodeJson(getJson("/api/courses/$courseId/bulletins"))
+
+    /** 课程章节（GET /api/courses/{courseId}/modules）。 */
+    suspend fun modules(courseId: Long): RawLmsModulesResponse =
+        decodeJson(getJson("/api/courses/$courseId/modules"))
+
+    /**
+     * 聚合单门课程的成绩构成、公告与章节。
+     *
+     * 子项之间并行请求；单子项的上游业务失败只记入 [LmsCourseDetail.sectionErrors]，
+     * 不影响其它子项。统一认证失效（[UpstreamException.SessionExpired]）与网络层异常
+     * （[UpstreamException.Transport]）直接向上抛出，由调用方续期或重试。
+     */
+    suspend fun courseDetail(courseId: Long): LmsCourseDetail = coroutineScope {
+        class Section<T>(
+            val label: String,
+            val value: T?,
+            val error: String?,
+        )
+
+        suspend fun <T> section(label: String, block: suspend () -> T): Section<T> {
+            val result = runCatching { block() }
+            val err = result.exceptionOrNull()
+            if (err != null) {
+                if (err is CancellationException) throw err
+                if (err is UpstreamException.SessionExpired || err is UpstreamException.Transport) throw err
+            }
+            return Section(label, result.getOrNull(), err?.message)
+        }
+
+        val scoreJob = async { section("课程总分") { courseScore(courseId) } }
+        val itemsJob = async { section("成绩项") { scoreItems(courseId) } }
+        val groupsJob = async { section("成绩分组") { scoreGroups(courseId) } }
+        val videoJob = async { section("视频完成度") { videoScore(courseId) } }
+        val bulletinsJob = async { section("课程公告") { bulletins(courseId) } }
+        val modulesJob = async { section("课程章节") { modules(courseId) } }
+
+        val score = scoreJob.await()
+        val items = itemsJob.await()
+        val groups = groupsJob.await()
+        val video = videoJob.await()
+        val bulletinList = bulletinsJob.await()
+        val moduleList = modulesJob.await()
+        val sections = listOf(score, items, groups, video, bulletinList, moduleList)
+        val errors = sections.mapNotNull { s ->
+            s.error?.let { "${s.label}：$it" } ?: if (s.value == null) "${s.label}：查询失败" else null
+        }
+
+        LmsCourseDetail(
+            courseId = courseId,
+            score = normalizeLmsScore(score.value),
+            scoreItems = normalizeLmsScoreItems(items.value?.items),
+            scoreGroups = normalizeLmsScoreGroups(groups.value?.items),
+            videoScore = normalizeLmsVideoScore(video.value),
+            bulletins = normalizeLmsBulletins(bulletinList.value?.bulletins),
+            modules = normalizeLmsModules(moduleList.value?.modules),
+            sectionErrors = errors,
+        )
+    }
+
     /**
      * 按待办条目加载详情：
      * - 考试类优先查课程考试列表，未命中再退回 /api/activities/{id}；
@@ -215,6 +330,28 @@ class LmsClient(
         }
     }
 
+    private suspend fun postJson(path: String, body: JsonObject): String {
+        ensureLogin()
+        val genBefore = authGeneration
+        return try {
+            postJsonOnce(path, body)
+        } catch (expired: UpstreamException.SessionExpired) {
+            ensureLogin(force = true, expectedGeneration = genBefore)
+            postJsonOnce(path, body)
+        }
+    }
+
+    private suspend fun postJsonOnce(path: String, body: JsonObject): String {
+        val request = Request.Builder()
+            .url("$origin$path")
+            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json, text/plain, */*")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .build()
+        val response = asTransport { UpstreamHttp.execute(client, request) }
+        response.use { return parseJsonResponse(it) }
+    }
+
     private suspend fun getJsonOnce(path: String): String {
         val request = Request.Builder()
             .url("$origin$path")
@@ -222,29 +359,32 @@ class LmsClient(
             .header("Accept", "application/json, text/plain, */*")
             .build()
         val response = asTransport { UpstreamHttp.execute(client, request) }
-        response.use {
-            val finalUrl = it.request.url.toString()
-            val text = asTransport { it.body.string() }
-            if (it.code == 401 || it.code == 403 ||
-                LoginDetection.isSsoUrl(finalUrl) ||
-                LoginDetection.isLoginHtml(text)
-            ) {
-                sessionVerified = false
-                throw UpstreamException.SessionExpired("畅课会话已过期")
-            }
-            val trimmed = text.trim()
-            if (it.code !in 200..299) {
-                val errMsg = extractJsonErrorMessage(trimmed)
-                throw UpstreamException.UpstreamFailure(errMsg ?: "畅课接口返回 HTTP ${it.code}")
-            }
-            if (trimmed.isEmpty() || trimmed.startsWith("<")) {
-                throw UpstreamException.UpstreamFailure("畅课接口返回了无法解析的数据")
-            }
-            extractJsonErrorMessage(trimmed)?.let { msg ->
-                throw UpstreamException.UpstreamFailure(msg)
-            }
-            return trimmed
+        response.use { return parseJsonResponse(it) }
+    }
+
+    /** 统一的响应判定：登录失效 → SessionExpired；非 2xx / 业务错误 / 非 JSON → UpstreamFailure。 */
+    private suspend fun parseJsonResponse(response: Response): String {
+        val finalUrl = response.request.url.toString()
+        val text = asTransport { response.body.string() }
+        if (response.code == 401 || response.code == 403 ||
+            LoginDetection.isSsoUrl(finalUrl) ||
+            LoginDetection.isLoginHtml(text)
+        ) {
+            sessionVerified = false
+            throw UpstreamException.SessionExpired("畅课会话已过期")
         }
+        val trimmed = text.trim()
+        if (response.code !in 200..299) {
+            val errMsg = extractJsonErrorMessage(trimmed)
+            throw UpstreamException.UpstreamFailure(errMsg ?: "畅课接口返回 HTTP ${response.code}")
+        }
+        if (trimmed.isEmpty() || trimmed.startsWith("<")) {
+            throw UpstreamException.UpstreamFailure("畅课接口返回了无法解析的数据")
+        }
+        extractJsonErrorMessage(trimmed)?.let { msg ->
+            throw UpstreamException.UpstreamFailure(msg)
+        }
+        return trimmed
     }
 
     private inline fun <reified T> decodeJson(raw: String): T =
@@ -288,5 +428,7 @@ class LmsClient(
 
     companion object {
         const val ORIGIN = "https://courses.cuc.edu.cn"
+
+        private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
     }
 }

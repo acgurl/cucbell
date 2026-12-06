@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -67,6 +68,9 @@ import com.acgurl.cucbell.R
 import com.acgurl.cucbell.parsing.LibraryDatabase
 import com.acgurl.cucbell.parsing.LibraryNewsItem
 import com.acgurl.cucbell.parsing.LibraryOverview
+import com.acgurl.cucbell.parsing.LibrarySeatBreachPage
+import com.acgurl.cucbell.parsing.LibrarySeatRecord
+import com.acgurl.cucbell.parsing.LibrarySeatRecordPage
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellHeroSurface
@@ -178,6 +182,7 @@ fun LibraryScreen(
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val tabs = listOf(
                             LibraryTab.NEWS to "馆内资讯",
+                            LibraryTab.SEATS to "我的预约",
                             LibraryTab.DATABASES to "数据库导航",
                         )
                         tabs.forEachIndexed { index, (tab, label) ->
@@ -228,7 +233,7 @@ fun LibraryScreen(
                             }
                         }
                     }
-                } else {
+                } else if (state.activeTab == LibraryTab.DATABASES) {
                     item(key = "db_search") {
                         OutlinedTextField(
                             value = state.dbSearchQuery,
@@ -276,6 +281,94 @@ fun LibraryScreen(
                                 onClick = { viewModel.openDatabase(db) },
                                 modifier = Modifier.bellEntrance(index = 1, key = "libdb_${db.id}"),
                             )
+                        }
+                    }
+                } else {
+                    when (val seatState = state.seatRecordsState) {
+                        is SeatRecordsLoadState.Idle -> item(key = "seat_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+
+                        is SeatRecordsLoadState.Loading -> item(key = "seat_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+
+                        is SeatRecordsLoadState.Error -> item(key = "seat_error") {
+                            BellCard {
+                                BellEmptyState(
+                                    icon = Icons.Default.EventSeat,
+                                    title = "无法加载座位预约记录",
+                                    subtitle = seatState.message,
+                                )
+                            }
+                        }
+
+                        is SeatRecordsLoadState.Loaded -> {
+                            val records = seatState.records
+                            item(key = "seat_current") {
+                                SeatCurrentCard(record = records.current)
+                            }
+                            item(key = "seat_recent") {
+                                SeatRecentCard(records = records.recent)
+                            }
+                            item(key = "seat_history") {
+                                SeatHistoryCard(page = records.history)
+                            }
+                            item(key = "seat_breach") {
+                                SeatBreachCard(page = records.breach)
+                            }
+                            val historyHasMore = records.history?.let { it.items.size < it.total } == true
+                            val breachHasMore = records.breach?.let { it.items.size < it.total } == true
+                            if (historyHasMore || breachHasMore) {
+                                item(key = "seat_load_more") {
+                                    OutlinedButton(
+                                        onClick = viewModel::loadMoreSeatRecords,
+                                        enabled = !state.loadingMoreSeatRecords,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        if (state.loadingMoreSeatRecords) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        Text("加载更多预约记录")
+                                    }
+                                }
+                            }
+                            if (records.sectionErrors.isNotEmpty()) {
+                                item(key = "seat_section_errors") {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Text(
+                                            text = "部分记录未取到：${records.sectionErrors.joinToString("；")}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -615,6 +708,260 @@ private fun DatabaseDetailSheet(
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+// ---- 我的座位预约（只读）----
+
+@Composable
+private fun SeatStatusPill(status: String?, label: String?) {
+    val text = label ?: status ?: return
+    val (container, content) = when (status) {
+        "CHECK_IN" -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        "RESERVE" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        "AWAY" -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        "MISS", "NO_STOP" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    BellPill(text = text, containerColor = container, contentColor = content)
+}
+
+@Composable
+private fun SeatRecordRow(record: LibrarySeatRecord) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = listOfNotNull(record.location, record.seatLabel).joinToString(" · ")
+                    .ifBlank { "未标注座位" },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            SeatStatusPill(status = record.status, label = record.statusLabel)
+        }
+        val timeText = listOfNotNull(record.date, record.timeRange).joinToString(" ")
+        if (timeText.isNotBlank()) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val extra = buildList {
+            record.actualRange?.let { add("实际 $it") }
+            record.awayRange?.let { add("暂离 $it") }
+            record.receipt?.let { add("单号 $it") }
+        }.joinToString(" · ")
+        if (extra.isNotBlank()) {
+            Text(
+                text = extra,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeatRecordListCard(
+    title: String,
+    items: List<LibrarySeatRecord>,
+    emptyText: String,
+) {
+    BellCard {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            if (items.isEmpty()) {
+                Text(
+                    text = emptyText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            } else {
+                items.forEachIndexed { index, record ->
+                    SeatRecordRow(record = record)
+                    if (index < items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeatCurrentCard(record: LibrarySeatRecord?) {
+    BellHeroSurface(shape = RoundedCornerShape(22.dp)) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "当前生效预约",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (record != null) {
+                    SeatStatusPill(status = record.status, label = record.statusLabel)
+                }
+            }
+            if (record == null) {
+                Text(
+                    text = "现在没有生效中的座位预约",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                )
+            } else {
+                Text(
+                    text = listOfNotNull(record.location, record.seatLabel).joinToString(" · ")
+                        .ifBlank { "未标注座位" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val timeText = listOfNotNull(record.date, record.timeRange).joinToString(" ")
+                if (timeText.isNotBlank()) {
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                    )
+                }
+                val extra = buildList {
+                    record.actualRange?.let { add("实际 $it") }
+                    record.awayRange?.let { add("暂离 $it") }
+                    record.receipt?.let { add("单号 $it") }
+                }.joinToString(" · ")
+                if (extra.isNotBlank()) {
+                    Text(
+                        text = extra,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeatRecentCard(records: List<LibrarySeatRecord>) {
+    SeatRecordListCard(
+        title = "最近预约",
+        items = records,
+        emptyText = "暂无最近预约，预约后会自动出现在这里",
+    )
+}
+
+@Composable
+private fun SeatHistoryCard(page: LibrarySeatRecordPage?) {
+    SeatRecordListCard(
+        title = if (page == null) "历史预约" else "历史预约（共 ${page.total} 条）",
+        items = page?.items.orEmpty(),
+        emptyText = "暂无历史预约，已结束的预约会归档到这里",
+    )
+}
+
+@Composable
+private fun SeatBreachCard(page: LibrarySeatBreachPage?) {
+    BellCard {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(
+                text = if (page == null) "违约记录" else "违约记录（共 ${page.total} 条）",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            val items = page?.items.orEmpty()
+            if (items.isEmpty()) {
+                Text(
+                    text = "暂无违约记录，保持住",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            } else {
+                items.forEachIndexed { index, item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = listOfNotNull(item.location, item.seatLabel).joinToString(" · ")
+                                    .ifBlank { "未标注座位" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (item.expired == true) {
+                                BellPill(
+                                    text = "已过期",
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
+                        val timeText = listOfNotNull(item.date, item.timeRange).joinToString(" ")
+                        if (timeText.isNotBlank()) {
+                            Text(
+                                text = timeText,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        item.reason?.let { reason ->
+                            Text(
+                                text = "原因：$reason",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (index < items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import com.acgurl.cucbell.net.RawGradeRow
 import com.acgurl.cucbell.net.RawProgramCourseRow
 import com.acgurl.cucbell.net.RawProgramGroupRow
 import com.acgurl.cucbell.net.RawProgramRow
+import com.acgurl.cucbell.net.RawStudentStatusRow
 import com.acgurl.cucbell.net.RawUnscheduledCourseRow
 import com.acgurl.cucbell.net.RawUnscheduledExamRow
 import kotlinx.serialization.Serializable
@@ -93,6 +94,24 @@ data class GradeItem(
     val examDate: String? = null,
     val isValid: Boolean? = null,
     val isPassed: Boolean? = null,
+)
+
+/**
+ * 学籍基本信息（白名单字段，不含身份证号、联系方式、照片等敏感项）。
+ */
+@Serializable
+data class StudentStatus(
+    val studentId: String? = null,
+    val name: String? = null,
+    val college: String? = null,
+    val major: String? = null,
+    val className: String? = null,
+    val grade: String? = null,
+    val level: String? = null,
+    val enrollDate: String? = null,
+    val expectedGraduationDate: String? = null,
+    val campus: String? = null,
+    val politicalStatus: String? = null,
 )
 
 @Serializable
@@ -329,6 +348,37 @@ object AcademicNormalizer {
             isValid = validFlag,
             isPassed = passedFlag,
         )
+    }
+
+    /**
+     * 学籍基本信息（xjxxbg）。
+     * 只保留白名单字段；上游未返回任何可识别字段时返回 null。
+     */
+    fun normalizeStudentStatus(row: RawStudentStatusRow?): StudentStatus? {
+        if (row == null) return null
+        val status = StudentStatus(
+            studentId = nullIfBlank(row.studentId?.trim()),
+            name = nullIfBlank(row.name?.trim()),
+            college = nullIfBlank(row.collegeDisplay?.trim())
+                ?: nullIfBlank(row.collegeDisplayAlt?.trim())
+                ?: nullIfBlank(row.college?.trim()),
+            major = nullIfBlank(row.majorDisplay?.trim())
+                ?: nullIfBlank(row.majorDisplayAlt?.trim())
+                ?: nullIfBlank(row.major?.trim()),
+            className = nullIfBlank(row.classDisplay?.trim()) ?: nullIfBlank(row.className?.trim()),
+            grade = nullIfBlank(row.gradeDisplay?.trim()) ?: nullIfBlank(row.enrollGradeDisplay?.trim()),
+            level = nullIfBlank(row.levelDisplay?.trim()),
+            enrollDate = nullIfBlank(row.enrollDate?.trim()),
+            expectedGraduationDate = nullIfBlank(row.expectedGraduationDate?.trim()),
+            campus = nullIfBlank(row.campusDisplay?.trim()),
+            politicalStatus = nullIfBlank(row.politicalStatusDisplay?.trim()),
+        )
+        val hasAny = listOf(
+            status.studentId, status.name, status.college, status.major, status.className,
+            status.grade, status.level, status.enrollDate, status.expectedGraduationDate,
+            status.campus, status.politicalStatus,
+        ).any { it != null }
+        return status.takeIf { hasAny }
     }
 
     fun computeGpaSummary(grades: List<GradeItem>): GpaSummary {

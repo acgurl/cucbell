@@ -1,7 +1,11 @@
 package com.acgurl.cucbell.net
 
 import com.acgurl.cucbell.parsing.LibraryNormalizer
+import com.acgurl.cucbell.parsing.LibrarySeatRecords
 import com.acgurl.cucbell.parsing.LibrarySeatSummary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -131,7 +135,84 @@ class LibrarySeatClient(
         ).also { metaCache = it }
     }
 
-    private suspend fun postAuthed(path: String, body: JsonObject, label: String): JsonObject? {
+    /**
+     * 查询本人座位预约记录：当前生效、最近预约、历史分页与违约分页。
+     *
+     * 单个分栏失败（上游业务错误）不影响其它分栏，失败原因写入 [LibrarySeatRecords.sectionErrors]；
+     * 统一认证失效仍会抛出 [UpstreamException.SessionExpired]。
+     */
+    suspend fun records(page: Int = 1, pageSize: Int = 10): LibrarySeatRecords {
+        val safePage = page.coerceAtLeast(1)
+        val safeSize = pageSize.coerceIn(1, 100)
+        val emptyBody = buildJsonObject {}
+        authenticate(force = false, expectedGeneration = null)
+        return coroutineScope {
+            val currentJob = async {
+                runCatching {
+                    postAuthedElement("/static/frontApi/user/currentUseMake", emptyBody, "当前座位预约")
+                }
+            }
+            val recentJob = async {
+                runCatching {
+                    postAuthedElement("/static/frontApi/user/lastMake", emptyBody, "最近座位预约")
+                }
+            }
+            val historyJob = async {
+                runCatching {
+                    postAuthedElement(
+                        "/static/frontApi/user/history/$safePage/$safeSize",
+                        emptyBody,
+                        "座位历史预约",
+                    )
+                }
+            }
+            val breachJob = async {
+                runCatching {
+                    postAuthedElement(
+                        "/static/frontApi/user/breach/$safePage/$safeSize",
+                        emptyBody,
+                        "座位违约记录",
+                    )
+                }
+            }
+
+            val errors = mutableListOf<String>()
+            fun <T> Result<T>.orSection(label: String, fallback: T): T =
+                getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    if (err is UpstreamException.SessionExpired) throw err
+                    errors.add("$label：${err.message ?: "查询失败"}")
+                    fallback
+                }
+
+            val current = currentJob.await()
+                .orSection("当前座位预约", null)
+                ?.let { LibraryNormalizer.parseSeatRecord(it as? JsonObject) }
+            val recent = recentJob.await()
+                .orSection("最近座位预约", null)
+                ?.let { LibraryNormalizer.parseSeatRecordList(it as? JsonArray) }
+                .orEmpty()
+            val history = historyJob.await()
+                .orSection("座位历史预约", null)
+                ?.let { LibraryNormalizer.parseSeatRecordPage(it as? JsonObject, safePage, safeSize) }
+            val breach = breachJob.await()
+                .orSection("座位违约记录", null)
+                ?.let { LibraryNormalizer.parseSeatBreachPage(it as? JsonObject, safePage, safeSize) }
+
+            LibrarySeatRecords(
+                current = current,
+                recent = recent,
+                history = history,
+                breach = breach,
+                sectionErrors = errors,
+            )
+        }
+    }
+
+    private suspend fun postAuthed(path: String, body: JsonObject, label: String): JsonObject? =
+        postAuthedElement(path, body, label) as? JsonObject
+
+    private suspend fun postAuthedElement(path: String, body: JsonObject, label: String): JsonElement? {
         if (authState == null) {
             authenticate(force = false, expectedGeneration = null)
         }
@@ -167,7 +248,8 @@ class LibrarySeatClient(
             val msg = obj["message"].primitiveTextOrNull()
             throw UpstreamException.UpstreamFailure(msg ?: "${label}返回失败")
         }
-        return obj["data"] as? JsonObject
+        val data = obj["data"]
+        return if (data == null || data is JsonNull) null else data
     }
 
     private suspend fun authenticate(force: Boolean, expectedGeneration: Long?): SeatAuthState {

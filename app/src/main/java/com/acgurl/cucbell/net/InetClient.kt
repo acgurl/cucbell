@@ -1,11 +1,14 @@
 package com.acgurl.cucbell.net
 
+import com.acgurl.cucbell.parsing.InetAuthLogPage
 import com.acgurl.cucbell.parsing.InetCenterData
 import com.acgurl.cucbell.parsing.InetDetailLogPage
 import com.acgurl.cucbell.parsing.InetHomeData
+import com.acgurl.cucbell.parsing.InetMacAuthData
 import com.acgurl.cucbell.parsing.InetNormalizer
 import com.acgurl.cucbell.parsing.InetPackagesSummary
 import com.acgurl.cucbell.parsing.InetPayLogPage
+import com.acgurl.cucbell.parsing.InetSuspensionData
 import com.acgurl.cucbell.parsing.decodeHtmlEntities
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -434,6 +437,19 @@ class InetClient(
 
     suspend fun packages(): InetPackagesSummary =
         InetNormalizer.parseInetPackages(getHtml("/user/package", "校园网套餐服务"))
+
+    /** 无感知认证开关与已绑定设备（GET /user/mac-auth，只读）。 */
+    suspend fun macAuth(): InetMacAuthData =
+        InetNormalizer.parseInetMacAuth(getHtml("/user/mac-auth", "校园网无感知认证"))
+
+    /** 报停状态与报停记录（GET /user/stop-sign，只读）。 */
+    suspend fun suspension(): InetSuspensionData =
+        InetNormalizer.parseInetSuspension(getHtml("/user/stop-sign", "校园网报停记录"))
+
+    suspend fun authLogs(page: Int = 1, pageSize: Int = 15): InetAuthLogPage {
+        val html = getHtml("/log/auth?page=$page&per-page=$pageSize", "认证日志")
+        return InetNormalizer.parseInetAuthLog(html, requestedPage = page, requestedSize = pageSize)
+    }
 
     suspend fun detailLogs(page: Int = 1, pageSize: Int = 15): InetDetailLogPage {
         val html = getHtml("/log/detail?page=$page&per-page=$pageSize", "上网明细")

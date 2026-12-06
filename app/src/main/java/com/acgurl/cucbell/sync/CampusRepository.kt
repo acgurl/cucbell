@@ -14,6 +14,7 @@ import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LibrarySeatClient
+import com.acgurl.cucbell.net.MessageClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.CardAccount
@@ -25,15 +26,22 @@ import com.acgurl.cucbell.parsing.ClassroomBuilding
 import com.acgurl.cucbell.parsing.ClassroomCalendar
 import com.acgurl.cucbell.parsing.IdentityQrCode
 import com.acgurl.cucbell.parsing.IdentityQrInfo
+import com.acgurl.cucbell.parsing.InetAuthLogPage
 import com.acgurl.cucbell.parsing.InetCenterData
 import com.acgurl.cucbell.parsing.InetDetailLogPage
 import com.acgurl.cucbell.parsing.InetHomeData
+import com.acgurl.cucbell.parsing.InetMacAuthData
 import com.acgurl.cucbell.parsing.InetPackagesSummary
 import com.acgurl.cucbell.parsing.InetPayLogPage
+import com.acgurl.cucbell.parsing.InetSuspensionData
 import com.acgurl.cucbell.parsing.LibraryDatabase
 import com.acgurl.cucbell.parsing.LibraryDatabaseDetail
 import com.acgurl.cucbell.parsing.LibraryNewsPage
 import com.acgurl.cucbell.parsing.LibraryOverview
+import com.acgurl.cucbell.parsing.LibrarySeatRecords
+import com.acgurl.cucbell.parsing.MessageApp
+import com.acgurl.cucbell.parsing.MessageDetail
+import com.acgurl.cucbell.parsing.MessagePage
 import com.acgurl.cucbell.parsing.NoticeColumn
 import com.acgurl.cucbell.parsing.NoticeDetail
 import com.acgurl.cucbell.parsing.NoticeItem
@@ -69,6 +77,7 @@ class CampusRepository(
     private val libraryClient: LibraryClient,
     private val classroomClient: ClassroomClient,
     private val librarySeatClient: LibrarySeatClient? = null,
+    private val messageClient: MessageClient? = null,
 ) {
 
     enum class InetCredentialSavePolicy {
@@ -606,6 +615,43 @@ class CampusRepository(
         }
     }
 
+    suspend fun loadInetAuthLogs(page: Int = 1, pageSize: Int = 15): InetAuthLogPage =
+        withContext(Dispatchers.IO) {
+            ensureLoaded()
+            cookieStore.ensureLoaded()
+            try {
+                executeInetWithAutoRefresh(allowAutoLogin = true) {
+                    inetClient.authLogs(page = page, pageSize = pageSize)
+                }
+            } finally {
+                runCatching { cookieStore.flush() }
+            }
+        }
+
+    suspend fun loadInetMacAuth(): InetMacAuthData = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            executeInetWithAutoRefresh(allowAutoLogin = true) {
+                inetClient.macAuth()
+            }
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun loadInetSuspension(): InetSuspensionData = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            executeInetWithAutoRefresh(allowAutoLogin = true) {
+                inetClient.suspension()
+            }
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
     // ---- 校园公告 ----
 
     suspend fun refreshNoticesOverview(): NoticePage = withContext(Dispatchers.IO) {
@@ -760,6 +806,96 @@ class CampusRepository(
         withContext(Dispatchers.IO) {
             libraryClient.databaseDetail(dbId)
         }
+
+    // ---- 消息中心（学校推送给本人的消息，只读）----
+
+    suspend fun loadMessageApps(): List<MessageApp> = withContext(Dispatchers.IO) {
+        val client = messageClient
+            ?: throw UpstreamException.UpstreamFailure("消息中心未初始化")
+        cookieStore.ensureLoaded()
+        try {
+            client.apps()
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun loadMessagePage(
+        page: Int = 1,
+        pageSize: Int = 20,
+        appId: String? = null,
+        unreadOnly: Boolean = false,
+    ): MessagePage = withContext(Dispatchers.IO) {
+        val client = messageClient
+            ?: throw UpstreamException.UpstreamFailure("消息中心未初始化")
+        cookieStore.ensureLoaded()
+        try {
+            client.messages(
+                page = page,
+                pageSize = pageSize,
+                appId = appId,
+                unreadOnly = unreadOnly,
+            )
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    suspend fun loadMessageDetail(
+        id: String,
+        msgId: String?,
+        appId: String?,
+    ): MessageDetail = withContext(Dispatchers.IO) {
+        val client = messageClient
+            ?: throw UpstreamException.UpstreamFailure("消息中心未初始化")
+        cookieStore.ensureLoaded()
+        try {
+            client.detail(id = id, msgId = msgId, appId = appId)
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    // ---- 图书馆座位预约（本人记录，只读）----
+
+    /**
+     * 加载本人在座位预约系统里的记录（当前生效 / 最近 / 历史 / 违约）。
+     * 未登录统一认证时返回 null，由调用方决定是否提示。
+     */
+    suspend fun loadLibrarySeatRecords(
+        page: Int = 1,
+        pageSize: Int = 10,
+    ): LibrarySeatRecords? = withContext(Dispatchers.IO) {
+        val seatClient = librarySeatClient ?: return@withContext null
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        if (!cookieStore.hasSsoToken()) return@withContext null
+        try {
+            seatClient.records(page = page, pageSize = pageSize)
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
 
     // ---- 空闲教室 ----
 

@@ -104,6 +104,14 @@ class BkjwClient(
         return studentId
     }
 
+    /**
+     * 学籍基本信息（xjxxbg 微应用，约 260 字段，只取白名单）。
+     * 敏感字段不声明、不解析；学籍照片接口 `showImageBydsForZPGL.do` 本项目不接入。
+     */
+    suspend fun studentStatus(): RawStudentStatusRow? =
+        post<RawStudentStatusRow>(APP_PROFILE, "/modules/xsxxbgsq/cxxsjbxx.do", emptyMap(), "cxxsjbxx")
+            .firstOrNull()
+
     // ---- 课表 ----
 
     suspend fun scheduleRows(termCode: String): List<RawScheduleRow> =
@@ -567,6 +575,7 @@ class BkjwClient(
         const val APP_GRADES = "cjcx"
         const val APP_PROGRESS = "xywccx"
         const val APP_PUBLIC = "jwpubapp"
+        const val APP_PROFILE = "xjxxbg"
 
         fun splitTerm(termCode: String): Pair<String, String> {
             val match = Regex("""^(\d{4})-(\d{4})-([12])$""").find(termCode)

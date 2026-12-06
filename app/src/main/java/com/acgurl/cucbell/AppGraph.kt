@@ -16,6 +16,7 @@ import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LibrarySeatClient
 import com.acgurl.cucbell.net.LmsClient
+import com.acgurl.cucbell.net.MessageClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.SessionGuard
 import com.acgurl.cucbell.net.UpstreamHttp
@@ -26,6 +27,8 @@ import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.sync.DataStoreAcademicPersistence
 import com.acgurl.cucbell.sync.DataStoreCampusPersistence
+import com.acgurl.cucbell.sync.DataStoreLmsCoursePersistence
+import com.acgurl.cucbell.sync.LmsCourseRepository
 import com.acgurl.cucbell.sync.SyncCoordinator
 import com.acgurl.cucbell.sync.SyncScheduler
 import com.acgurl.cucbell.sync.TodoDetailRepository
@@ -59,6 +62,8 @@ object AppGraph {
         private set
     lateinit var portalClient: PortalClient
         private set
+    lateinit var messageClient: MessageClient
+        private set
     lateinit var identityQrCodeClient: IdentityQrCodeClient
         private set
     lateinit var libraryClient: LibraryClient
@@ -80,6 +85,8 @@ object AppGraph {
     lateinit var campusRepository: CampusRepository
         private set
     lateinit var academicRepository: AcademicRepository
+        private set
+    lateinit var lmsCourseRepository: LmsCourseRepository
         private set
     lateinit var syncCoordinator: SyncCoordinator
         private set
@@ -115,6 +122,7 @@ object AppGraph {
             cardClient = CardClient(businessClient, noSaveRedirectClient, cookieStore)
             inetClient = InetClient(businessClient, cookieStore)
             portalClient = PortalClient(businessClient, cookieStore = cookieStore)
+            messageClient = MessageClient(businessClient, cookieStore = cookieStore)
             identityQrCodeClient = IdentityQrCodeClient(businessClient)
             libraryClient = LibraryClient(publicClient)
             librarySeatClient = LibrarySeatClient(businessClient, cookieStore = cookieStore)
@@ -131,11 +139,17 @@ object AppGraph {
                 libraryClient = libraryClient,
                 classroomClient = classroomClient,
                 librarySeatClient = librarySeatClient,
+                messageClient = messageClient,
             )
             academicRepository = AcademicRepository(
                 persistence = DataStoreAcademicPersistence(appContext),
                 cookieStore = cookieStore,
                 bkjwClient = bkjwClient,
+            )
+            lmsCourseRepository = LmsCourseRepository(
+                persistence = DataStoreLmsCoursePersistence(appContext),
+                cookieStore = cookieStore,
+                lmsClient = lmsClient,
             )
             sessionGuard = SessionGuard(probeClient)
             systemAlarmWriter = SystemAlarmWriter(appContext)

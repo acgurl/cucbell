@@ -173,12 +173,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             AppGraph.lmsClient.clearSessionCache()
             AppGraph.cardClient.clearSessionCache()
             AppGraph.portalClient.clearSessionCache()
+            AppGraph.messageClient.clearSessionCache()
             AppGraph.identityQrCodeClient.clearSessionCache()
             AppGraph.classroomClient.clearSessionCache()
             AppGraph.librarySeatClient.clearSessionCache()
             AppGraph.todoDetailRepository.clearCache()
             AppGraph.campusRepository.clearAll()
             AppGraph.academicRepository.clearAll()
+            AppGraph.lmsCourseRepository.clearAll()
             AppGraph.cookieStore.clear()
             withContext(Dispatchers.IO) {
                 runCatching {

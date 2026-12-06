@@ -64,6 +64,7 @@ import com.acgurl.cucbell.parsing.AcademicProgress
 import com.acgurl.cucbell.parsing.GpaSummary
 import com.acgurl.cucbell.parsing.GradeItem
 import com.acgurl.cucbell.parsing.ProgramCourse
+import com.acgurl.cucbell.parsing.StudentStatus
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellHeroSurface
@@ -107,10 +108,10 @@ fun AcademicScreen(
                             text = stringResource(R.string.campus_academic_title),
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        val stamp = if (state.activeTab == AcademicTab.GRADES) {
-                            state.gradesUpdatedAt
-                        } else {
-                            state.progressUpdatedAt
+                        val stamp = when (state.activeTab) {
+                            AcademicTab.GRADES -> state.gradesUpdatedAt
+                            AcademicTab.PROGRESS -> state.progressUpdatedAt
+                            AcademicTab.PROFILE -> state.studentStatusUpdatedAt
                         }
                         stamp?.let {
                             Text(
@@ -210,6 +211,7 @@ fun AcademicScreen(
                         val tabs = listOf(
                             AcademicTab.GRADES to "成绩与 GPA",
                             AcademicTab.PROGRESS to "学业进度",
+                            AcademicTab.PROFILE to "学籍信息",
                         )
                         tabs.forEachIndexed { index, (tab, label) ->
                             SegmentedButton(
@@ -300,7 +302,7 @@ fun AcademicScreen(
                             }
                         }
                     }
-                } else {
+                } else if (state.activeTab == AcademicTab.PROGRESS) {
                     val progress = state.progress
                     if (progress == null) {
                         item(key = "progress_empty") {
@@ -328,6 +330,23 @@ fun AcademicScreen(
                                 group = group,
                                 onClick = { viewModel.openGroupCourses(group) },
                             )
+                        }
+                    }
+                } else {
+                    val status = state.studentStatus
+                    if (status == null) {
+                        item(key = "profile_empty") {
+                            BellCard {
+                                BellEmptyState(
+                                    icon = Icons.Default.School,
+                                    title = if (state.refreshing) "正在拉取学籍信息…" else "暂无学籍信息",
+                                    subtitle = "下拉刷新即可从本科教务拉取学籍基本信息",
+                                )
+                            }
+                        }
+                    } else {
+                        item(key = "profile_card") {
+                            StudentStatusCard(status = status)
                         }
                     }
                 }
@@ -738,6 +757,64 @@ private fun ProgramCourseRow(course: ProgramCourse) {
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudentStatusCard(status: StudentStatus) {
+    val rows = listOf(
+        "学号" to status.studentId,
+        "姓名" to status.name,
+        "院系" to status.college,
+        "专业" to status.major,
+        "班级" to status.className,
+        "年级" to status.grade,
+        "培养层次" to status.level,
+        "入学日期" to status.enrollDate,
+        "预计毕业" to status.expectedGraduationDate,
+        "校区" to status.campus,
+        "政治面貌" to status.politicalStatus,
+    ).filter { (_, value) -> !value.isNullOrBlank() }
+
+    BellCard {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(
+                text = "学籍基本信息",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            rows.forEachIndexed { index, (label, value) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(76.dp),
+                    )
+                    Text(
+                        text = value.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (index < rows.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                }
             }
         }
     }

@@ -8,11 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.parsing.InetAuthLogItem
 import com.acgurl.cucbell.parsing.InetCenterData
 import com.acgurl.cucbell.parsing.InetDetailLogItem
 import com.acgurl.cucbell.parsing.InetHomeData
+import com.acgurl.cucbell.parsing.InetMacAuthData
 import com.acgurl.cucbell.parsing.InetPackagesSummary
 import com.acgurl.cucbell.parsing.InetPayLogItem
+import com.acgurl.cucbell.parsing.InetSuspensionData
 import com.acgurl.cucbell.sync.CampusRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.launch
 enum class InetTab(val label: String) {
     OVERVIEW("概览"),
     DETAIL_LOGS("上网明细"),
+    AUTH_LOGS("认证日志"),
     PAY_LOGS("缴费记录"),
 }
 
@@ -62,6 +66,13 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val payPage: Int = 1,
         val payTotalPages: Int = 0,
         val payTotal: Int = 0,
+        val authLogs: List<InetAuthLogItem> = emptyList(),
+        val authPage: Int = 1,
+        val authTotalPages: Int = 0,
+        val authTotal: Int = 0,
+        val macAuth: InetMacAuthData? = null,
+        val suspension: InetSuspensionData? = null,
+        val loadingAccount: Boolean = false,
         val refreshing: Boolean = false,
         val loadingLogs: Boolean = false,
         val loadingMoreLogs: Boolean = false,
@@ -80,6 +91,8 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         data object RefreshAll : PendingInetAction
         data class LoadDetailLogs(val page: Int, val append: Boolean) : PendingInetAction
         data class LoadPayLogs(val page: Int, val append: Boolean) : PendingInetAction
+        data class LoadAuthLogs(val page: Int, val append: Boolean) : PendingInetAction
+        data object LoadAccountPages : PendingInetAction
     }
 
     private val repo = AppGraph.campusRepository
@@ -88,6 +101,8 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     private val activeTabState = MutableStateFlow(InetTab.OVERVIEW)
     private val detailSnapState = MutableStateFlow(DetailLogSnapshot())
     private val paySnapState = MutableStateFlow(PayLogSnapshot())
+    private val authSnapState = MutableStateFlow(AuthLogSnapshot())
+    private val accountPagesState = MutableStateFlow(AccountPagesSnapshot())
     private val loadingFlagsState = MutableStateFlow(LoadingFlags())
     private val loginState = MutableStateFlow(LoginRuntimeState())
     private val quickReauthState = MutableStateFlow<QuickReauthState?>(null)
@@ -115,6 +130,19 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val total: Int = 0,
     )
 
+    private data class AuthLogSnapshot(
+        val items: List<InetAuthLogItem> = emptyList(),
+        val page: Int = 1,
+        val totalPages: Int = 0,
+        val total: Int = 0,
+    )
+
+    private data class AccountPagesSnapshot(
+        val macAuth: InetMacAuthData? = null,
+        val suspension: InetSuspensionData? = null,
+        val loading: Boolean = false,
+    )
+
     private data class LoadingFlags(
         val refreshing: Boolean = false,
         val loadingLogs: Boolean = false,
@@ -133,6 +161,8 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val tab: InetTab,
         val detail: DetailLogSnapshot,
         val pay: PayLogSnapshot,
+        val auth: AuthLogSnapshot,
+        val accountPages: AccountPagesSnapshot,
         val flags: LoadingFlags,
     )
 
@@ -144,13 +174,22 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val err: Pair<String?, Boolean>,
     )
 
-    private val logsCombinedFlow = combine(
-        activeTabState,
+    // kotlinx.coroutines 的 combine 最多 5 路，所以把 6 个状态拆成两层
+    private val logPagesFlow = combine(
         detailSnapState,
         paySnapState,
+        authSnapState,
+        accountPagesState,
         loadingFlagsState,
-    ) { tab, detail, pay, flags ->
-        LogsCombined(tab, detail, pay, flags)
+    ) { detail, pay, auth, accountPages, flags ->
+        LogsCombined(InetTab.OVERVIEW, detail, pay, auth, accountPages, flags)
+    }
+
+    private val logsCombinedFlow = combine(
+        activeTabState,
+        logPagesFlow,
+    ) { tab, logs ->
+        logs.copy(tab = tab)
     }
 
     private val authBundleFlow = combine(
@@ -188,6 +227,13 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             payPage = logs.pay.page,
             payTotalPages = logs.pay.totalPages,
             payTotal = logs.pay.total,
+            authLogs = logs.auth.items,
+            authPage = logs.auth.page,
+            authTotalPages = logs.auth.totalPages,
+            authTotal = logs.auth.total,
+            macAuth = logs.accountPages.macAuth,
+            suspension = logs.accountPages.suspension,
+            loadingAccount = logs.accountPages.loading,
             refreshing = logs.flags.refreshing,
             loadingLogs = logs.flags.loadingLogs,
             loadingMoreLogs = logs.flags.loadingMoreLogs,
@@ -505,6 +551,16 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             InetTab.PAY_LOGS -> if (paySnapState.value.items.isEmpty()) {
                 loadPayLogs(page = 1, append = false)
             }
+            InetTab.AUTH_LOGS -> if (authSnapState.value.items.isEmpty()) {
+                loadAuthLogs(page = 1, append = false)
+            }
+        }
+        if (tab == InetTab.OVERVIEW &&
+            accountPagesState.value.macAuth == null &&
+            accountPagesState.value.suspension == null &&
+            !accountPagesState.value.loading
+        ) {
+            loadAccountPages()
         }
     }
 
@@ -518,7 +574,11 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     when (activeTabState.value) {
                         InetTab.DETAIL_LOGS -> loadDetailLogs(page = 1, append = false)
                         InetTab.PAY_LOGS -> loadPayLogs(page = 1, append = false)
+                        InetTab.AUTH_LOGS -> loadAuthLogs(page = 1, append = false)
                         InetTab.OVERVIEW -> Unit
+                    }
+                    if (activeTabState.value == InetTab.OVERVIEW) {
+                        loadAccountPages()
                     }
                 }
                 .onFailure { err ->
@@ -544,6 +604,12 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     loadPayLogs(page = cur.page + 1, append = true)
                 }
             }
+            InetTab.AUTH_LOGS -> {
+                val cur = authSnapState.value
+                if (cur.page < cur.totalPages) {
+                    loadAuthLogs(page = cur.page + 1, append = true)
+                }
+            }
             InetTab.OVERVIEW -> Unit
         }
     }
@@ -557,6 +623,8 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             repo.logoutInet()
             detailSnapState.value = DetailLogSnapshot()
             paySnapState.value = PayLogSnapshot()
+            authSnapState.value = AuthLogSnapshot()
+            accountPagesState.value = AccountPagesSnapshot()
             activeTabState.value = InetTab.OVERVIEW
             startLoginChallenge()
         }
@@ -622,6 +690,63 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun loadAuthLogs(page: Int, append: Boolean) {
+        logsJob?.cancel()
+        logsJob = viewModelScope.launch {
+            loadingFlagsState.value = if (append) {
+                loadingFlagsState.value.copy(loadingMoreLogs = true)
+            } else {
+                loadingFlagsState.value.copy(loadingLogs = true)
+            }
+            runCatching { repo.loadInetAuthLogs(page = page, pageSize = 15) }
+                .onSuccess { res ->
+                    val merged = if (append) authSnapState.value.items + res.items else res.items
+                    authSnapState.value = AuthLogSnapshot(
+                        items = merged,
+                        page = res.page,
+                        totalPages = res.totalPages,
+                        total = res.total,
+                    )
+                }
+                .onFailure { err ->
+                    handleInetFailure(err, PendingInetAction.LoadAuthLogs(page, append))
+                }
+            loadingFlagsState.value = loadingFlagsState.value.copy(loadingLogs = false, loadingMoreLogs = false)
+        }
+    }
+
+    /** 无感知认证与报停两个只读页面；各自失败互不影响，失败原因直接提示。 */
+    private fun loadAccountPages() {
+        if (accountPagesState.value.loading) return
+        viewModelScope.launch {
+            accountPagesState.value = accountPagesState.value.copy(loading = true)
+            val macAuth = runCatching { repo.loadInetMacAuth() }
+            val suspension = runCatching { repo.loadInetSuspension() }
+            val firstErr = macAuth.exceptionOrNull() ?: suspension.exceptionOrNull()
+            if (firstErr is UpstreamException.InetAuthRequired ||
+                firstErr is UpstreamException.InetReauthRequired ||
+                firstErr is UpstreamException.InetAutoLoginFailed ||
+                firstErr is UpstreamException.SessionExpired
+            ) {
+                accountPagesState.value = accountPagesState.value.copy(loading = false)
+                handleInetFailure(firstErr, PendingInetAction.LoadAccountPages)
+                return@launch
+            }
+            accountPagesState.value = AccountPagesSnapshot(
+                macAuth = macAuth.getOrNull(),
+                suspension = suspension.getOrNull(),
+                loading = false,
+            )
+            val errMsg = listOfNotNull(
+                macAuth.exceptionOrNull()?.let { "无感知认证：" + (it.message ?: "加载失败") },
+                suspension.exceptionOrNull()?.let { "报停状态：" + (it.message ?: "加载失败") },
+            )
+            if (errMsg.isNotEmpty()) {
+                errorState.value = errMsg.joinToString("；") to false
+            }
+        }
+    }
+
     private fun retryPendingActionOrRefresh() {
         val action = pendingAction ?: PendingInetAction.RefreshAll
         pendingAction = null
@@ -629,6 +754,8 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             PendingInetAction.RefreshAll -> refreshAll()
             is PendingInetAction.LoadDetailLogs -> loadDetailLogs(action.page, action.append)
             is PendingInetAction.LoadPayLogs -> loadPayLogs(action.page, action.append)
+            is PendingInetAction.LoadAuthLogs -> loadAuthLogs(action.page, action.append)
+            PendingInetAction.LoadAccountPages -> loadAccountPages()
         }
     }
 

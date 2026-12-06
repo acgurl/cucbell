@@ -11,6 +11,7 @@ import com.acgurl.cucbell.parsing.AcademicProgress
 import com.acgurl.cucbell.parsing.GpaSummary
 import com.acgurl.cucbell.parsing.GradeItem
 import com.acgurl.cucbell.parsing.ProgramCourse
+import com.acgurl.cucbell.parsing.StudentStatus
 import com.acgurl.cucbell.parsing.TermGradeGroup
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 enum class AcademicTab {
     GRADES,
     PROGRESS,
+    PROFILE,
 }
 
 sealed interface ProgramCoursesLoadState {
@@ -51,6 +53,8 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
         val termGroups: List<TermGradeGroup> = emptyList(),
         val progress: AcademicProgress? = null,
         val progressUpdatedAt: Long? = null,
+        val studentStatus: StudentStatus? = null,
+        val studentStatusUpdatedAt: Long? = null,
         val selectedGroup: AcademicGroupProgress? = null,
         val groupCoursesState: ProgramCoursesLoadState = ProgramCoursesLoadState.Loading,
     )
@@ -115,6 +119,8 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
             termGroups = AcademicNormalizer.groupGradesByTerm(filteredGrades),
             progress = snap.progress,
             progressUpdatedAt = snap.progressUpdatedAt,
+            studentStatus = snap.studentStatus,
+            studentStatusUpdatedAt = snap.studentStatusUpdatedAt,
             selectedGroup = selectedGroup,
             groupCoursesState = coursesLoad,
         )
@@ -139,6 +145,9 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
         if (tab == AcademicTab.PROGRESS && repo.snapshot.value.progress == null && !refreshingState.value) {
             refreshProgressOnly()
         }
+        if (tab == AcademicTab.PROFILE && repo.snapshot.value.studentStatus == null && !refreshingState.value) {
+            refreshStatusOnly()
+        }
     }
 
     fun selectTerm(termCode: String?) {
@@ -158,11 +167,15 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
             coroutineScope {
                 val gradesJob = async { runCatching { repo.refreshGrades() } }
                 val progressJob = async { runCatching { repo.refreshProgress() } }
+                val statusJob = async { runCatching { repo.refreshStudentStatus() } }
                 gradesJob.await().onFailure { err ->
                     errors.add("成绩：${err.message ?: "刷新失败"}")
                 }
                 progressJob.await().onFailure { err ->
                     errors.add("学业进度：${err.message ?: "刷新失败"}")
+                }
+                statusJob.await().onFailure { err ->
+                    errors.add("学籍信息：${err.message ?: "刷新失败"}")
                 }
             }
             if (errors.isNotEmpty()) {
@@ -179,6 +192,18 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
             runCatching { repo.refreshProgress() }
                 .onFailure { err ->
                     statusMessageState.value = "加载学业进度失败：${err.message ?: "未知错误"}"
+                }
+            refreshingState.value = false
+        }
+    }
+
+    private fun refreshStatusOnly() {
+        if (refreshingState.value) return
+        viewModelScope.launch {
+            refreshingState.value = true
+            runCatching { repo.refreshStudentStatus() }
+                .onFailure { err ->
+                    statusMessageState.value = "加载学籍信息失败：${err.message ?: "未知错误"}"
                 }
             refreshingState.value = false
         }

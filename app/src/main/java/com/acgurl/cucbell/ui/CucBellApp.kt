@@ -90,10 +90,12 @@ import com.acgurl.cucbell.ui.campus.CampusQrScreen
 import com.acgurl.cucbell.ui.campus.CampusScreen
 import com.acgurl.cucbell.ui.campus.CardScreen
 import com.acgurl.cucbell.ui.campus.ClassroomsScreen
+import com.acgurl.cucbell.ui.campus.CoursesScreen
 import com.acgurl.cucbell.ui.campus.ExamsScreen
 import com.acgurl.cucbell.ui.campus.InetScreen
 import com.acgurl.cucbell.ui.campus.InetWebLoginScreen
 import com.acgurl.cucbell.ui.campus.LibraryScreen
+import com.acgurl.cucbell.ui.campus.MessagesScreen
 import com.acgurl.cucbell.ui.campus.NoticesScreen
 import com.acgurl.cucbell.ui.home.HomeScreen
 import com.acgurl.cucbell.ui.ledger.LedgerScreen
@@ -126,6 +128,8 @@ object Routes {
     const val CAMPUS_ACADEMIC = "campus_academic"
     const val CAMPUS_LIBRARY = "campus_library"
     const val CAMPUS_CLASSROOMS = "campus_classrooms"
+    const val CAMPUS_COURSES = "campus_courses"
+    const val CAMPUS_MESSAGES = "campus_messages"
 }
 
 private data class BottomTab(
@@ -295,6 +299,8 @@ fun CucBellApp(
                     onOpenAcademic = { navController.navigate(Routes.CAMPUS_ACADEMIC) },
                     onOpenLibrary = { navController.navigate(Routes.CAMPUS_LIBRARY) },
                     onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) },
+                    onOpenCourses = { navController.navigate(Routes.CAMPUS_COURSES) },
+                    onOpenMessages = { navController.navigate(Routes.CAMPUS_MESSAGES) },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }
@@ -329,6 +335,26 @@ fun CucBellApp(
             }
             detail(Routes.CAMPUS_CLASSROOMS) {
                 ClassroomsScreen(
+                    onBack = { navController.popBackStack() },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            detail(Routes.CAMPUS_MESSAGES) {
+                MessagesScreen(
+                    onBack = { navController.popBackStack() },
+                    onNeedsRenew = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            detail(Routes.CAMPUS_COURSES) {
+                CoursesScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = {
                         navController.navigate(Routes.LOGIN) {

@@ -9,6 +9,9 @@ import com.acgurl.cucbell.parsing.LibraryDatabase
 import com.acgurl.cucbell.parsing.LibraryDatabaseDetail
 import com.acgurl.cucbell.parsing.LibraryNewsItem
 import com.acgurl.cucbell.parsing.LibraryOverview
+import com.acgurl.cucbell.parsing.LibrarySeatBreach
+import com.acgurl.cucbell.parsing.LibrarySeatRecord
+import com.acgurl.cucbell.parsing.LibrarySeatRecords
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -22,6 +25,7 @@ import kotlinx.coroutines.launch
 enum class LibraryTab {
     NEWS,
     DATABASES,
+    SEATS,
 }
 
 sealed interface DatabaseDetailLoadState {
@@ -30,8 +34,15 @@ sealed interface DatabaseDetailLoadState {
     data class Error(val message: String) : DatabaseDetailLoadState
 }
 
+sealed interface SeatRecordsLoadState {
+    data object Idle : SeatRecordsLoadState
+    data object Loading : SeatRecordsLoadState
+    data class Loaded(val records: LibrarySeatRecords) : SeatRecordsLoadState
+    data class Error(val message: String) : SeatRecordsLoadState
+}
+
 /**
- * 智慧图书馆 ViewModel（实时在馆人数/空座/室温 + 馆内资讯 + 数据库导航）。
+ * 智慧图书馆 ViewModel（实时在馆人数/空座/室温 + 馆内资讯 + 数据库导航 + 我的座位预约）。
  */
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -50,6 +61,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val filteredDatabases: List<LibraryDatabase> = emptyList(),
         val selectedDatabase: LibraryDatabase? = null,
         val detailLoadState: DatabaseDetailLoadState = DatabaseDetailLoadState.Loading,
+        val seatRecordsState: SeatRecordsLoadState = SeatRecordsLoadState.Idle,
+        val loadingMoreSeatRecords: Boolean = false,
         val statusMessage: String? = null,
     )
 
@@ -64,6 +77,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val dbSearchQueryState = MutableStateFlow("")
     private val selectedDbState = MutableStateFlow<LibraryDatabase?>(null)
     private val detailLoadState = MutableStateFlow<DatabaseDetailLoadState>(DatabaseDetailLoadState.Loading)
+    private val seatRecordsState = MutableStateFlow<SeatRecordsLoadState>(SeatRecordsLoadState.Idle)
+    private val loadingMoreSeatRecordsState = MutableStateFlow(false)
     private val statusMessageState = MutableStateFlow<String?>(null)
 
     private val repo = AppGraph.campusRepository
@@ -102,13 +117,28 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         DbSlice(databases, loaded, query, selected, detailState)
     }
 
-    val uiState: StateFlow<LibraryUiState> = combine(
-        repo.snapshot,
+    private data class CoreSlice(
+        val activeTab: LibraryTab,
+        val refreshing: Boolean,
+        val news: NewsSlice,
+    )
+
+    private val coreFlow = combine(
         activeTabState,
         refreshingState,
         newsFlow,
-        combine(dbFlow, statusMessageState) { d, msg -> d to msg },
-    ) { snap, tab, refreshing, news, (db, statusMsg) ->
+    ) { tab, refreshing, news ->
+        CoreSlice(tab, refreshing, news)
+    }
+
+    val uiState: StateFlow<LibraryUiState> = combine(
+        repo.snapshot,
+        coreFlow,
+        combine(dbFlow, seatRecordsState, loadingMoreSeatRecordsState) { d, seat, seatLoadingMore ->
+            Triple(d, seat, seatLoadingMore)
+        },
+        statusMessageState,
+    ) { snap, core, (db, seatState, seatLoadingMore), statusMsg ->
         val q = db.query.trim()
         val filtered = if (q.isEmpty()) {
             db.databases
@@ -120,20 +150,22 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         LibraryUiState(
-            activeTab = tab,
+            activeTab = core.activeTab,
             overview = snap.libraryOverview,
             updatedAt = snap.libraryUpdatedAt,
-            refreshing = refreshing,
-            newsItems = news.items,
-            newsPage = news.page,
-            newsTotalPages = news.totalPages,
-            loadingMoreNews = news.loadingMore,
+            refreshing = core.refreshing,
+            newsItems = core.news.items,
+            newsPage = core.news.page,
+            newsTotalPages = core.news.totalPages,
+            loadingMoreNews = core.news.loadingMore,
             databases = db.databases,
             databasesLoaded = db.loaded,
             dbSearchQuery = db.query,
             filteredDatabases = filtered,
             selectedDatabase = db.selected,
             detailLoadState = db.detailState,
+            seatRecordsState = seatState,
+            loadingMoreSeatRecords = seatLoadingMore,
             statusMessage = statusMsg,
         )
     }.stateIn(
@@ -153,6 +185,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         activeTabState.value = tab
         if (tab == LibraryTab.DATABASES && !databasesLoadedState.value) {
             loadDatabases()
+        }
+        if (tab == LibraryTab.SEATS &&
+            seatRecordsState.value is SeatRecordsLoadState.Idle &&
+            !loadingMoreSeatRecordsState.value
+        ) {
+            loadSeatRecords()
         }
     }
 
@@ -174,6 +212,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     null
                 }
+                val seatJob = if (
+                    activeTabState.value == LibraryTab.SEATS ||
+                    seatRecordsState.value is SeatRecordsLoadState.Loaded
+                ) {
+                    async { runCatching { repo.loadLibrarySeatRecords(page = 1, pageSize = SEAT_PAGE_SIZE) } }
+                } else {
+                    null
+                }
 
                 overviewJob.await().onFailure { errs.add("实时状态：${it.message ?: "失败"}") }
                 newsJob.await()
@@ -189,6 +235,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         databasesLoadedState.value = true
                     }
                     ?.onFailure { errs.add("数据库：${it.message ?: "失败"}") }
+                seatJob?.await()
+                    ?.onSuccess { records ->
+                        seatRecordsState.value = if (records == null) {
+                            SeatRecordsLoadState.Error("座位预约记录需要先登录统一身份认证")
+                        } else {
+                            SeatRecordsLoadState.Loaded(records)
+                        }
+                    }
+                    ?.onFailure { err ->
+                        seatRecordsState.value = SeatRecordsLoadState.Error(
+                            err.message ?: "加载座位预约记录失败",
+                        )
+                    }
             }
             if (errs.isNotEmpty()) {
                 statusMessageState.value = errs.joinToString("；")
@@ -253,6 +312,99 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         selectedDbState.value = null
     }
 
+    private fun loadSeatRecords() {
+        if (loadingMoreSeatRecordsState.value) return
+        viewModelScope.launch {
+            loadingMoreSeatRecordsState.value = true
+            if (seatRecordsState.value !is SeatRecordsLoadState.Loaded) {
+                seatRecordsState.value = SeatRecordsLoadState.Loading
+            }
+            runCatching { repo.loadLibrarySeatRecords(page = 1, pageSize = SEAT_PAGE_SIZE) }
+                .onSuccess { records ->
+                    seatRecordsState.value = if (records == null) {
+                        SeatRecordsLoadState.Error("座位预约记录需要先登录统一身份认证")
+                    } else {
+                        SeatRecordsLoadState.Loaded(records)
+                    }
+                }
+                .onFailure { err ->
+                    seatRecordsState.value = SeatRecordsLoadState.Error(
+                        err.message ?: "加载座位预约记录失败",
+                    )
+                }
+            loadingMoreSeatRecordsState.value = false
+        }
+    }
+
+    /** 追加下一页历史预约与违约记录；分栏各自判断是否还有下一页。 */
+    fun loadMoreSeatRecords() {
+        val loaded = seatRecordsState.value as? SeatRecordsLoadState.Loaded ?: return
+        if (loadingMoreSeatRecordsState.value) return
+        val history = loaded.records.history
+        val breach = loaded.records.breach
+        val historyHasMore = history != null && history.items.size < history.total
+        val breachHasMore = breach != null && breach.items.size < breach.total
+        if (!historyHasMore && !breachHasMore) return
+        val nextPage = maxOf(history?.page ?: 1, breach?.page ?: 1) + 1
+
+        viewModelScope.launch {
+            loadingMoreSeatRecordsState.value = true
+            runCatching { repo.loadLibrarySeatRecords(page = nextPage, pageSize = SEAT_PAGE_SIZE) }
+                .onSuccess { next ->
+                    if (next == null) {
+                        statusMessageState.value = "座位预约记录需要先登录统一身份认证"
+                    } else {
+                        seatRecordsState.value = SeatRecordsLoadState.Loaded(
+                            mergeSeatRecords(loaded.records, next),
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    statusMessageState.value = "加载更多座位预约记录失败：${err.message ?: "未知错误"}"
+                }
+            loadingMoreSeatRecordsState.value = false
+        }
+    }
+
+    private fun mergeSeatRecords(
+        old: LibrarySeatRecords,
+        next: LibrarySeatRecords,
+    ): LibrarySeatRecords {
+        val mergedHistory = if (old.history != null && next.history != null) {
+            val merged = (old.history.items + next.history.items).distinctBy { seatRecordKey(it) }
+            old.history.copy(
+                total = maxOf(old.history.total, next.history.total),
+                page = next.history.page,
+                items = merged,
+            )
+        } else {
+            next.history ?: old.history
+        }
+        val mergedBreach = if (old.breach != null && next.breach != null) {
+            val merged = (old.breach.items + next.breach.items).distinctBy { seatBreachKey(it) }
+            old.breach.copy(
+                total = maxOf(old.breach.total, next.breach.total),
+                page = next.breach.page,
+                items = merged,
+            )
+        } else {
+            next.breach ?: old.breach
+        }
+        return next.copy(
+            history = mergedHistory,
+            breach = mergedBreach,
+            sectionErrors = (old.sectionErrors + next.sectionErrors).distinct(),
+        )
+    }
+
+    private fun seatRecordKey(record: LibrarySeatRecord): String =
+        record.id ?: listOf(record.receipt, record.date, record.timeRange, record.seatLabel)
+            .joinToString("|")
+
+    private fun seatBreachKey(record: LibrarySeatBreach): String =
+        record.id ?: listOf(record.date, record.timeRange, record.seatLabel, record.reason)
+            .joinToString("|")
+
     fun openUrl(url: String?, context: Context) {
         val clean = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (!openExternalUrl(context, clean)) {
@@ -262,5 +414,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearStatusMessage() {
         statusMessageState.value = null
+    }
+
+    private companion object {
+        const val SEAT_PAGE_SIZE = 10
     }
 }
