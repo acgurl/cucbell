@@ -23,11 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QrCode2
@@ -95,6 +97,8 @@ fun CampusScreen(
     onOpenAcademic: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenClassrooms: () -> Unit = {},
+    onOpenCourses: () -> Unit = {},
+    onOpenMessages: () -> Unit = {},
     onNeedsRenew: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CampusViewModel = viewModel(),
@@ -234,13 +238,14 @@ fun CampusScreen(
                     )
                 }
 
-                // Tier 2: 1×2 紧凑功能入口（成绩与学业 / 空闲教室）
+                // Tier 2: 1×3 紧凑功能入口（成绩与学业 / 空闲教室 / 畅课课程）
                 item(key = "campus_tools_row") {
                     CampusCompactToolsRow(
                         snapshot = snap,
                         academicSnapshot = academicSnap,
                         onOpenAcademic = onOpenAcademic,
                         onOpenClassrooms = onOpenClassrooms,
+                        onOpenCourses = onOpenCourses,
                         modifier = Modifier.bellEntrance(index = 2, key = "campus_tools"),
                     )
                 }
@@ -263,6 +268,7 @@ fun CampusScreen(
                             actionLabel = stringResource(R.string.campus_notices_all),
                             onAction = onOpenNotices,
                         )
+                        MessageCenterEntryCard(onClick = onOpenMessages)
                         NoticePreviewCard(
                             notices = snap.latestNotices.take(5),
                             onSelectNotice = viewModel::openNotice,
@@ -544,6 +550,7 @@ private fun CampusCompactToolsRow(
     academicSnapshot: AcademicRepository.AcademicSnapshot,
     onOpenAcademic: () -> Unit,
     onOpenClassrooms: () -> Unit,
+    onOpenCourses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gpaSummary = academicSnapshot.grades.takeIf { it.isNotEmpty() }?.let {
@@ -568,7 +575,7 @@ private fun CampusCompactToolsRow(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CompactToolCard(
             icon = Icons.Default.School,
@@ -584,6 +591,15 @@ private fun CampusCompactToolsRow(
             title = stringResource(R.string.campus_classrooms_title),
             subtitle = classroomSubtitle,
             onClick = onOpenClassrooms,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        )
+        CompactToolCard(
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            title = "畅课课程",
+            subtitle = "成绩构成与公告",
+            onClick = onOpenCourses,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
@@ -609,21 +625,21 @@ private fun CompactToolCard(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .defaultMinSize(minHeight = 64.dp)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(32.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(19.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }
@@ -648,6 +664,16 @@ private fun CompactToolCard(
             }
         }
     }
+}
+
+@Composable
+private fun MessageCenterEntryCard(onClick: () -> Unit) {
+    CompactToolCard(
+        icon = Icons.Default.MarkEmailUnread,
+        title = "消息中心",
+        subtitle = "学校推送给你的消息",
+        onClick = onClick,
+    )
 }
 
 @Composable

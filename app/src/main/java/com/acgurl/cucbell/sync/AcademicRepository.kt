@@ -14,6 +14,7 @@ import com.acgurl.cucbell.parsing.AcademicProgress
 import com.acgurl.cucbell.parsing.ExamSnapshot
 import com.acgurl.cucbell.parsing.GradeItem
 import com.acgurl.cucbell.parsing.ProgramCourse
+import com.acgurl.cucbell.parsing.StudentStatus
 import com.acgurl.cucbell.parsing.Term
 import com.acgurl.cucbell.parsing.normalizeTermRow
 import kotlinx.coroutines.CancellationException
@@ -59,6 +60,8 @@ class AcademicRepository(
         val gradesUpdatedAt: Long? = null,
         val progress: AcademicProgress? = null,
         val progressUpdatedAt: Long? = null,
+        val studentStatus: StudentStatus? = null,
+        val studentStatusUpdatedAt: Long? = null,
         val casNeedsRenew: Boolean = false,
         val lastError: String? = null,
     )
@@ -293,6 +296,35 @@ class AcademicRepository(
                 )
             }
             progress
+        } catch (err: Throwable) {
+            if (err is UpstreamException.SessionExpired) {
+                updateSnapshot { it.copy(casNeedsRenew = true, lastError = err.message) }
+            } else if (err !is CancellationException) {
+                updateSnapshot { it.copy(lastError = err.message) }
+            }
+            throw err
+        } finally {
+            runCatching { cookieStore.flush() }
+        }
+    }
+
+    /** 学籍基本信息（xjxxbg，白名单字段）。 */
+    suspend fun refreshStudentStatus(): StudentStatus? = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        cookieStore.ensureLoaded()
+        try {
+            val row = bkjwClient.studentStatus()
+            val status = AcademicNormalizer.normalizeStudentStatus(row)
+            val now = System.currentTimeMillis()
+            updateSnapshot { current ->
+                current.copy(
+                    studentStatus = status,
+                    studentStatusUpdatedAt = now,
+                    casNeedsRenew = false,
+                    lastError = null,
+                )
+            }
+            status
         } catch (err: Throwable) {
             if (err is UpstreamException.SessionExpired) {
                 updateSnapshot { it.copy(casNeedsRenew = true, lastError = err.message) }

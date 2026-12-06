@@ -147,6 +147,54 @@ data class InetPagination(
     val totalPages: Int,
 )
 
+/** 无感知认证页绑定的设备（只读展示，不提供锁定/解锁操作）。 */
+@Serializable
+data class InetMacAuthDevice(
+    val name: String? = null,
+    val mac: String? = null,
+    val addedAt: String? = null,
+    val locked: Boolean? = null,
+)
+
+@Serializable
+data class InetMacAuthData(
+    val enabled: Boolean? = null,
+    val devices: List<InetMacAuthDevice> = emptyList(),
+)
+
+@Serializable
+data class InetSuspensionRecord(
+    val stoppedAt: String? = null,
+    val resumedAt: String? = null,
+    val duration: String? = null,
+    val status: String? = null,
+)
+
+@Serializable
+data class InetSuspensionData(
+    val status: String? = null,
+    val description: String? = null,
+    val records: List<InetSuspensionRecord> = emptyList(),
+)
+
+@Serializable
+data class InetAuthLogItem(
+    val time: String? = null,
+    val ip: String? = null,
+    val mac: String? = null,
+    val result: String? = null,
+    val reason: String? = null,
+)
+
+@Serializable
+data class InetAuthLogPage(
+    val items: List<InetAuthLogItem> = emptyList(),
+    val page: Int = 1,
+    val pageSize: Int = 10,
+    val total: Int = 0,
+    val totalPages: Int = 0,
+)
+
 object InetNormalizer {
 
     private data class TagBlock(
@@ -561,6 +609,99 @@ object InetNormalizer {
         }
         val pageInfo = parsePagination(html, requestedPage, requestedSize)
         return InetPayLogPage(
+            items = items,
+            page = pageInfo.page,
+            pageSize = pageInfo.pageSize,
+            total = pageInfo.total ?: items.size,
+            totalPages = pageInfo.totalPages,
+        )
+    }
+
+    fun parseInetMacAuth(html: String): InetMacAuthData {
+        var enabled: Boolean? = null
+        val switchMatch = Regex("""<a\b([^>]*\bauth-switch\b[^>]*)>""", RegexOption.IGNORE_CASE).find(html)
+        if (switchMatch != null) {
+            when (attrValue(switchMatch.groupValues[1], "aria-checked")?.trim()?.lowercase()) {
+                "true" -> enabled = true
+                "false" -> enabled = false
+            }
+        }
+
+        val tableBlock = findTagBySelector(html, "table", Regex("""class=["'][^"']*\bauth-device-table\b""", RegexOption.IGNORE_CASE))
+        val devices = mutableListOf<InetMacAuthDevice>()
+        if (tableBlock != null) {
+            for (row in extractTable(tableBlock.html).rows) {
+                if (row.cells.size < 3) continue
+                val opsHtml = row.cells.getOrNull(3)?.html.orEmpty()
+                val locked = when {
+                    Regex("""unlock-mac""", RegexOption.IGNORE_CASE).containsMatchIn(opsHtml) -> true
+                    Regex("""lock-mac""", RegexOption.IGNORE_CASE).containsMatchIn(opsHtml) -> false
+                    else -> null
+                }
+                devices.add(
+                    InetMacAuthDevice(
+                        name = normalizeOptional(row.cells[0].text),
+                        mac = textOrNull(row.cells[1].text),
+                        addedAt = normalizeOptional(row.cells[2].text),
+                        locked = locked,
+                    ),
+                )
+            }
+        }
+
+        return InetMacAuthData(enabled = enabled, devices = devices)
+    }
+
+    fun parseInetSuspension(html: String): InetSuspensionData {
+        val titleBlock = findTagBySelector(html, "div", Regex("""class=["'][^"']*\bsuspension-status-title\b""", RegexOption.IGNORE_CASE))
+        val descBlock = findTagBySelector(html, "div", Regex("""class=["'][^"']*\bsuspension-status-desc\b""", RegexOption.IGNORE_CASE))
+        val tableBlock = findTagBySelector(html, "table", Regex("""class=["'][^"']*\bsuspension-table\b""", RegexOption.IGNORE_CASE))
+
+        val records = mutableListOf<InetSuspensionRecord>()
+        if (tableBlock != null) {
+            for (row in extractTable(tableBlock.html).rows) {
+                if (row.cells.size < 4) continue
+                records.add(
+                    InetSuspensionRecord(
+                        stoppedAt = normalizeOptional(row.cells[0].text),
+                        resumedAt = normalizeOptional(row.cells[1].text),
+                        duration = normalizeOptional(row.cells[2].text),
+                        status = textOrNull(row.cells[3].text),
+                    ),
+                )
+            }
+        }
+
+        return InetSuspensionData(
+            status = titleBlock?.let { textOrNull(cleanText(it.html)) },
+            description = descBlock?.let { textOrNull(cleanText(it.html)) },
+            records = records,
+        )
+    }
+
+    fun parseInetAuthLog(
+        html: String,
+        requestedPage: Int? = null,
+        requestedSize: Int? = null,
+    ): InetAuthLogPage {
+        val tableBlock = findTagBySelector(html, "table", Regex("""class=["'][^"']*\brecords-table\b""", RegexOption.IGNORE_CASE))
+        val items = mutableListOf<InetAuthLogItem>()
+        if (tableBlock != null) {
+            for (row in extractTable(tableBlock.html).rows) {
+                if (row.cells.size < 5) continue
+                items.add(
+                    InetAuthLogItem(
+                        time = textOrNull(row.cells[0].text),
+                        ip = textOrNull(row.cells[1].text),
+                        mac = textOrNull(row.cells[2].text),
+                        result = textOrNull(row.cells[3].text),
+                        reason = normalizeOptional(row.cells[4].text),
+                    ),
+                )
+            }
+        }
+        val pageInfo = parsePagination(html, requestedPage, requestedSize)
+        return InetAuthLogPage(
             items = items,
             page = pageInfo.page,
             pageSize = pageInfo.pageSize,

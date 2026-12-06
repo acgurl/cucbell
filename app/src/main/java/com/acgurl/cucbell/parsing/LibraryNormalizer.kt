@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
@@ -49,6 +50,58 @@ data class LibrarySeatSummary(
         )
     }
 }
+
+@Serializable
+data class LibrarySeatRecord(
+    val id: String? = null,
+    val receipt: String? = null,
+    val location: String? = null,
+    val seatLabel: String? = null,
+    val date: String? = null,
+    val timeRange: String? = null,
+    val actualRange: String? = null,
+    val awayRange: String? = null,
+    val status: String? = null,
+    val statusLabel: String? = null,
+)
+
+@Serializable
+data class LibrarySeatBreach(
+    val id: String? = null,
+    val location: String? = null,
+    val seatLabel: String? = null,
+    val date: String? = null,
+    val timeRange: String? = null,
+    val reason: String? = null,
+    val expired: Boolean? = null,
+)
+
+@Serializable
+data class LibrarySeatRecordPage(
+    val total: Int = 0,
+    val page: Int = 1,
+    val pageSize: Int = 10,
+    val items: List<LibrarySeatRecord> = emptyList(),
+)
+
+@Serializable
+data class LibrarySeatBreachPage(
+    val total: Int = 0,
+    val page: Int = 1,
+    val pageSize: Int = 10,
+    val items: List<LibrarySeatBreach> = emptyList(),
+)
+
+/** 本人在座位预约系统里的记录快照（当前生效 / 最近 / 历史分页 / 违约分页）。 */
+@Serializable
+data class LibrarySeatRecords(
+    val current: LibrarySeatRecord? = null,
+    val recent: List<LibrarySeatRecord> = emptyList(),
+    val history: LibrarySeatRecordPage? = null,
+    val breach: LibrarySeatBreachPage? = null,
+    /** 单个分栏查询失败的说明；为空表示全部成功。 */
+    val sectionErrors: List<String> = emptyList(),
+)
 
 @Serializable
 data class LibraryNewsItem(
@@ -103,6 +156,123 @@ data class LibraryDatabaseDetail(
 object LibraryNormalizer {
 
     private val RATIO_RE = Regex("""(\d+)\s*/\s*(\d+)""")
+
+    /** 座位预约 `status` 原始枚举到中文的映射（上游固定 8 个取值）。 */
+    private val SEAT_STATUS_LABELS = mapOf(
+        "CHECK_IN" to "履约中",
+        "LEAVE_EARLY" to "早退",
+        "AWAY" to "暂离",
+        "RESERVE" to "预约",
+        "STOP" to "已结束",
+        "MISS" to "失约",
+        "CANCEL" to "已取消",
+        "NO_STOP" to "未签退",
+    )
+
+    /** 已知枚举返回中文，未知枚举原样返回，避免上游新增状态时界面空白。 */
+    fun seatStatusLabel(status: String?): String? {
+        val key = status?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return SEAT_STATUS_LABELS[key] ?: key
+    }
+
+    private fun formatSeatTimeRange(row: JsonObject): String? {
+        val begin = row["makeBeginStr"].primitiveTextOrNull()
+        val end = row["makeEndStr"].primitiveTextOrNull()
+        return when {
+            begin != null && end != null -> "$begin~$end"
+            else -> begin ?: end
+        }
+    }
+
+    /**
+     * 归一化单条座位预约记录（当前生效 / 最近 / 历史）。
+     * 上游在无预约时可能返回 `{}` 或 `null`，此时返回 null。
+     */
+    fun parseSeatRecord(obj: JsonObject?): LibrarySeatRecord? {
+        if (obj == null) return null
+        val status = obj["status"].primitiveTextOrNull()
+        val id = obj["id"].primitiveTextOrNull()
+        val receipt = obj["receipt"].primitiveTextOrNull()
+        val location = obj["location"].primitiveTextOrNull()
+        val seatLabel = obj["seatLabel"].primitiveTextOrNull()
+        val date = obj["makeDateStr"].primitiveTextOrNull()
+        if (id == null && receipt == null && location == null && seatLabel == null && date == null && status == null) {
+            return null
+        }
+        return LibrarySeatRecord(
+            id = id,
+            receipt = receipt,
+            location = location,
+            seatLabel = seatLabel,
+            date = date,
+            timeRange = formatSeatTimeRange(obj),
+            actualRange = obj["actualStr"].primitiveTextOrNull()?.replace('_', '~'),
+            awayRange = obj["awayRange"].primitiveTextOrNull(),
+            status = status,
+            statusLabel = seatStatusLabel(status),
+        )
+    }
+
+    fun parseSeatRecordList(array: JsonArray?): List<LibrarySeatRecord> {
+        if (array == null) return emptyList()
+        return array.mapNotNull { parseSeatRecord(it as? JsonObject) }
+    }
+
+    fun parseSeatRecordPage(
+        dataObj: JsonObject?,
+        page: Int = 1,
+        pageSize: Int = 10,
+    ): LibrarySeatRecordPage {
+        val list = dataObj?.get("list") as? JsonArray
+        val items = parseSeatRecordList(list)
+        val total = dataObj?.get("count").primitiveIntOrNull() ?: items.size
+        return LibrarySeatRecordPage(
+            total = total.coerceAtLeast(items.size),
+            page = page,
+            pageSize = pageSize,
+            items = items,
+        )
+    }
+
+    /** 归一化单条违约记录；`reason` 依次回退到 `breachReason`、状态中文、原始状态。 */
+    fun parseSeatBreach(obj: JsonObject?): LibrarySeatBreach? {
+        if (obj == null) return null
+        val status = obj["status"].primitiveTextOrNull()
+        val id = obj["id"].primitiveTextOrNull()
+        val location = obj["location"].primitiveTextOrNull()
+        val seatLabel = obj["seatLabel"].primitiveTextOrNull()
+        val date = obj["makeDateStr"].primitiveTextOrNull()
+        if (id == null && location == null && seatLabel == null && date == null && status == null) {
+            return null
+        }
+        return LibrarySeatBreach(
+            id = id,
+            location = location,
+            seatLabel = seatLabel,
+            date = date,
+            timeRange = formatSeatTimeRange(obj),
+            reason = obj["breachReason"].primitiveTextOrNull()
+                ?: obj["reason"].primitiveTextOrNull()
+                ?: seatStatusLabel(status),
+            expired = obj["isExpire"].primitiveBooleanOrNull(),
+        )
+    }
+
+    fun parseSeatBreachPage(
+        dataObj: JsonObject?,
+        page: Int = 1,
+        pageSize: Int = 10,
+    ): LibrarySeatBreachPage {
+        val list = dataObj?.get("list") as? JsonArray
+        val items = list.orEmpty().mapNotNull { parseSeatBreach(it as? JsonObject) }
+        val total = dataObj?.get("count").primitiveIntOrNull() ?: items.size
+        return LibrarySeatBreachPage(
+            total = total.coerceAtLeast(items.size),
+            page = page,
+            pageSize = pageSize,
+            items = items,
+        )
+    }
 
     /** 解析 `"512/2800"` 比率字符串，容错空白并将 `"0/0"` 等非正分母视为不可用。 */
     fun parseRatio(raw: String?): LibraryRatio? {
@@ -289,4 +459,14 @@ private fun JsonElement?.primitiveIntOrNull(): Int? {
     if (this == null || this is JsonNull) return null
     val prim = this as? JsonPrimitive ?: return null
     return prim.intOrNull ?: prim.contentOrNull?.trim()?.toIntOrNull()
+}
+
+private fun JsonElement?.primitiveBooleanOrNull(): Boolean? {
+    if (this == null || this is JsonNull) return null
+    val prim = this as? JsonPrimitive ?: return null
+    return prim.booleanOrNull ?: when (prim.contentOrNull?.trim()?.lowercase()) {
+        "true", "1" -> true
+        "false", "0" -> false
+        else -> null
+    }
 }

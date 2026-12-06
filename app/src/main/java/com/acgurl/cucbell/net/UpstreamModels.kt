@@ -2,6 +2,7 @@ package com.acgurl.cucbell.net
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -136,6 +137,33 @@ data class RawProfileRow(
     @SerialName("BJMC") val className: String? = null,
 )
 
+/**
+ * xjxxbg 学籍基本信息行。
+ *
+ * 上游约 260 个字段，此处只声明白名单内的必要字段；
+ * 身份证号、联系方式等敏感字段不声明、不解析、不落盘。
+ */
+@Serializable
+data class RawStudentStatusRow(
+    @SerialName("XH") val studentId: String? = null,
+    @SerialName("XM") val name: String? = null,
+    @SerialName("YXDM_DISPLAY") val collegeDisplay: String? = null,
+    @SerialName("TGYXDM_DISPLAY") val collegeDisplayAlt: String? = null,
+    @SerialName("YXMC") val college: String? = null,
+    @SerialName("ZYDM_DISPLAY") val majorDisplay: String? = null,
+    @SerialName("NDZYMC") val majorDisplayAlt: String? = null,
+    @SerialName("ZYMC") val major: String? = null,
+    @SerialName("BJDM_DISPLAY") val classDisplay: String? = null,
+    @SerialName("BJMC") val className: String? = null,
+    @SerialName("XZNJ_DISPLAY") val gradeDisplay: String? = null,
+    @SerialName("RXNJ_DISPLAY") val enrollGradeDisplay: String? = null,
+    @SerialName("PYCC_DISPLAY") val levelDisplay: String? = null,
+    @SerialName("RXRQ") val enrollDate: String? = null,
+    @SerialName("YJBYRQ") val expectedGraduationDate: String? = null,
+    @SerialName("XSDQ_DISPLAY") val campusDisplay: String? = null,
+    @SerialName("ZZMM_DISPLAY") val politicalStatusDisplay: String? = null,
+)
+
 /** 畅课 /api/todos 的原始待办行 */
 @Serializable
 data class RawLmsTodo(
@@ -217,6 +245,136 @@ data class RawLmsExam(
 @Serializable
 data class RawLmsExamsResponse(
     val exams: List<RawLmsExam>? = null,
+)
+
+/** 畅课 /api/my-courses 的课程学期子对象 */
+@Serializable
+data class RawLmsSemesterRef(
+    val id: Long? = null,
+    val code: String? = null,
+    val name: String? = null,
+    @SerialName("real_name") val realName: String? = null,
+    @SerialName("academic_year_id") val academicYearId: Long? = null,
+    @SerialName("is_active") val isActive: Boolean? = null,
+)
+
+/** 畅课课程对象（/api/my-courses 与 /api/courses/{id}） */
+@Serializable
+data class RawLmsCourse(
+    val id: Long? = null,
+    val name: String? = null,
+    @SerialName("course_code") val courseCode: String? = null,
+    val credit: JsonPrimitive? = null,
+    @SerialName("course_type") val courseType: JsonPrimitive? = null,
+    val compulsory: Boolean? = null,
+    val department: JsonObject? = null,
+    val instructors: List<JsonObject>? = null,
+    val semester: RawLmsSemesterRef? = null,
+    @SerialName("academic_year") val academicYear: RawLmsSemesterRef? = null,
+    @SerialName("course_attributes") val courseAttributes: JsonObject? = null,
+    @SerialName("study_completeness") val studyCompleteness: JsonPrimitive? = null,
+    @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    val url: String? = null,
+)
+
+@Serializable
+data class RawLmsCoursesResponse(
+    val courses: List<RawLmsCourse>? = null,
+    val total: JsonPrimitive? = null,
+    val page: JsonPrimitive? = null,
+    @SerialName("page_size") val pageSize: JsonPrimitive? = null,
+)
+
+@Serializable
+data class RawLmsSemestersResponse(
+    val semesters: List<RawLmsSemesterRef>? = null,
+)
+
+/** 畅课 /api/courses/{id}/bulletins 的课程公告 */
+@Serializable
+data class RawLmsBulletin(
+    val id: Long? = null,
+    val title: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    val content: String? = null,
+    val uploads: List<RawLmsUpload>? = null,
+)
+
+@Serializable
+data class RawLmsBulletinsResponse(
+    val bulletins: List<RawLmsBulletin>? = null,
+)
+
+/** 畅课 /api/courses/{id}/modules 的章节 */
+@Serializable
+data class RawLmsSyllabus(
+    val id: Long? = null,
+    val summary: String? = null,
+    @SerialName("teaching_type") val teachingType: String? = null,
+    @SerialName("teaching_week") val teachingWeek: JsonPrimitive? = null,
+)
+
+@Serializable
+data class RawLmsModule(
+    val id: Long? = null,
+    val name: String? = null,
+    val sort: JsonPrimitive? = null,
+    @SerialName("is_hidden") val isHidden: Boolean? = null,
+    val syllabuses: List<RawLmsSyllabus>? = null,
+)
+
+@Serializable
+data class RawLmsModulesResponse(
+    val modules: List<RawLmsModule>? = null,
+)
+
+/** 畅课 /api/course/{id}/score 的课程总分 */
+@Serializable
+data class RawLmsScore(
+    val id: Long? = null,
+    @SerialName("total_score") val totalScore: JsonPrimitive? = null,
+    val bonus: JsonPrimitive? = null,
+    val published: Boolean? = null,
+)
+
+/** 畅课 /api/courses/{id}/score-items 的成绩项 */
+@Serializable
+data class RawLmsScoreItem(
+    val id: Long? = null,
+    val name: String? = null,
+    val type: String? = null,
+    val percentage: JsonPrimitive? = null,
+    val scored: Boolean? = null,
+    @SerialName("is_in_progress") val isInProgress: Boolean? = null,
+    val weight: JsonPrimitive? = null,
+)
+
+@Serializable
+data class RawLmsScoreItemsResponse(
+    val items: List<RawLmsScoreItem>? = null,
+)
+
+@Serializable
+data class RawLmsScoreGroup(
+    val id: Long? = null,
+    val name: String? = null,
+    val percentage: JsonPrimitive? = null,
+    val items: List<RawLmsScoreItem>? = null,
+)
+
+@Serializable
+data class RawLmsScoreGroupsResponse(
+    val items: List<RawLmsScoreGroup>? = null,
+)
+
+/** 畅课 /api/course/{id}/online-video-completeness/score 的视频完成度 */
+@Serializable
+data class RawLmsVideoScore(
+    @SerialName("complete_rate") val completeRate: JsonPrimitive? = null,
+    val score: JsonPrimitive? = null,
 )
 
 /** xswpkc：未排时间/地点课程行 */

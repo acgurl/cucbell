@@ -82,11 +82,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.parsing.InetAuthLogItem
 import com.acgurl.cucbell.parsing.InetDetailLogItem
+import com.acgurl.cucbell.parsing.InetMacAuthData
 import com.acgurl.cucbell.parsing.InetOnlineDevice
 import com.acgurl.cucbell.parsing.InetPackageItem
 import com.acgurl.cucbell.parsing.InetPayLogItem
 import com.acgurl.cucbell.parsing.InetProduct
+import com.acgurl.cucbell.parsing.InetSuspensionData
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellHeroSurface
@@ -800,7 +803,6 @@ private fun InetDashboardContent(
                 }
             }
         }
-
         when (state.activeTab) {
             InetTab.OVERVIEW -> {
                 val home = state.home
@@ -932,6 +934,22 @@ private fun InetDashboardContent(
                         }
                     }
                 }
+
+                if (state.loadingAccount && state.macAuth == null && state.suspension == null) {
+                    item(key = "inet_account_loading") { LoadingRow("正在加载无感知认证与报停状态…") }
+                }
+
+                state.macAuth?.let { macAuth ->
+                    item(key = "inet_mac_auth") {
+                        MacAuthSection(macAuth = macAuth)
+                    }
+                }
+
+                state.suspension?.let { suspension ->
+                    item(key = "inet_suspension") {
+                        SuspensionSection(suspension = suspension)
+                    }
+                }
             }
 
             InetTab.DETAIL_LOGS -> {
@@ -968,6 +986,48 @@ private fun InetDashboardContent(
                             LoadMoreButton(
                                 loaded = state.detailLogs.size,
                                 total = state.detailTotal,
+                                loadingMore = state.loadingMoreLogs,
+                                onClick = onLoadMoreLogs,
+                            )
+                        }
+                    }
+                }
+            }
+
+            InetTab.AUTH_LOGS -> {
+                if (state.loadingLogs && state.authLogs.isEmpty()) {
+                    item(key = "inet_auth_loading") { LoadingRow("正在加载认证日志…") }
+                } else if (state.authLogs.isEmpty()) {
+                    item(key = "inet_auth_empty") {
+                        BellCard {
+                            BellEmptyState(
+                                icon = Icons.Default.History,
+                                title = "暂无认证日志",
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "inet_auth_list") {
+                        BellCard {
+                            Column {
+                                state.authLogs.forEachIndexed { idx, item ->
+                                    AuthLogRow(item)
+                                    if (idx < state.authLogs.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (state.authPage < state.authTotalPages) {
+                        item(key = "inet_auth_more") {
+                            LoadMoreButton(
+                                loaded = state.authLogs.size,
+                                total = state.authTotal,
                                 loadingMore = state.loadingMoreLogs,
                                 onClick = onLoadMoreLogs,
                             )
@@ -1373,6 +1433,230 @@ private fun PayLogRow(item: InetPayLogItem) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthLogRow(item: InetAuthLogItem) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = item.time ?: "--",
+                style = MaterialTheme.typography.bodyMedium.tabular(),
+                fontWeight = FontWeight.Medium,
+            )
+            val sub = listOfNotNull(item.ip, item.mac, item.reason).joinToString(" · ")
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        item.result?.let { result ->
+            BellPill(
+                text = result,
+                containerColor = if (result.contains("成功")) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.errorContainer
+                },
+                contentColor = if (result.contains("成功")) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onErrorContainer
+                },
+            )
+        }
+    }
+}
+
+/** 无感知认证（只读）：开关状态 + 已绑定设备，不提供锁定/解锁。 */
+@Composable
+private fun MacAuthSection(macAuth: InetMacAuthData) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BellSectionHeader(
+            title = "无感知认证",
+            count = macAuth.devices.size.takeIf { it > 0 },
+            accentColor = MaterialTheme.colorScheme.secondary,
+        )
+        BellCard {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "免认证上网",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BellPill(
+                        text = when (macAuth.enabled) {
+                            true -> "已开启"
+                            false -> "已关闭"
+                            null -> "未知"
+                        },
+                        containerColor = if (macAuth.enabled == true) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (macAuth.enabled == true) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                if (macAuth.devices.isEmpty()) {
+                    Text(
+                        text = "尚未绑定设备",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                } else {
+                    macAuth.devices.forEachIndexed { idx, dev ->
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = dev.name ?: "未命名设备",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                val sub = listOfNotNull(dev.mac, dev.addedAt).joinToString(" · ")
+                                if (sub.isNotBlank()) {
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            dev.locked?.let { locked ->
+                                BellPill(
+                                    text = if (locked) "已锁定" else "未锁定",
+                                    containerColor = if (locked) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    contentColor = if (locked) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 报停状态与历史记录（只读）。 */
+@Composable
+private fun SuspensionSection(suspension: InetSuspensionData) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BellSectionHeader(
+            title = "报停状态",
+            count = suspension.records.size.takeIf { it > 0 },
+            accentColor = MaterialTheme.colorScheme.tertiary,
+        )
+        BellCard {
+            Column {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = suspension.status ?: "未获取到报停状态",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    suspension.description?.let { desc ->
+                        Text(
+                            text = desc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                suspension.records.forEach { record ->
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = listOfNotNull(record.stoppedAt, record.resumedAt)
+                                    .joinToString(" → ")
+                                    .ifBlank { "--" },
+                                style = MaterialTheme.typography.bodyMedium.tabular(),
+                                fontWeight = FontWeight.Medium,
+                            )
+                            record.duration?.let { duration ->
+                                Text(
+                                    text = "时长 $duration",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        record.status?.let { status ->
+                            BellPill(
+                                text = status,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
