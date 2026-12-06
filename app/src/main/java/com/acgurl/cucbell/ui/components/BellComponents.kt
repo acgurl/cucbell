@@ -300,7 +300,8 @@ fun BellKpiTile(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = contentColor.copy(alpha = 0.78f),
-                    maxLines = 1,
+                    // 半宽瓷砖里状态文案常有 12~14 个字，单行必然截断，放到两行
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

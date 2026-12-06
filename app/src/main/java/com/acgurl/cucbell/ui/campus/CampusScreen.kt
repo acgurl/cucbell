@@ -84,7 +84,7 @@ import java.util.Locale
 /**
  * 校园服务聚合页（4 层视觉节奏）：
  * Tier 0 校园码 Hero → Tier 1 2×2 实时仪表盘 Bento（校园卡 / 校园网 / 图书馆 / 考试安排）
- * → Tier 2 1×2 紧凑功能卡（成绩与学业 / 空闲教室） → Tier 3 最新校园公告 → Tier 4 2×2 刷新状态底栏。
+ * → Tier 2 2×2 紧凑功能卡（成绩与学业 / 空闲教室 / 畅课课程 / 消息中心） → Tier 3 最新校园公告 → Tier 4 2×2 刷新状态底栏。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,7 +238,7 @@ fun CampusScreen(
                     )
                 }
 
-                // Tier 2: 1×3 紧凑功能入口（成绩与学业 / 空闲教室 / 畅课课程）
+                // Tier 2: 2×2 紧凑功能入口（成绩与学业 / 空闲教室 / 畅课课程 / 消息中心）
                 item(key = "campus_tools_row") {
                     CampusCompactToolsRow(
                         snapshot = snap,
@@ -246,6 +246,7 @@ fun CampusScreen(
                         onOpenAcademic = onOpenAcademic,
                         onOpenClassrooms = onOpenClassrooms,
                         onOpenCourses = onOpenCourses,
+                        onOpenMessages = onOpenMessages,
                         modifier = Modifier.bellEntrance(index = 2, key = "campus_tools"),
                     )
                 }
@@ -268,7 +269,6 @@ fun CampusScreen(
                             actionLabel = stringResource(R.string.campus_notices_all),
                             onAction = onOpenNotices,
                         )
-                        MessageCenterEntryCard(onClick = onOpenMessages)
                         NoticePreviewCard(
                             notices = snap.latestNotices.take(5),
                             onSelectNotice = viewModel::openNotice,
@@ -551,6 +551,7 @@ private fun CampusCompactToolsRow(
     onOpenAcademic: () -> Unit,
     onOpenClassrooms: () -> Unit,
     onOpenCourses: () -> Unit,
+    onOpenMessages: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gpaSummary = academicSnapshot.grades.takeIf { it.isNotEmpty() }?.let {
@@ -571,39 +572,60 @@ private fun CampusCompactToolsRow(
         "按教学楼查空教室"
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CompactToolCard(
-            icon = Icons.Default.School,
-            title = stringResource(R.string.campus_academic_title),
-            subtitle = academicSubtitle,
-            onClick = onOpenAcademic,
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        )
-        CompactToolCard(
-            icon = Icons.Default.MeetingRoom,
-            title = stringResource(R.string.campus_classrooms_title),
-            subtitle = classroomSubtitle,
-            onClick = onOpenClassrooms,
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactToolCard(
+                icon = Icons.Default.School,
+                title = stringResource(R.string.campus_academic_title),
+                subtitle = academicSubtitle,
+                onClick = onOpenAcademic,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            CompactToolCard(
+                icon = Icons.Default.MeetingRoom,
+                title = stringResource(R.string.campus_classrooms_title),
+                subtitle = classroomSubtitle,
+                onClick = onOpenClassrooms,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        )
-        CompactToolCard(
-            icon = Icons.AutoMirrored.Filled.MenuBook,
-            title = "畅课课程",
-            subtitle = "成绩构成与公告",
-            onClick = onOpenCourses,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        )
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactToolCard(
+                icon = Icons.AutoMirrored.Filled.MenuBook,
+                title = "畅课课程",
+                subtitle = "成绩构成与公告",
+                onClick = onOpenCourses,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            CompactToolCard(
+                icon = Icons.Default.MarkEmailUnread,
+                title = "消息中心",
+                subtitle = "学校推送给你的消息",
+                onClick = onOpenMessages,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
     }
 }
 
@@ -658,22 +680,12 @@ private fun CompactToolCard(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
-}
-
-@Composable
-private fun MessageCenterEntryCard(onClick: () -> Unit) {
-    CompactToolCard(
-        icon = Icons.Default.MarkEmailUnread,
-        title = "消息中心",
-        subtitle = "学校推送给你的消息",
-        onClick = onClick,
-    )
 }
 
 @Composable
