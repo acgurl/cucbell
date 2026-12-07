@@ -634,7 +634,7 @@
 | `GET /getLoginUser` | 无 | 当前登录用户：`data` 含 `userAccount`、`userName`、`phone`、`email`、`categoryName`、`deptName`、`enterSchoolDate`、`lifeCycle`、`orgs[]` |
 | `POST /execCardMethod/{cardWid}/{cardId}` | JSON `{ cardId, cardWid, method: "renderData", param: { fromMaster: true } }` | 执行门户卡片渲染方法，返回 `data`（各卡片结构见下表） |
 
-**已接入的门户卡片 ID 常量（共 13 张）**：
+**门户卡片 ID 常量（参照 cuc-cli，共 13 张；本项目 Android 侧当前实现其中 2 张行政待办卡）**：
 
 | 业务用途 | `cardWid` | `cardId` | 返回 `data` 核心结构 |
 | --- | --- | --- | --- |
@@ -671,6 +671,14 @@
 
 > [!NOTE]
 > 消息中心 `sendType` 渠道码：`2` 中传 APP、`3` 邮箱、`4` 短信、`5` 企业微信、`7` 微信服务号。
+
+### 12.4 本项目 Android 实现（只读）
+
+- **源头**：[PortalClient.kt](../app/src/main/java/com/acgurl/cucbell/net/PortalClient.kt)、[PortalNormalizer.kt](../app/src/main/java/com/acgurl/cucbell/parsing/PortalNormalizer.kt)、[AdminTodoRepository.kt](../app/src/main/java/com/acgurl/cucbell/sync/AdminTodoRepository.kt)、[TodosScreen.kt](../app/src/main/java/com/acgurl/cucbell/ui/todos/TodosScreen.kt)。
+- **行政待办**：`POST /execCardMethod/3975554421158002/CUS_CARD_CUC_TODOTASK`（主卡）与 `POST /execCardMethod/7693985190950889/CUS_CARD_CUC_TODOTASK`（列表卡）分别拉取后按 `id`（缺省时 `title|time`）合并去重；单卡失败保留另一卡结果，两卡均无数据且确有失败才向上报错。
+- **字段容错**：`data` 支持数组、`{ list/rows/records/todos/tasks/data }` 容器、单条对象与二次 JSON 字符串；单条兼容 `id/wid/taskId`、`title/taskName/subject/name`、`appName/systemName/source`、`createTime/startTime/time`、`status/state`、`url/pcUrl/taskUrl`。
+- **展示边界**：行政待办只有创建时间与状态、没有截止时间，**不写入** Room `todos` 表，也不参与 `TodoReminderPlanner` 提醒档位与闹钟台账；在待办页顶部作为独立只读分区展示，点击在系统浏览器打开学校页面，App 内不调用任何写接口。
+- **缓存**：仅内存 `StateFlow`（30 分钟节流），刷新失败保留上一次成功结果；数据不落盘，进程重启后重新拉取。
 
 ---
 

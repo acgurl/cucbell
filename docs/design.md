@@ -670,6 +670,7 @@ App 直接调用上游接口（协议/归一化按 cuc_api 参照实现翻译，
 | 整学期课表（含调停补修正） | `cxxszhxqkb.do` + `jc.do`/`cxjcs.do` | `timetable.js loadSchedule/periods` |
 | 调停补历史（UI 展示） | `xsdkkc.do` | `timetable.js adjustments` |
 | 畅课待办 | `GET courses.cuc.edu.cn/api/todos` | `lms.js todos` |
+| 融合门户行政待办（只读分区，不进提醒） | `POST i.cuc.edu.cn/execCardMethod/{cardWid}/CUS_CARD_CUC_TODOTASK`（主卡 + 列表卡） | `portal.js execCard` / `normalizePortalAdminTodo` |
 
 二期扩展（考试提醒、成绩、图书馆、校园卡、消息中心等）：上游接口与参照实现均在手，App 侧增加客户端方法 + 归一化 + UI 即可，无引擎可依赖也无需重建。
 

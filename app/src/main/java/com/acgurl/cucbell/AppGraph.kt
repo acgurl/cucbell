@@ -95,6 +95,8 @@ object AppGraph {
         private set
     lateinit var todoDetailRepository: TodoDetailRepository
         private set
+    lateinit var adminTodoRepository: AdminTodoRepository
+        private set
     lateinit var campusRepository: CampusRepository
         private set
     lateinit var academicRepository: AcademicRepository
@@ -156,6 +158,7 @@ object AppGraph {
             classroomClient = ClassroomClient(businessClient, cookieStore = cookieStore)
             activityClient = ActivityClient(businessClient, cookieStore = cookieStore)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
+            adminTodoRepository = AdminTodoRepository(cookieStore, portalClient)
             campusRepository = CampusRepository(
                 persistence = DataStoreCampusPersistence(appContext),
                 cookieStore = cookieStore,

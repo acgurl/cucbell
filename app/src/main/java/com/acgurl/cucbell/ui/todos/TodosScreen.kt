@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Lock
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.TodoEntity
+import com.acgurl.cucbell.parsing.PortalAdminTodo
 import com.acgurl.cucbell.parsing.todoTypeLabel
 import com.acgurl.cucbell.sync.TodoIngestor
 import com.acgurl.cucbell.ui.components.BellCard
@@ -92,6 +94,7 @@ fun TodosScreen(
     viewModel: TodosViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val adminSnapshot by viewModel.adminSnapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedFilter by rememberSaveable { mutableStateOf(TodoFilter.ALL) }
@@ -100,6 +103,9 @@ fun TodosScreen(
     val overdueCount = state.groups[TodoIngestor.TodoGroup.OVERDUE]?.size ?: 0
     val activeCount = state.totalCount - overdueCount
     val importantCount = remember(allTodos) { allTodos.count { it.isImportant } }
+    val adminTodos = adminSnapshot.items
+    val showAdminSection = adminTodos.isNotEmpty() &&
+        (state.totalCount == 0 || selectedFilter == TodoFilter.ALL || selectedFilter == TodoFilter.ACTIVE)
 
     val filteredGroups = remember(state.groups, selectedFilter) {
         when (selectedFilter) {
@@ -168,7 +174,7 @@ fun TodosScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (state.totalCount == 0) {
+            if (state.totalCount == 0 && adminTodos.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -185,74 +191,100 @@ fun TodosScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "filter_chips", contentType = "filter") {
-                        LazyRow(
-                            modifier = Modifier.bellEntrance(index = 0, key = "todos_filters"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                        ) {
-                            items(
-                                items = TodoFilter.entries,
-                                key = { it.name },
-                            ) { filter ->
-                                val count = when (filter) {
-                                    TodoFilter.ALL -> state.totalCount
-                                    TodoFilter.ACTIVE -> activeCount
-                                    TodoFilter.IMPORTANT -> importantCount
-                                    TodoFilter.OVERDUE -> overdueCount
-                                }
-                                FilterChip(
-                                    selected = selectedFilter == filter,
-                                    onClick = { selectedFilter = filter },
-                                    label = {
-                                        Text(
-                                            text = "${stringResource(filter.labelRes)} $count",
-                                            style = MaterialTheme.typography.labelLarge.tabular(),
-                                        )
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
-                                )
-                            }
+                    if (showAdminSection) {
+                        item(key = "admin_header", contentType = "admin_header") {
+                            BellSectionHeader(
+                                title = stringResource(R.string.todos_admin_title),
+                                count = adminTodos.size,
+                                accentColor = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .bellEntrance(index = 0, key = "todos_admin_hdr"),
+                            )
+                        }
+                        items(
+                            items = adminTodos,
+                            key = { "admin_${it.id ?: "${it.title}|${it.time}"}" },
+                            contentType = { "admin_item" },
+                        ) { todo ->
+                            AdminTodoCard(
+                                todo = todo,
+                                onClick = { viewModel.openAdminTodo(todo, context) },
+                                modifier = Modifier.bellEntrance(index = 1, key = "admin_card_${todo.id ?: todo.title}"),
+                            )
                         }
                     }
 
-                    if (filteredGroups.isEmpty()) {
-                        item(key = "filtered_empty", contentType = "empty") {
-                            BellEmptyState(
-                                icon = Icons.Default.FilterList,
-                                title = stringResource(R.string.ui_todos_003),
-                                subtitle = stringResource(R.string.ui_todos_004),
-                            )
-                        }
-                    } else {
-                        filteredGroups.entries.forEachIndexed { groupIdx, (group, groupItems) ->
-                            item(
-                                key = "header_${group.name}",
-                                contentType = "group_header",
+                    if (state.totalCount > 0) {
+                        item(key = "filter_chips", contentType = "filter") {
+                            LazyRow(
+                                modifier = Modifier.bellEntrance(index = 0, key = "todos_filters"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp),
                             ) {
-                                BellSectionHeader(
-                                    title = group.title,
-                                    count = groupItems.size,
-                                    accentColor = groupAccentColor(group),
-                                    modifier = Modifier
-                                        .padding(top = if (groupIdx == 0) 4.dp else 10.dp)
-                                        .bellEntrance(index = groupIdx + 1, key = "todos_hdr_${group.name}"),
+                                items(
+                                    items = TodoFilter.entries,
+                                    key = { it.name },
+                                ) { filter ->
+                                    val count = when (filter) {
+                                        TodoFilter.ALL -> state.totalCount
+                                        TodoFilter.ACTIVE -> activeCount
+                                        TodoFilter.IMPORTANT -> importantCount
+                                        TodoFilter.OVERDUE -> overdueCount
+                                    }
+                                    FilterChip(
+                                        selected = selectedFilter == filter,
+                                        onClick = { selectedFilter = filter },
+                                        label = {
+                                            Text(
+                                                text = "${stringResource(filter.labelRes)} $count",
+                                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                            )
+                                        },
+                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (filteredGroups.isEmpty()) {
+                            item(key = "filtered_empty", contentType = "empty") {
+                                BellEmptyState(
+                                    icon = Icons.Default.FilterList,
+                                    title = stringResource(R.string.ui_todos_003),
+                                    subtitle = stringResource(R.string.ui_todos_004),
                                 )
                             }
+                        } else {
+                            filteredGroups.entries.forEachIndexed { groupIdx, (group, groupItems) ->
+                                item(
+                                    key = "header_${group.name}",
+                                    contentType = "group_header",
+                                ) {
+                                    BellSectionHeader(
+                                        title = group.title,
+                                        count = groupItems.size,
+                                        accentColor = groupAccentColor(group),
+                                        modifier = Modifier
+                                            .padding(top = if (groupIdx == 0) 4.dp else 10.dp)
+                                            .bellEntrance(index = groupIdx + 1, key = "todos_hdr_${group.name}"),
+                                    )
+                                }
 
-                            items(
-                                items = groupItems,
-                                key = { "todo_${it.id}" },
-                                contentType = { "todo_item" },
-                            ) { todo ->
-                                TodoItemCard(
-                                    todo = todo,
-                                    group = group,
-                                    accentColor = groupAccentColor(group),
-                                    onClick = { viewModel.openTodoDetail(todo) },
-                                    onToggleImportant = { viewModel.toggleImportant(todo, context) },
-                                    modifier = Modifier.bellEntrance(index = 2, key = "todo_card_${todo.id}"),
-                                )
+                                items(
+                                    items = groupItems,
+                                    key = { "todo_${it.id}" },
+                                    contentType = { "todo_item" },
+                                ) { todo ->
+                                    TodoItemCard(
+                                        todo = todo,
+                                        group = group,
+                                        accentColor = groupAccentColor(group),
+                                        onClick = { viewModel.openTodoDetail(todo) },
+                                        onToggleImportant = { viewModel.toggleImportant(todo, context) },
+                                        modifier = Modifier.bellEntrance(index = 2, key = "todo_card_${todo.id}"),
+                                    )
+                                }
                             }
                         }
                     }
@@ -284,6 +316,82 @@ private fun groupAccentColor(group: TodoIngestor.TodoGroup): Color = when (group
     TodoIngestor.TodoGroup.TOMORROW -> MaterialTheme.colorScheme.tertiary
     TodoIngestor.TodoGroup.THIS_WEEK -> MaterialTheme.colorScheme.primary
     TodoIngestor.TodoGroup.LATER, TodoIngestor.TodoGroup.NO_DEADLINE -> MaterialTheme.colorScheme.outline
+}
+
+/**
+ * 学校行政待办卡片：只有标题、来源、状态与创建时间，没有截止时间；
+ * 点击在系统浏览器打开学校页面，App 内不做任何写操作。
+ */
+@Composable
+private fun AdminTodoCard(
+    todo: PortalAdminTodo,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BellCard(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = todo.title ?: stringResource(R.string.todos_admin_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val hasMeta = !todo.source.isNullOrBlank() || !todo.status.isNullOrBlank()
+                if (hasMeta) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        todo.source?.takeIf { it.isNotBlank() }?.let { source ->
+                            BellPill(
+                                text = source,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        todo.status?.takeIf { it.isNotBlank() }?.let { status ->
+                            BellPill(
+                                text = status,
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+                }
+                todo.time?.takeIf { it.isNotBlank() }?.let { time ->
+                    Text(
+                        text = time,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

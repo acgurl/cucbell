@@ -1,6 +1,7 @@
 package com.acgurl.cucbell.parsing
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -73,6 +74,16 @@ data class NoticeDetail(
     val readCount: Int? = null,
     val content: String? = null,
     val attachments: List<NoticeAttachment> = emptyList(),
+)
+
+@Serializable
+data class PortalAdminTodo(
+    val id: String? = null,
+    val title: String? = null,
+    val source: String? = null,
+    val time: String? = null,
+    val status: String? = null,
+    val url: String? = null,
 )
 
 @Serializable
@@ -337,6 +348,93 @@ object PortalNormalizer {
             size = r["fileSize"].longOrNullSafe(),
             type = r["fileType"].textOrNull(),
         )
+    }
+
+    /* ───────────── 融合门户行政待办（/execCardMethod，CUS_CARD_CUC_TODOTASK） ───────────── */
+
+    /**
+     * 行政待办卡片单条归一化（对齐引擎 `normalizePortalAdminTodo`）。
+     * 上游字段可能按 taskName/systemName/createTime/pcUrl 或 title/source/time/url 两套命名返回，
+     * 也可能用 `wid` / `taskId` 代替 `id`，因此全部做容错取值。
+     */
+    fun normalizeAdminTodo(row: JsonObject?): PortalAdminTodo? {
+        val r = row ?: return null
+        val id = r["id"].stringOrNull() ?: r["wid"].stringOrNull() ?: r["taskId"].stringOrNull()
+        val title = r["title"].textOrNull()
+            ?: r["taskName"].textOrNull()
+            ?: r["subject"].textOrNull()
+            ?: r["name"].textOrNull()
+        if (id == null && title == null) return null
+        return PortalAdminTodo(
+            id = id,
+            title = title,
+            source = r["appName"].textOrNull()
+                ?: r["systemName"].textOrNull()
+                ?: r["source"].textOrNull(),
+            time = r["createTime"].textOrNull()
+                ?: r["startTime"].textOrNull()
+                ?: r["time"].textOrNull(),
+            status = r["status"].textOrNull() ?: r["state"].textOrNull(),
+            url = r["url"].textOrNull()
+                ?: r["pcUrl"].textOrNull()
+                ?: r["taskUrl"].textOrNull(),
+        )
+    }
+
+    /**
+     * 从卡片 `data` 提取行政待办数组：兼容数组、`{ list/rows/records/todos/tasks/data }` 容器，
+     * 以及 `data` 本身为二次 JSON 字符串或单条对象的结构（设计 §10 可空解析、单条跳过）。
+     */
+    fun extractAdminTodos(data: JsonElement?): List<PortalAdminTodo> {
+        val decoded = decodeJsonElement(data) ?: return emptyList()
+        val rows = when (decoded) {
+            is JsonArray -> decoded
+            is JsonObject -> {
+                val container = decoded["list"]
+                    ?: decoded["rows"]
+                    ?: decoded["records"]
+                    ?: decoded["todos"]
+                    ?: decoded["tasks"]
+                    ?: decoded["data"]
+                when (val inner = decodeJsonElement(container)) {
+                    is JsonArray -> inner
+                    is JsonObject -> listOf(inner)
+                    else -> if (decoded["title"] != null || decoded["taskName"] != null) {
+                        listOf(decoded)
+                    } else {
+                        JsonArray(emptyList())
+                    }
+                }
+            }
+            else -> return emptyList()
+        }
+        return rows.mapNotNull { it as? JsonObject }.mapNotNull { normalizeAdminTodo(it) }
+    }
+
+    /**
+     * 合并两张行政待办卡片（主卡 + 列表卡）并按 `id`（缺省时 `title|time`）去重。
+     * 与引擎一致：主卡优先，重复项保留先到者。
+     */
+    fun mergeAdminTodos(
+        primary: List<PortalAdminTodo>,
+        secondary: List<PortalAdminTodo>,
+    ): List<PortalAdminTodo> {
+        val merged = LinkedHashMap<String, PortalAdminTodo>()
+        for (item in primary + secondary) {
+            val key = item.id ?: listOfNotNull(item.title, item.time).joinToString("|")
+            if (key.isEmpty()) continue
+            if (!merged.containsKey(key)) merged[key] = item
+        }
+        return merged.values.toList()
+    }
+
+    /** 兼容上游偶尔把 `data` 再套一层 JSON 字符串的返回。 */
+    private fun decodeJsonElement(element: JsonElement?): JsonElement? {
+        if (element == null || element is JsonNull) return null
+        val prim = element as? JsonPrimitive ?: return element
+        if (!prim.isString) return element
+        val content = prim.contentOrNull?.trim().takeIf { !it.isNullOrEmpty() } ?: return null
+        return runCatching { Json.parseToJsonElement(content) }.getOrNull()
     }
 
     fun normalizeMessageDetail(row: JsonObject?): MessageDetail? {

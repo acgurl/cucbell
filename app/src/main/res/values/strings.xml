@@ -66,6 +66,9 @@
     <string name="todos_detail_retry">重试</string>
     <string name="todos_detail_refresh">刷新详情</string>
     <string name="todos_detail_open_web">在畅课打开</string>
+    <string name="todos_admin_title">学校行政待办</string>
+    <string name="todos_admin_error">门户待办刷新失败：%1$s</string>
+    <string name="todos_admin_open_failed">无法打开该待办链接</string>
 
     <!-- 台账页（M3） -->
     <string name="ledger_title">闹钟台账</string>

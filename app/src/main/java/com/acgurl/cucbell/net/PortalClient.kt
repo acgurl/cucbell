@@ -4,6 +4,7 @@ import com.acgurl.cucbell.parsing.NoticeColumn
 import com.acgurl.cucbell.parsing.NoticeDetail
 import com.acgurl.cucbell.parsing.NoticeItem
 import com.acgurl.cucbell.parsing.NoticePage
+import com.acgurl.cucbell.parsing.PortalAdminTodo
 import com.acgurl.cucbell.parsing.PortalNormalizer
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,8 +19,10 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -134,6 +137,34 @@ class PortalClient(
             totalPages = totalPages,
             items = items,
         )
+    }
+
+    /**
+     * 融合门户行政待办（两张 `CUS_CARD_CUC_TODOTASK` 卡片合并，只读）。
+     * 主卡与列表卡各自可能失败，单卡失败不阻塞另一卡；两卡都失败才向上抛错。
+     * 注意：上游行政待办只有创建时间/状态，没有截止时间，因此不参与待办提醒档位计算。
+     */
+    suspend fun adminTodos(): List<PortalAdminTodo> {
+        ensureLogin()
+        var firstError: Throwable? = null
+
+        suspend fun fetch(wid: String, id: String): List<PortalAdminTodo> =
+            try {
+                PortalNormalizer.extractAdminTodos(execCard(wid, id))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (err: Throwable) {
+                firstError = firstError ?: err
+                emptyList()
+            }
+
+        val primary = fetch(CARD_TODOTASK_WID, CARD_TODOTASK_ID)
+        val secondary = fetch(CARD_TODOTASK_LIST_WID, CARD_TODOTASK_LIST_ID)
+        val merged = PortalNormalizer.mergeAdminTodos(primary, secondary)
+        // 两卡都没有可用数据且确有失败时才向上抛错；纯空列表是正常状态
+        val error = firstError
+        if (merged.isEmpty() && error != null) throw error
+        return merged
     }
 
     suspend fun noticeDetail(noticeId: String): NoticeDetail {
@@ -314,6 +345,48 @@ class PortalClient(
         return executePortalJson(builder.build(), label)
     }
 
+    /** 门户卡片执行（`POST /execCardMethod/{cardWid}/{cardId}`，对照引擎 `execCard`）。 */
+    private suspend fun execCard(cardWid: String, cardId: String): JsonElement? {
+        ensureLogin()
+        val genBefore = loginGeneration
+        val body = buildJsonObject {
+            put("cardId", cardId)
+            put("cardWid", cardWid)
+            put("method", "renderData")
+            put("param", buildJsonObject { put("fromMaster", true) })
+        }.toString()
+        val path = "/execCardMethod/$cardWid/$cardId"
+
+        var result = postPortalJson(path, body, "门户卡片 $cardId")
+        if (result is PortalJsonResult.Unauthorized) {
+            ensureLogin(force = true, expectedGeneration = genBefore)
+            result = postPortalJson(path, body, "门户卡片 $cardId")
+        }
+        val payload = when (result) {
+            is PortalJsonResult.Unauthorized ->
+                throw UpstreamException.SessionExpired("信息门户会话已过期，请续期或重新登录")
+            is PortalJsonResult.Success -> result.json
+        }
+        val errcode = (payload["errcode"] as? JsonPrimitive)?.contentOrNull?.trim()
+            ?: (payload["code"] as? JsonPrimitive)?.contentOrNull?.trim()
+        if (errcode != null && errcode != "0") {
+            val msg = (payload["errmsg"] as? JsonPrimitive)?.contentOrNull?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "门户卡片 $cardId 返回错误码 $errcode"
+            throw UpstreamException.UpstreamFailure(msg)
+        }
+        return payload["data"]
+    }
+
+    private suspend fun postPortalJson(path: String, bodyJson: String, label: String): PortalJsonResult {
+        val request = Request.Builder()
+            .url("$origin$path")
+            .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json, text/plain, */*")
+            .build()
+        return executePortalJson(request, label)
+    }
+
     private suspend fun executePortalJson(request: Request, label: String): PortalJsonResult {
         val response = asTransport { UpstreamHttp.execute(client, request) }
         return response.use {
@@ -356,5 +429,15 @@ class PortalClient(
         const val ORIGIN = "https://i.cuc.edu.cn"
         const val SSO_ORIGIN = "https://sso.cuc.edu.cn"
         const val NOTICE_APP_BASE = "/qljggfw/sys/lwPsTzggApp"
+
+        /** 行政待办主卡（门户待办入口）。 */
+        const val CARD_TODOTASK_WID = "3975554421158002"
+        const val CARD_TODOTASK_ID = "CUS_CARD_CUC_TODOTASK"
+
+        /** 行政待办列表卡（门户待办列表）。 */
+        const val CARD_TODOTASK_LIST_WID = "7693985190950889"
+        const val CARD_TODOTASK_LIST_ID = "CUS_CARD_CUC_TODOTASK"
+
+        private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
     }
 }

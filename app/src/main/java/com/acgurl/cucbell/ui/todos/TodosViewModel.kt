@@ -7,11 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.data.db.TodoEntity
 import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.parsing.PortalAdminTodo
 import com.acgurl.cucbell.parsing.TodoUpload
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
+import com.acgurl.cucbell.sync.AdminTodoRepository
 import com.acgurl.cucbell.sync.TodoIngestor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -87,18 +90,42 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = TodosUiState(),
     )
 
+    /** 行政待办为独立只读分区，不参与 Room 待办表与提醒档位计算。 */
+    val adminSnapshot: StateFlow<AdminTodoRepository.Snapshot> = AppGraph.adminTodoRepository.snapshot
+
+    init {
+        viewModelScope.launch {
+            AppGraph.adminTodoRepository.refreshIfStale()
+        }
+    }
+
     fun refresh(activityContext: Context?) {
         if (syncingState.value) return
         viewModelScope.launch {
             syncingState.value = true
+            val adminDeferred = async {
+                runCatching { AppGraph.adminTodoRepository.refreshIfStale(force = true) }.getOrNull()
+            }
             runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }
                 .onSuccess { report ->
-                    messageState.value = report.errorSummary ?: appString(R.string.ui_todos_005)
+                    val admin = adminDeferred.await()
+                    messageState.value = report.errorSummary
+                        ?: admin?.error?.let { appString(R.string.todos_admin_error, it) }
+                        ?: appString(R.string.ui_todos_005)
                 }
                 .onFailure { error ->
+                    adminDeferred.await()
                     messageState.value = appString(R.string.ui_home_040, error.message ?: appString(R.string.ui_academic_051))
                 }
             syncingState.value = false
+        }
+    }
+
+    /** 打开行政待办的学校页面（外部浏览器，遵循只读边界，不在 App 内调用写接口）。 */
+    fun openAdminTodo(todo: PortalAdminTodo, context: Context) {
+        val url = AppGraph.portalClient.resolveUrl(todo.url)
+        if (url == null || !openExternalUrl(context, url)) {
+            messageState.value = appString(R.string.todos_admin_open_failed)
         }
     }
 
