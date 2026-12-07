@@ -381,6 +381,26 @@
 - **请求**：`GET https://lib.cuc.edu.cn/bookBorrow.json?bookid={recCtrlId}`
 - **响应**：`{ result: { code: 0 }, data: [{ operateDate, bcount }] }`
 
+### 5.5 读者登录与我的借阅
+
+1. **读者登录（复用统一认证）**：
+   - 请求：`GET https://lib.cuc.edu.cn/caslogin.html`
+   - 携带 `sso.cuc.edu.cn` 的 `CASTGC` 与设备指纹 Cookie 后，CAS 依次跳转：
+     `sso.cuc.edu.cn/authserver/login?service=http%3A%2F%2Flib.cuc.edu.cn%2Fcaslogin.html`
+     → `http://lib.cuc.edu.cn/caslogin.html?ticket=ST-...`。
+   - 客户端需把回跳的明文 `http://` 升级为 `https://` 后再消费票据；成功后服务端在同一 `JSESSIONID` 上标记读者会话，最终落地 `reader-borrowinfo.html`。
+   - 若缺少 `CASTGC` 或 `MULTIFACTOR_BROWSER_FINGERPRINT`，CAS 会停在登录页或 `reAuthCheck`，需重新完成统一认证。
+2. **我的借阅**：
+   - 请求：`POST https://lib.cuc.edu.cn/reader-borrowinfo.json`，表单 `pageNo`、`pageSize`。
+   - 响应：`{ result: { code: 0, msg }, pageNo, totalPage, total, data[] }`。
+   - `data[]` 字段：`recCtrlId`、`title`、`isn`、`bookBarcode`、`bookSearchNo`、`depName`、`statusDesc`、`mydate`（应还日期）、`guoqi`（大于 0 表示已过期）。
+3. **借阅历史**：`POST /reader-history.json`，参数与响应结构同上。
+
+> [!IMPORTANT]
+> `lib.cuc.edu.cn` 的检索页与 JSON 接口均受 WAF 人机检测保护（响应含 `wengine-auth` / `lds-roller` / `真人检测中`）。原生客户端无法自行完成挑战：Android 端先由**前台可见**的 WebView 加载 `https://lib.cuc.edu.cn/`，等待 `wengine_new_ticket` 与 `JSESSIONID` 落盘后导入 CookieStore，再发起原生请求。实测挑战页停在后台标签时不会自行完成，必须让页面处于前台（App 内以全屏 Dialog 承载）。读者登录票据同样由原生 OkHttp 换取，不依赖 WebView 重放 CAS。
+>
+> Android 源码：[OpacClient.kt](../app/src/main/java/com/acgurl/cucbell/net/OpacClient.kt)、[OpacNormalizer.kt](../app/src/main/java/com/acgurl/cucbell/parsing/OpacNormalizer.kt)、[OpacVerifyDialog.kt](../app/src/main/java/com/acgurl/cucbell/ui/campus/OpacVerifyDialog.kt)、[OpacTab.kt](../app/src/main/java/com/acgurl/cucbell/ui/campus/OpacTab.kt)。
+
 ---
 
 ## 六、图书馆座位预约系统
@@ -457,6 +477,9 @@
 
 > [!NOTE]
 > 空间接口中的所有时间段字段（`openTime`、`closeTime`、`disableTime`、`startMinute`、`endMinute`、`begin`、`end`）均为距离当日 `00:00` 的**分钟整数**（如 `1440` 表示 `24:00`）。空间预约 `status` 枚举：`-4` 失约不计违约、`-3` 失约、`-2` 审核未通过、`-1` 取消、`0` 预约成功、`1` 待审核、`2` 已结束、`3` 已完成、`4` 使用中、`5` 暂离。
+
+> [!NOTE]
+> 2026-12 实测：`rc.cuc.edu.cn` 校外访问会先 302 到 `ng1.cuc.edu.cn/wengine-auth` 网关；App 内需复用统一认证/WebVPN 会话。
 
 ---
 

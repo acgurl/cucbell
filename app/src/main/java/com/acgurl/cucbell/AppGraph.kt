@@ -21,6 +21,7 @@ import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LibrarySeatClient
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.MessageClient
+import com.acgurl.cucbell.net.OpacClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.SessionGuard
 import com.acgurl.cucbell.net.UpstreamHttp
@@ -75,6 +76,8 @@ object AppGraph {
     lateinit var libraryClient: LibraryClient
         private set
     lateinit var librarySeatClient: LibrarySeatClient
+        private set
+    lateinit var opacClient: OpacClient
         private set
     lateinit var classroomClient: ClassroomClient
         private set
@@ -149,6 +152,7 @@ object AppGraph {
             identityQrCodeClient = IdentityQrCodeClient(businessClient)
             libraryClient = LibraryClient(publicClient)
             librarySeatClient = LibrarySeatClient(businessClient, cookieStore = cookieStore)
+            opacClient = OpacClient(businessClient, cookieStore = cookieStore)
             classroomClient = ClassroomClient(businessClient, cookieStore = cookieStore)
             activityClient = ActivityClient(businessClient, cookieStore = cookieStore)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)

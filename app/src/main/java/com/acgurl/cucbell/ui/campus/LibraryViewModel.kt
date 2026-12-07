@@ -30,6 +30,7 @@ enum class LibraryTab {
     NEWS,
     DATABASES,
     SEATS,
+    BOOKS,
 }
 
 sealed interface DatabaseDetailLoadState {

@@ -500,6 +500,57 @@
     <string name="ui_library_045">加载更多座位预约记录失败：%1$s</string>
     <string name="ui_library_046">未找到可用的浏览器打开链接</string>
 
+    <!-- opac -->
+    <string name="ui_opac_001">馆藏</string>
+    <string name="ui_opac_002">馆藏检索</string>
+    <string name="ui_opac_003">检索纸本图书与期刊</string>
+    <string name="ui_opac_004">输入书名、作者、ISBN 或主题词</string>
+    <string name="ui_opac_005">全部</string>
+    <string name="ui_opac_006">题名</string>
+    <string name="ui_opac_007">作者</string>
+    <string name="ui_opac_008">ISBN</string>
+    <string name="ui_opac_009">检索</string>
+    <string name="ui_opac_010">检索图书馆纸本馆藏，结果实时来自图书馆系统</string>
+    <string name="ui_opac_011">请输入检索关键词</string>
+    <string name="ui_opac_012">没有找到相关馆藏</string>
+    <string name="ui_opac_013">可尝试更换关键词或检索字段</string>
+    <string name="ui_opac_014">找到 %1$d 条结果</string>
+    <string name="ui_opac_015">馆藏 %1$d · 可借 %2$d</string>
+    <string name="ui_opac_016">加载更多</string>
+    <string name="ui_opac_017">馆藏明细</string>
+    <string name="ui_opac_018">暂无馆藏信息</string>
+    <string name="ui_opac_019">我的借阅</string>
+    <string name="ui_opac_020">查看在借图书与应还日期</string>
+    <string name="ui_opac_021">查看</string>
+    <string name="ui_opac_022">当前没有在借图书</string>
+    <string name="ui_opac_023">应还 %1$s</string>
+    <string name="ui_opac_024">已过期</string>
+    <string name="ui_opac_025">我的借阅需要先完成图书馆验证</string>
+    <string name="ui_opac_026">正在连接图书馆…</string>
+    <string name="ui_opac_027">正在通过图书馆人机检测，首次约需 10 秒</string>
+    <string name="ui_opac_028">请完成统一认证登录</string>
+    <string name="ui_opac_029">我已完成验证</string>
+    <string name="ui_opac_030">取消</string>
+    <string name="ui_opac_031">验证未通过，请重试</string>
+    <string name="ui_opac_032">检索失败：%1$s</string>
+    <string name="ui_opac_033">借阅信息加载失败：%1$s</string>
+    <string name="ui_opac_034">馆藏详情加载失败：%1$s</string>
+    <string name="ui_opac_035">第 %1$d / %2$d 页</string>
+    <string name="ui_opac_036">图书馆验证</string>
+    <string name="ui_opac_037">正在载入图书馆页面…</string>
+    <string name="ui_opac_038">馆藏</string>
+    <string name="ui_opac_039">可借</string>
+    <string name="ui_opac_040">不可借</string>
+    <string name="ui_opac_041">查看图书馆网页</string>
+    <string name="ui_opac_042">未知错误</string>
+    <string name="ui_opac_043">图书条码：%1$s</string>
+    <string name="ui_opac_044">索书号：%1$s</string>
+    <string name="ui_opac_045">借阅 %1$d 次 · 收藏 %2$d 次</string>
+    <string name="ui_opac_046">资讯</string>
+    <string name="ui_opac_047">座位</string>
+    <string name="ui_opac_048">数据库</string>
+    <string name="ui_opac_049">刷新</string>
+
     <!-- library_news -->
     <string name="ui_library_news_001">新</string>
     <string name="ui_library_news_002">使用说明：%1$s</string>

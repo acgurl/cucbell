@@ -88,6 +88,8 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val opacViewModel: OpacViewModel = viewModel()
+    val opacState by opacViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Scaffold(
@@ -134,9 +136,10 @@ fun LibraryScreen(
                 item(key = "library_tabs") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val tabs = listOf(
-                            LibraryTab.NEWS to stringResource(R.string.ui_library_002),
-                            LibraryTab.SEATS to stringResource(R.string.ui_library_003),
-                            LibraryTab.DATABASES to stringResource(R.string.ui_library_004),
+                            LibraryTab.NEWS to stringResource(R.string.ui_opac_046),
+                            LibraryTab.SEATS to stringResource(R.string.ui_opac_047),
+                            LibraryTab.DATABASES to stringResource(R.string.ui_opac_048),
+                            LibraryTab.BOOKS to stringResource(R.string.ui_opac_001),
                         )
                         tabs.forEachIndexed { index, (tab, label) ->
                             SegmentedButton(
@@ -236,6 +239,17 @@ fun LibraryScreen(
                             )
                         }
                     }
+                } else if (state.activeTab == LibraryTab.BOOKS) {
+                    opacItems(
+                        state = opacState,
+                        onQueryChange = opacViewModel::updateQuery,
+                        onSearchTypeChange = opacViewModel::selectSearchType,
+                        onSearch = opacViewModel::submitSearch,
+                        onLoadMore = opacViewModel::loadMore,
+                        onLoadBorrow = opacViewModel::loadBorrow,
+                        onOpenDetail = opacViewModel::openDetail,
+                        onClearStatus = opacViewModel::clearStatusMessage,
+                    )
                 } else {
                     when (val seatState = state.seatRecordsState) {
                         is SeatRecordsLoadState.Idle -> item(key = "seat_loading") {
@@ -335,6 +349,21 @@ fun LibraryScreen(
             loadState = state.detailLoadState,
             onOpenUrl = { url -> viewModel.openUrl(url, context) },
             onDismiss = viewModel::closeDatabaseDetail,
+        )
+    }
+
+    opacState.detailRecCtrlId?.let { recCtrlId ->
+        OpacBookDetailSheet(
+            recCtrlId = recCtrlId,
+            loadState = opacState,
+            onDismiss = opacViewModel::closeDetail,
+        )
+    }
+
+    if (opacState.verificationRequired) {
+        OpacVerifyDialog(
+            onVerified = opacViewModel::onVerified,
+            onDismiss = opacViewModel::cancelVerification,
         )
     }
 }

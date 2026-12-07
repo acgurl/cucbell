@@ -128,6 +128,9 @@ sealed class UpstreamException(message: String, cause: Throwable? = null) : Exce
     /** 会话失效（需前台 WebView 续期或重新登录，设计 §4.3/D12）。 */
     class SessionExpired(message: String = "会话已过期，请续期或重新登录") : UpstreamException(message)
 
+    /** 图书馆 OPAC 的 WAF 人机检测：需由前台 WebView 完成一次挑战并导出 Cookie。 */
+    class OpacVerificationRequired(message: String = "需要先通过图书馆人机检测") : UpstreamException(message)
+
     /** 校园网自助平台独立会话未登录或过期（不影响 CAS，仅需校园网登录）。 */
     open class InetAuthRequired(message: String = "校园网自助平台未登录或会话已过期") : UpstreamException(message)
 
