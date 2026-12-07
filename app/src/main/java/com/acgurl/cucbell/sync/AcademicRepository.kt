@@ -74,6 +74,10 @@ class AcademicRepository(
     @Volatile
     private var loaded = false
 
+    /** 最近一次成功写入的完整 JSON，避免内容未变化的整快照写。 */
+    @Volatile
+    private var lastPersistedJson: String? = null
+
     private val _snapshot = MutableStateFlow(AcademicSnapshot())
     val snapshot: StateFlow<AcademicSnapshot> = _snapshot.asStateFlow()
 
@@ -85,7 +89,10 @@ class AcademicRepository(
                 val raw = persistence.load()
                 if (!raw.isNullOrBlank()) {
                     runCatching { json.decodeFromString<AcademicSnapshot>(raw) }
-                        .onSuccess { _snapshot.value = it }
+                        .onSuccess {
+                            _snapshot.value = it
+                            lastPersistedJson = raw
+                        }
                 }
                 loaded = true
             }
@@ -376,6 +383,7 @@ class AcademicRepository(
             _snapshot.value = AcademicSnapshot()
             withContext(Dispatchers.IO) {
                 persistence.save("")
+                lastPersistedJson = ""
             }
             loaded = true
         }
@@ -385,8 +393,12 @@ class AcademicRepository(
         stateMutex.withLock {
             val next = transform(_snapshot.value)
             _snapshot.value = next
-            withContext(Dispatchers.IO) {
-                persistence.save(json.encodeToString(next))
+            val encoded = json.encodeToString(next)
+            if (encoded != lastPersistedJson) {
+                withContext(Dispatchers.IO) {
+                    persistence.save(encoded)
+                    lastPersistedJson = encoded
+                }
             }
         }
     }

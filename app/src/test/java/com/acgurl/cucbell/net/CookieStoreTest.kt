@@ -22,6 +22,11 @@ class CookieStoreTest {
         override suspend fun save(json: String) { saved = json }
     }
 
+    private class XorCipher : CookieStore.CipherProvider {
+        override fun encrypt(plaintext: ByteArray): ByteArray = plaintext.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+        override fun decrypt(ciphertext: ByteArray): ByteArray = encrypt(ciphertext)
+    }
+
     private fun store(): CookieStore = CookieStore(MemoryPersistence())
 
     private fun urlOf(url: String): HttpUrl = url.toHttpUrl()
@@ -67,6 +72,40 @@ class CookieStoreTest {
         store.importFromWebViewHeader(null, "sso.cuc.edu.cn")
         store.importFromWebViewHeader("", "sso.cuc.edu.cn")
         assertEquals(0, store.cookieCount())
+    }
+
+    @Test
+    fun `encrypted store round trips without plaintext on disk`() = runTest {
+        val persistence = MemoryPersistence()
+        val store = CookieStore(persistence, XorCipher())
+        store.importFromWebViewHeader("CASTGC=ST-abc", "sso.cuc.edu.cn")
+        store.flush()
+
+        assertFalse(persistence.saved.orEmpty().contains("CASTGC"))
+        assertFalse(persistence.saved.orEmpty().contains("ST-abc"))
+
+        val restored = CookieStore(persistence, XorCipher())
+        restored.ensureLoaded()
+        assertTrue(restored.hasCookie("sso.cuc.edu.cn", "CASTGC"))
+    }
+
+    @Test
+    fun `legacy plaintext cookie store migrates to encrypted format`() = runTest {
+        val persistence = MemoryPersistence()
+        CookieStore(persistence).apply {
+            importFromWebViewHeader("CASTGC=ST-abc", "sso.cuc.edu.cn")
+            flush()
+        }
+        assertTrue(persistence.saved.orEmpty().contains("CASTGC"))
+
+        val encrypted = CookieStore(persistence, XorCipher())
+        encrypted.ensureLoaded()
+        assertFalse(persistence.saved.orEmpty().contains("CASTGC"))
+        assertTrue(encrypted.hasCookie("sso.cuc.edu.cn", "CASTGC"))
+
+        val restored = CookieStore(persistence, XorCipher())
+        restored.ensureLoaded()
+        assertTrue(restored.hasCookie("sso.cuc.edu.cn", "CASTGC"))
     }
 
     @Test

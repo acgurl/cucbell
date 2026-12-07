@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +53,8 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -232,16 +235,27 @@ fun CucBellApp(
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                BellBottomBar(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // 宽屏（平板/折叠屏展开）用左侧 Rail，手机继续用底部栏；5 个入口保持一致。
+        val useNavigationRail = maxWidth >= 840.dp
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useNavigationRail && showBottomBar) {
+                BellNavRail(
                     currentRoute = currentRoute,
                     onSelect = { navController.navigateToTab(it) },
                 )
             }
-        },
-    ) { innerPadding ->
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                bottomBar = {
+                    if (showBottomBar && !useNavigationRail) {
+                        BellBottomBar(
+                            currentRoute = currentRoute,
+                            onSelect = { navController.navigateToTab(it) },
+                        )
+                    }
+                },
+            ) { innerPadding ->
         val bottomInsetOnly = PaddingValues(bottom = innerPadding.calculateBottomPadding())
         NavHost(
             navController = navController,
@@ -398,6 +412,8 @@ fun CucBellApp(
                 onExited = { splashVisible = false },
             )
         }
+            }
+        }
     }
 }
 
@@ -465,6 +481,37 @@ private fun NavGraphBuilder.detail(
 }
 
 /* ───────────────────────────── 底部导航 ───────────────────────────── */
+
+/**
+ * 宽屏导航：平板/折叠屏展开时把 5 个入口移到左侧 Rail，内容区获得完整宽度。
+ */
+@Composable
+internal fun BellNavRail(
+    currentRoute: String?,
+    onSelect: (String) -> Unit,
+) {
+    NavigationRail(
+        modifier = Modifier.fillMaxHeight(),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Spacer(modifier = Modifier.height(8.dp))
+        MAIN_TABS.forEach { tab ->
+            val selected = tab.route == currentRoute
+            NavigationRailItem(
+                selected = selected,
+                onClick = { onSelect(tab.route) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = null,
+                    )
+                },
+                label = { Text(text = stringResource(tab.labelRes)) },
+                alwaysShowLabel = true,
+            )
+        }
+    }
+}
 
 /**
  * 底部导航：5 个固定入口（首页 / 课表 / 待办 / 校园 / 设置）。

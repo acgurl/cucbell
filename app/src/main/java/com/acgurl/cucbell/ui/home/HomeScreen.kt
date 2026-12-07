@@ -498,7 +498,8 @@ internal fun HeroClassCard(
                             tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                         )
                         Text(
-                            text = focusEvent.room?.takeIf { it.isNotBlank() } ?: "地点待定",
+                            text = focusEvent.room?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.a11y_course_room_unknown),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
                         )

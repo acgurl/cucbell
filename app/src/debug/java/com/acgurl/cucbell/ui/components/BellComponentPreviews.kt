@@ -36,6 +36,14 @@ private fun BellComponentsDarkPreview() {
     }
 }
 
+@Preview(name = "Bell components · 200% font", showBackground = true, widthDp = 360, fontScale = 2f)
+@Composable
+private fun BellComponentsLargeFontPreview() {
+    CucBellTheme(dynamicColor = false) {
+        BellComponentGallery()
+    }
+}
+
 @Composable
 private fun BellComponentGallery() {
     Column(

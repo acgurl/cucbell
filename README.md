@@ -14,7 +14,7 @@
 本项目由个人开发维护，**与中国传媒大学及学校信息化部门无关**，未获其授权、认可或支持。
 
 - 仅用于同步与查询你本人有权访问的教务课表、畅课待办、校园码、校园卡、校园网及校园公告等只读数据；所有校园上游业务接口均不包含任何修改类写操作。
-- 统一身份认证通过系统 WebView 原生完成，应用**不保存统一认证账号密码**，仅在本地持久化会话 Cookie 与课程/待办/校园服务缓存。校园网自助平台作为独立系统，可选保存其账密，使用 Android Keystore（AES-256-GCM）加密后写入应用私有 DataStore。
+- 统一身份认证通过系统 WebView 原生完成，应用**不保存统一认证账号密码**，仅在本地持久化会话 Cookie 与课程/待办/校园服务缓存；会话 Cookie 与可选的校园网账密均使用 Android Keystore（AES-256-GCM）加密后写入应用私有 DataStore。
 - 请遵守学校信息系统管理规定与相关法律法规，不得用于批量采集、绕过权限或干扰服务等不当用途。
 
 ## 核心特性
@@ -37,7 +37,8 @@
   - **消息中心**：直连 `i.cuc.edu.cn/message_pocket_web` 查询学校推送给本人的消息、应用筛选与详情；
   - **校园网账号状态**：补齐无感知认证开关与绑定设备、认证日志、报停状态与报停记录；
   - **学籍信息**：直连 `bkjw.cuc.edu.cn` 的 `xjxxbg` 微应用，仅取白名单字段（不含身份证号、联系方式、照片）。
-- **Material 3 与 5 Tab 架构**：Jetpack Compose 单 Activity 5 Tab 架构（首页 / 课表 / 待办 / 校园 / 设置），抽离 `BellComponents` 共享组件库，支持 Android 动态取色（Dynamic Color）、浅/深色主题、Edge-to-Edge 全面屏与预测性返回手势。
+- **Material 3 与 5 Tab 架构**：Jetpack Compose 单 Activity 5 Tab 架构（首页 / 课表 / 待办 / 校园 / 设置），抽离 `BellComponents` 共享组件库，支持 Android 动态取色（Dynamic Color）、浅/深色主题、Edge-to-Edge 全面屏与预测性返回手势；手机使用底部导航，平板/折叠屏展开时自动切换左侧 NavigationRail。
+- **会话与隐私加固**：三域会话 Cookie 与可选的校园网账密均使用 Android Keystore（AES-256-GCM）加密后落盘；登录 WebView 仅放行 `*.cuc.edu.cn`，外部链接交由系统浏览器。
 
 ## 环境与系统要求
 
@@ -128,8 +129,8 @@ Windows PowerShell 可使用 `.\gradlew.bat testDebugUnitTest --no-daemon` 与 `
 │       │   ├── sync/         # 同步编排、Ingestor、CampusRepository 与 WorkManager 任务
 │       │   ├── ui/           # Compose 页面（登录/首页/课表/待办/校园服务/台账/设置）与 BellComponents
 │       │   └── util/         # 日期、日志与着陆页检测工具
-│       ├── test/             # 32 个 JVM 测试套件（211 项单元测试与脱敏后的原始/黄金夹具）
-│       └── androidTest/      # Compose UI 与冷启动冒烟仪器测试
+│       ├── test/             # 32 个 JVM 测试套件（213 项单元测试与脱敏后的原始/黄金夹具）
+│       └── androidTest/      # 3 项 Compose UI / 导航 / 冷启动冒烟仪器测试
 ├── docs/                     # 系统设计文档与上游接口规范
 ├── gradle/                   # Gradle Wrapper 与 Version Catalog
 └── scripts/                  # 隐私与敏感文件检测脚本

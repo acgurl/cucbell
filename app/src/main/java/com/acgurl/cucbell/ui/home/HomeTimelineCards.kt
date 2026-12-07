@@ -65,6 +65,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -152,6 +154,22 @@ internal fun TimelineCourseRow(
         else -> MaterialTheme.colorScheme.secondary
     }
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val statusLabel = stringResource(
+        when {
+            isOngoing -> R.string.a11y_course_ongoing
+            isFinished -> R.string.a11y_course_finished
+            else -> R.string.a11y_course_upcoming
+        },
+    )
+    val roomLabel = event.room?.takeIf { it.isNotBlank() } ?: stringResource(R.string.a11y_course_room_unknown)
+    val courseDescription = stringResource(
+        R.string.a11y_timeline_course,
+        event.startTime,
+        event.endTime,
+        event.displayName,
+        roomLabel,
+        statusLabel,
+    )
     // 只有正在上课的行才需要脉冲；否则当天每一行都会常驻一个 60fps 无限动画
     val pulseProgress = if (isOngoing) {
         val pulse = rememberInfiniteTransition(label = "timelinePulse")
@@ -171,7 +189,8 @@ internal fun TimelineCourseRow(
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .padding(horizontal = 16.dp)
-            .alpha(contentAlpha),
+            .alpha(contentAlpha)
+            .semantics(mergeDescendants = true) { contentDescription = courseDescription },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(

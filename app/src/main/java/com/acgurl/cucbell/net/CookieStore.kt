@@ -16,6 +16,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 
 /**
  * CookieStore（v2.0 §4.2 核心组件）：WebView 三域 Cookie 的全量继承者与唯一 CookieJar。
@@ -27,12 +29,21 @@ import okhttp3.HttpUrl
  * 3. `saveFromResponse` 正确使用 `cookie.persistent` 判断持久化并处理 `expiresAt <= now` 删除语义；
  * 4. `ensureLoaded()` 使用 [Mutex] 并发保护。
  */
-class CookieStore(private val persistence: Persistence) : CookieJar {
+class CookieStore(
+    private val persistence: Persistence,
+    private val cipher: CipherProvider? = null,
+) : CookieJar {
 
     /** 持久化抽象：App 用 DataStore，单测可换内存实现。 */
     interface Persistence {
         suspend fun load(): String?
         suspend fun save(json: String)
+    }
+
+    /** 落盘加密抽象；为 null 时保持明文（单测/旧数据兼容路径）。 */
+    interface CipherProvider {
+        fun encrypt(plaintext: ByteArray): ByteArray
+        fun decrypt(ciphertext: ByteArray): ByteArray
     }
 
     /** 持久化 Cookie 项（域 + 路径 + 有效期，对齐引擎 cookies.js 的存储语义）。 */
@@ -138,7 +149,7 @@ class CookieStore(private val persistence: Persistence) : CookieJar {
     suspend fun clear() {
         loadMutex.withLock {
             synchronized(cookies) { cookies.clear() }
-            persistence.save("[]")
+            persistence.save(encodeStored("[]"))
             loaded = true
         }
     }
@@ -150,17 +161,25 @@ class CookieStore(private val persistence: Persistence) : CookieJar {
             if (loaded) return@withLock
             val raw = persistence.load()
             if (!raw.isNullOrBlank()) {
-                runCatching { json.decodeFromString<List<StoredCookie>>(raw) }
-                    .onSuccess { list ->
-                        val now = System.currentTimeMillis()
-                        synchronized(cookies) {
-                            cookies.clear()
-                            cookies.addAll(
-                                list.filter { !isExpired(it, now) }
-                                    .map { it.copy(domain = it.domain.lowercase().removePrefix(".")) },
-                            )
+                // 旧版本以明文 JSON 落盘；解密失败时回退明文解析并在成功后自动迁移为加密格式。
+                val legacyPlaintext = cipher != null && raw.trimStart().startsWith("[")
+                val stored = decodeStored(raw)
+                if (stored != null) {
+                    runCatching { json.decodeFromString<List<StoredCookie>>(stored) }
+                        .onSuccess { list ->
+                            val now = System.currentTimeMillis()
+                            synchronized(cookies) {
+                                cookies.clear()
+                                cookies.addAll(
+                                    list.filter { !isExpired(it, now) }
+                                        .map { it.copy(domain = it.domain.lowercase().removePrefix(".")) },
+                                )
+                            }
+                            if (legacyPlaintext) {
+                                runCatching { persistence.save(encodeStored(stored)) }
+                            }
                         }
-                    }
+                }
             }
             loaded = true
         }
@@ -173,7 +192,29 @@ class CookieStore(private val persistence: Persistence) : CookieJar {
             cookies.removeAll { isExpired(it, now) }
             cookies.toList()
         }
-        persistence.save(json.encodeToString(snapshot))
+        persistence.save(encodeStored(json.encodeToString(snapshot)))
+    }
+
+    /**
+     * 加密落盘：Keystore 不可用时回退明文，避免因加密能力异常直接丢掉会话。
+     * 回退发生时下次 [ensureLoaded] 会把它当作旧明文并重新尝试加密。
+     */
+    private fun encodeStored(jsonText: String): String {
+        val cipher = cipher ?: return jsonText
+        return runCatching {
+            val bytes = cipher.encrypt(jsonText.toByteArray(StandardCharsets.UTF_8))
+            Base64.getEncoder().encodeToString(bytes)
+        }.getOrDefault(jsonText)
+    }
+
+    private fun decodeStored(raw: String): String? {
+        val cipher = cipher ?: return raw
+        val decrypted = runCatching {
+            val bytes = Base64.getDecoder().decode(raw)
+            String(cipher.decrypt(bytes), StandardCharsets.UTF_8)
+        }.getOrNull()
+        if (decrypted != null) return decrypted
+        return raw.takeIf { it.trimStart().startsWith("[") }
     }
 
     /**

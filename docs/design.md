@@ -282,7 +282,7 @@ com.acgurl.cucbell/
 
 ### 4.6 安全设计
 
-- **不保存统一认证账号密码**；校园网账密可选保存且经 Android Keystore 硬件加密；三域 Cookie 仅存 App 私有沙箱内 CookieStore（DataStore 文件），卸载即清除；
+- **不保存统一认证账号密码**；校园网账密可选保存且经 Android Keystore 硬件加密；三域 Cookie 经 Android Keystore（AES-256-GCM）加密后存于 App 私有沙箱内 CookieStore（DataStore 文件），卸载即清除；
 - WebView 仅在登录/续期时使用，登录后清理其 Cookie；
 - 全程只读接口（对齐上游只读声明），不产生任何上游写操作；
 - 无任何第三方 SDK、无数据外发（见 §9）；上游请求全部由 App 内 OkHttp 发起，行为对齐引擎 `http.js`（Chrome UA + zh-CN）；
@@ -570,7 +570,7 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 ### 9.2 隐私声明（设置页内呈现）
 
 - 应用不上传任何数据至第三方服务器；上游（`*.cuc.edu.cn`）请求全部由 App 内 OkHttp 直发，无任何中转；
-- 会话 Cookie（三域）由 CookieStore 保存于应用私有沙箱（DataStore 文件），卸载即清除；
+- 会话 Cookie（三域）由 CookieStore 加密保存于应用私有沙箱（Android Keystore AES-256-GCM + DataStore 文件），卸载即清除；
 - 对上游仅执行只读查询；自用场景下教师/学号等字段直接展示（无脱敏，见 §5.5 有意差异说明）。
 
 ---

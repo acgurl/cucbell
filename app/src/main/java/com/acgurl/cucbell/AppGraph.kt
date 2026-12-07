@@ -102,7 +102,10 @@ object AppGraph {
             val appContext = context.applicationContext
             database = AppDatabase.build(appContext)
             settingsRepository = SettingsRepository(appContext)
-            cookieStore = CookieStore(DataStoreCookiePersistence(appContext))
+            cookieStore = CookieStore(
+                persistence = DataStoreCookiePersistence(appContext),
+                cipher = AndroidKeystoreCipherProvider(keyAlias = "cucbell_session_cookies_v1"),
+            )
             inetCredentialStore = InetCredentialStore(
                 persistence = DataStoreInetCredentialPersistence(appContext),
                 cipher = AndroidKeystoreCipherProvider(),

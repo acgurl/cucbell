@@ -138,7 +138,7 @@ class InetCredentialStore(
  */
 class AndroidKeystoreCipherProvider(
     private val keyAlias: String = DEFAULT_KEY_ALIAS,
-) : InetCredentialStore.CipherProvider {
+) : InetCredentialStore.CipherProvider, CookieStore.CipherProvider {
 
     override fun encrypt(plaintext: ByteArray): ByteArray {
         return try {
