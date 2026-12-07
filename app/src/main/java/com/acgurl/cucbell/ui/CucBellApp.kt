@@ -155,6 +155,12 @@ fun CucBellApp(
     onConsumeDeepLinkTodo: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+    // 会话失效统一回到登录页并清空返回栈，避免续期后仍停留在已失效的二级页
+    val navigateToLogin: () -> Unit = {
+        navController.navigate(Routes.LOGIN) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in MAIN_TABS.map { it.route }
@@ -266,11 +272,7 @@ fun CucBellApp(
                     onOpenAcademic = { navController.navigate(Routes.CAMPUS_ACADEMIC) { launchSingleTop = true } },
                     onOpenLibrary = { navController.navigate(Routes.CAMPUS_LIBRARY) { launchSingleTop = true } },
                     onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) { launchSingleTop = true } },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             composable(Routes.TIMETABLE) {
@@ -282,11 +284,7 @@ fun CucBellApp(
                 TodosScreen(
                     deepLinkTodoId = deepLinkTodoId,
                     onConsumeDeepLinkTodo = onConsumeDeepLinkTodo,
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             composable(Routes.CAMPUS) {
@@ -301,31 +299,19 @@ fun CucBellApp(
                     onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) },
                     onOpenCourses = { navController.navigate(Routes.CAMPUS_COURSES) },
                     onOpenMessages = { navController.navigate(Routes.CAMPUS_MESSAGES) },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_EXAMS) {
                 ExamsScreen(
                     onBack = { navController.popBackStack() },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_ACADEMIC) {
                 AcademicScreen(
                     onBack = { navController.popBackStack() },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_LIBRARY) {
@@ -336,64 +322,40 @@ fun CucBellApp(
             detail(Routes.CAMPUS_CLASSROOMS) {
                 ClassroomsScreen(
                     onBack = { navController.popBackStack() },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_MESSAGES) {
                 MessagesScreen(
                     onBack = { navController.popBackStack() },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_COURSES) {
                 CoursesScreen(
                     onBack = { navController.popBackStack() },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_QR) {
                 CampusQrScreen(
                     onBack = { navController.popBackStack() },
                     onOpenCard = { navController.navigate(Routes.CAMPUS_CARD) { launchSingleTop = true } },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_CARD) {
                 CardScreen(
                     onBack = { navController.popBackStack() },
                     onOpenCampusQr = { navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true } },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             detail(Routes.CAMPUS_NET) {
                 InetScreen(
                     onBack = { navController.popBackStack() },
                     onOpenWebLogin = { navController.navigate(Routes.CAMPUS_NET_WEB_LOGIN) },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             composable(Routes.CAMPUS_NET_WEB_LOGIN) {
@@ -405,20 +367,12 @@ fun CucBellApp(
             detail(Routes.CAMPUS_NOTICES) {
                 NoticesScreen(
                     onBack = { navController.popBackStack() },
-                    onNeedsRenew = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onNeedsRenew = navigateToLogin,
                 )
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
-                    onLoggedOut = {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onLoggedOut = navigateToLogin,
                 )
             }
             detail(Routes.LEDGER) {

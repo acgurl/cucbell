@@ -279,15 +279,20 @@ class CookieStore(private val persistence: Persistence) : CookieJar {
     }
 }
 
+/**
+ * DataStore 委托必须挂在文件作用域：每个 [preferencesDataStore] 委托对应一个 DataStore 实例，
+ * 放在类里会随实例重复创建同文件 DataStore，触发 "multiple DataStores active" 崩溃。
+ */
+private val Context.cookieDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_cookies")
+
 /** DataStore 持久化实现（App 生产环境）。 */
 class DataStoreCookiePersistence(context: Context) : CookieStore.Persistence {
-    private val Context.cookieStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_cookies")
     private val appContext = context.applicationContext
     private val key = stringPreferencesKey("cookies_json")
 
-    override suspend fun load(): String? = appContext.cookieStore.data.first()[key]
+    override suspend fun load(): String? = appContext.cookieDataStore.data.first()[key]
 
     override suspend fun save(json: String) {
-        appContext.cookieStore.edit { prefs -> prefs[key] = json }
+        appContext.cookieDataStore.edit { prefs -> prefs[key] = json }
     }
 }

@@ -23,6 +23,7 @@ import com.acgurl.cucbell.parsing.normalizeTodos
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
 import com.acgurl.cucbell.util.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -168,6 +169,8 @@ class SyncCoordinator(
                         "教务同步成功 term=$termCode events=${eventEntities.size} courses=${courseEntities.size}",
                     )
                 } catch (e: Throwable) {
+                    // 协程取消不是同步失败：继续执行会把已取消的任务当成业务错误并写入误导性状态
+                    if (e is CancellationException) throw e
                     bkjwError = e
                     AppLog.w("Sync", "教务同步失败：${e.message}", e)
                 }
@@ -189,6 +192,7 @@ class SyncCoordinator(
                     todosOk = true
                     AppLog.i("Sync", "畅课同步成功 todos=${todoEntities.size}")
                 } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
                     lmsError = e
                     AppLog.w("Sync", "畅课同步失败：${e.message}", e)
                 }

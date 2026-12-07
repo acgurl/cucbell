@@ -21,14 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.LocalLibrary
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material3.Button
@@ -48,8 +45,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -65,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.components.BellDetailTopBar
+import com.acgurl.cucbell.ui.components.BellStatusBanner
 import com.acgurl.cucbell.parsing.LibraryDatabase
 import com.acgurl.cucbell.parsing.LibraryNewsItem
 import com.acgurl.cucbell.parsing.LibraryOverview
@@ -95,33 +92,10 @@ fun LibraryScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                        )
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.campus_library_title),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        state.updatedAt?.let { ts ->
-                            Text(
-                                text = "更新于 ${Dates.formatLocalDateTime(ts)}",
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
+            BellDetailTopBar(
+                title = stringResource(R.string.campus_library_title),
+                subtitle = state.updatedAt?.let { "更新于 ${Dates.formatLocalDateTime(it)}" },
+                onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.refreshing,
@@ -146,31 +120,10 @@ fun LibraryScreen(
             ) {
                 if (!state.statusMessage.isNullOrBlank()) {
                     item(key = "status_msg") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = state.statusMessage.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(onClick = viewModel::clearStatusMessage) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "关闭提示",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
+                        BellStatusBanner(
+                            message = state.statusMessage.orEmpty(),
+                            onDismiss = viewModel::clearStatusMessage,
+                        )
                     }
                 }
 

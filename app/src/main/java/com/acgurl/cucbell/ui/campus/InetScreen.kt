@@ -32,10 +32,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -82,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.components.BellRenewBanner
 import com.acgurl.cucbell.parsing.InetAuthLogItem
 import com.acgurl.cucbell.parsing.InetDetailLogItem
 import com.acgurl.cucbell.parsing.InetMacAuthData
@@ -394,30 +393,10 @@ private fun InetLoginContent(
     ) {
         if (state.casNeedsRenew) {
             item(key = "inet_cas_renew") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(imageVector = Icons.Default.Warning, contentDescription = null)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "校外访问校园网需先续期统一认证",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onNeedsRenew) {
-                            Text(stringResource(R.string.home_renew_action))
-                        }
-                    }
-                }
+                BellRenewBanner(
+                    onRenew = onNeedsRenew,
+                    message = "校外访问校园网需先续期统一认证",
+                )
             }
         }
 
@@ -736,30 +715,7 @@ private fun InetDashboardContent(
 
         if (state.casNeedsRenew) {
             item(key = "inet_dash_renew") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(imageVector = Icons.Default.Warning, contentDescription = null)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.home_renew_banner),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onNeedsRenew) {
-                            Text(stringResource(R.string.home_renew_action))
-                        }
-                    }
-                }
+                BellRenewBanner(onRenew = onNeedsRenew)
             }
         }
 

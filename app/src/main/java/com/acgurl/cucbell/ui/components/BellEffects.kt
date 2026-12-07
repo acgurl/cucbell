@@ -65,11 +65,15 @@ private object BellEntranceLedger {
 
     /** 返回 true 表示这是首次出现，需要播放入场。 */
     fun claim(key: String): Boolean = synchronized(played) {
-        if (played.size >= CAPACITY) {
-            val oldest = played.first()
-            played.remove(oldest)
+        // 已存在时刷新它在集合中的位置（LinkedHashSet 的 add 不会移动旧元素），
+        // 避免常用项在容量淘汰时被当成最旧条目清掉、下次回到列表又重播动画
+        if (played.remove(key)) {
+            played.add(key)
+            return@synchronized false
         }
+        if (played.size >= CAPACITY) played.remove(played.first())
         played.add(key)
+        true
     }
 }
 

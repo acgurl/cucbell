@@ -114,7 +114,7 @@ class SystemAlarmWriter(context: Context) : AlarmWriter {
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return false
         val triggerAt = plan.triggerEpochMillis()
         if (triggerAt <= System.currentTimeMillis()) return false
-        val pendingIntent = buildFallbackPendingIntent(plan.label, plan.dedupKey.hashCode())
+        val pendingIntent = buildFallbackPendingIntent(plan.label, fallbackRequestCode(plan.label))
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         AppLog.w("AlarmWriter", "无系统时钟 App，已降级注册 inexact 闹钟通知：${plan.label}")
         return true
@@ -122,9 +122,16 @@ class SystemAlarmWriter(context: Context) : AlarmWriter {
 
     private fun cancelFallbackAlarm(label: String) {
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
-        val pendingIntent = buildFallbackPendingIntent(label, label.hashCode())
+        val pendingIntent = buildFallbackPendingIntent(label, fallbackRequestCode(label))
         alarmManager.cancel(pendingIntent)
     }
+
+    /**
+     * 降级闹钟的 PendingIntent 身份由 (requestCode, Intent filter) 决定，Intent 只有组件、
+     * 不带 action/data，所以 requestCode 必须与写入时完全一致，否则 cancel 会落空并留下孤儿闹钟。
+     * 写入与取消统一以 label 取 requestCode；label 内含日期与课程，已足够区分窗口内各条早八闹钟。
+     */
+    private fun fallbackRequestCode(label: String): Int = label.hashCode()
 
     private fun buildFallbackPendingIntent(label: String, requestCode: Int): PendingIntent {
         val intent = Intent(appContext, FallbackAlarmReceiver::class.java).apply {

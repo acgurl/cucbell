@@ -9,7 +9,6 @@ import com.acgurl.cucbell.parsing.AcademicGroupProgress
 import com.acgurl.cucbell.parsing.AcademicNormalizer
 import com.acgurl.cucbell.parsing.AcademicProgress
 import com.acgurl.cucbell.parsing.GpaSummary
-import com.acgurl.cucbell.parsing.GradeItem
 import com.acgurl.cucbell.parsing.ProgramCourse
 import com.acgurl.cucbell.parsing.StudentStatus
 import com.acgurl.cucbell.parsing.TermGradeGroup

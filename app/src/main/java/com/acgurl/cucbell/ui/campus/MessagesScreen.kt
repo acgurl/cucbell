@@ -22,16 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.MarkEmailUnread
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -39,8 +36,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -50,12 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.components.BellDetailTopBar
+import com.acgurl.cucbell.ui.components.BellRenewBanner
 import com.acgurl.cucbell.parsing.MessageDetail
 import com.acgurl.cucbell.parsing.MessageItem
 import com.acgurl.cucbell.parsing.formatFileSize
@@ -81,33 +76,14 @@ fun MessagesScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                        )
-                    }
+            BellDetailTopBar(
+                title = "消息中心",
+                subtitle = if (state.total > 0) {
+                    "已加载 ${state.items.size} / 共 ${state.total} 条 · 未读 ${state.unreadCount}"
+                } else {
+                    null
                 },
-                title = {
-                    Column {
-                        Text(
-                            text = "消息中心",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        if (state.total > 0) {
-                            Text(
-                                text = "已加载 ${state.items.size} / 共 ${state.total} 条 · 未读 ${state.unreadCount}",
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
+                onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.loading,
@@ -132,30 +108,7 @@ fun MessagesScreen(
             ) {
                 if (state.casNeedsRenew) {
                     item(key = "messages_renew") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(imageVector = Icons.Default.Warning, contentDescription = null)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = stringResource(R.string.home_renew_banner),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = onNeedsRenew) {
-                                    Text(stringResource(R.string.home_renew_action))
-                                }
-                            }
-                        }
+                        BellRenewBanner(onRenew = onNeedsRenew)
                     }
                 }
 

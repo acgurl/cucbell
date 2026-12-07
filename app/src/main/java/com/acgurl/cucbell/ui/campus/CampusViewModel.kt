@@ -11,6 +11,7 @@ import com.acgurl.cucbell.parsing.NoticeItem
 import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.todos.openExternalUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -69,13 +70,19 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
-            repo.ensureLoaded()
-            academicRepo.ensureLoaded()
-            coroutineScope {
-                val campusJob = async { repo.refreshOverviewIfStale() }
-                val examsJob = async { academicRepo.refreshExamsIfStale() }
-                campusJob.await()
-                examsJob.await()
+            try {
+                repo.ensureLoaded()
+                academicRepo.ensureLoaded()
+                coroutineScope {
+                    val campusJob = async { repo.refreshOverviewIfStale() }
+                    val examsJob = async { academicRepo.refreshExamsIfStale() }
+                    campusJob.await()
+                    examsJob.await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 首屏自动刷新失败不应让页面初始化崩溃：缓存与各分区错误态仍可展示
             }
         }
     }

@@ -161,15 +161,17 @@ class LmsCourseRepository(
     }
 }
 
+/** DataStore 委托挂在文件作用域，避免多实例重复创建同文件 DataStore。 */
+private val Context.lmsCourseDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_lms_course_cache")
+
 class DataStoreLmsCoursePersistence(context: Context) : LmsCourseRepository.Persistence {
-    private val Context.lmsCourseStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_lms_course_cache")
     private val appContext = context.applicationContext
     private val key = stringPreferencesKey("lms_course_snapshot_json")
 
-    override suspend fun load(): String? = appContext.lmsCourseStore.data.first()[key]
+    override suspend fun load(): String? = appContext.lmsCourseDataStore.data.first()[key]
 
     override suspend fun save(json: String) {
-        appContext.lmsCourseStore.edit { prefs ->
+        appContext.lmsCourseDataStore.edit { prefs ->
             if (json.isEmpty()) {
                 prefs.remove(key)
             } else {

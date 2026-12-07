@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,14 +17,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -40,11 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,6 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.components.BellRenewBanner
+import com.acgurl.cucbell.ui.components.BellDetailTopBar
+import com.acgurl.cucbell.ui.components.BellStatusBanner
 import com.acgurl.cucbell.parsing.AcademicGroupProgress
 import com.acgurl.cucbell.parsing.AcademicProgress
 import com.acgurl.cucbell.parsing.GpaSummary
@@ -90,38 +84,14 @@ fun AcademicScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                        )
-                    }
-                },
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.campus_academic_title),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        val stamp = when (state.activeTab) {
-                            AcademicTab.GRADES -> state.gradesUpdatedAt
-                            AcademicTab.PROGRESS -> state.progressUpdatedAt
-                            AcademicTab.PROFILE -> state.studentStatusUpdatedAt
-                        }
-                        stamp?.let {
-                            Text(
-                                text = "更新于 ${Dates.formatLocalDateTime(it)}",
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
+            BellDetailTopBar(
+                title = stringResource(R.string.campus_academic_title),
+                subtitle = when (state.activeTab) {
+                    AcademicTab.GRADES -> state.gradesUpdatedAt
+                    AcademicTab.PROGRESS -> state.progressUpdatedAt
+                    AcademicTab.PROFILE -> state.studentStatusUpdatedAt
+                }?.let { "更新于 ${Dates.formatLocalDateTime(it)}" },
+                onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.refreshing,
@@ -146,63 +116,16 @@ fun AcademicScreen(
             ) {
                 if (state.casNeedsRenew) {
                     item(key = "renew_banner") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(imageVector = Icons.Default.Warning, contentDescription = null)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = stringResource(R.string.home_renew_banner),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(
-                                    onClick = onNeedsRenew,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text(text = stringResource(R.string.home_renew_action), fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
+                        BellRenewBanner(onRenew = onNeedsRenew)
                     }
                 }
 
                 if (!state.statusMessage.isNullOrBlank()) {
                     item(key = "status_msg") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = state.statusMessage.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(onClick = viewModel::clearStatusMessage) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "关闭提示",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
+                        BellStatusBanner(
+                            message = state.statusMessage.orEmpty(),
+                            onDismiss = viewModel::clearStatusMessage,
+                        )
                     }
                 }
 

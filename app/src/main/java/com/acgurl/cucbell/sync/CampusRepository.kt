@@ -197,7 +197,13 @@ class CampusRepository(
         val latest = maxOf(snap.cardUpdatedAt ?: 0L, snap.noticesUpdatedAt ?: 0L)
         val libraryFresh = snap.libraryUpdatedAt != null && now - snap.libraryUpdatedAt < thresholdMillis
         val needsBillFallback = snap.needsCardLedgerBackfill()
-        if (!needsBillFallback && libraryFresh && latest > 0L && now - latest < thresholdMillis) {
+        // 校园网有独立时间戳：卡/公告都新鲜时不能连带把过期的流量数据判为新鲜
+        val inetStale = snap.inetUpdatedAt?.let { now - it >= thresholdMillis }
+            ?: (snap.inetLoggedIn || cookieStore.hasDomainCookies(INET_HOST) ||
+                inetCredentialStore.hasSavedCredentials())
+        if (!needsBillFallback && libraryFresh && !inetStale &&
+            latest > 0L && now - latest < thresholdMillis
+        ) {
             return@withContext null
         }
         refreshOverview(force = false)
@@ -223,7 +229,7 @@ class CampusRepository(
                         inetCredentialStore.hasSavedCredentials()
                     )
 
-                val (cardErr, inetErr, noticesErr, libraryErr) = coroutineScope {
+                val errors = coroutineScope {
                     val cardJob = if (hasSso) {
                         async { runCatching { refreshCardInternal(includeBills = true) }.exceptionOrNull() }
                     } else {
@@ -242,19 +248,19 @@ class CampusRepository(
                     val libraryJob = async {
                         runCatching { refreshLibraryOverviewInternal() }.exceptionOrNull()
                     }
-                    listOf(
-                        cardJob?.await(),
-                        inetJob?.await(),
-                        noticesJob?.await(),
-                        libraryJob.await(),
+                    OverviewErrors(
+                        card = cardJob?.await(),
+                        inet = inetJob?.await(),
+                        notices = noticesJob?.await(),
+                        library = libraryJob.await(),
                     )
-                }.let { Tuple4(it[0], it[1], it[2], it[3]) }
+                }
 
                 val report = OverviewRefreshReport(
-                    cardError = cardErr,
-                    inetError = inetErr,
-                    noticesError = noticesErr,
-                    libraryError = libraryErr,
+                    cardError = errors.card,
+                    inetError = errors.inet,
+                    noticesError = errors.notices,
+                    libraryError = errors.library,
                 )
                 updateSnapshot { current ->
                     current.copy(
@@ -267,7 +273,12 @@ class CampusRepository(
             }
         }
 
-    private data class Tuple4<T>(val a: T, val b: T, val c: T, val d: T)
+    private data class OverviewErrors(
+        val card: Throwable?,
+        val inet: Throwable?,
+        val notices: Throwable?,
+        val library: Throwable?,
+    )
 
     // ---- 校园卡 ----
 
@@ -1000,15 +1011,17 @@ class CampusRepository(
     }
 }
 
+/** DataStore 委托挂在文件作用域，避免多实例重复创建同文件 DataStore。 */
+private val Context.campusDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_campus_cache")
+
 class DataStoreCampusPersistence(context: Context) : CampusRepository.Persistence {
-    private val Context.campusStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_campus_cache")
     private val appContext = context.applicationContext
     private val key = stringPreferencesKey("campus_snapshot_json")
 
-    override suspend fun load(): String? = appContext.campusStore.data.first()[key]
+    override suspend fun load(): String? = appContext.campusDataStore.data.first()[key]
 
     override suspend fun save(json: String) {
-        appContext.campusStore.edit { prefs ->
+        appContext.campusDataStore.edit { prefs ->
             if (json.isEmpty()) {
                 prefs.remove(key)
             } else {

@@ -20,6 +20,7 @@ import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.todos.TodoDetailLoadState
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import com.acgurl.cucbell.util.Dates
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -120,13 +121,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            AppGraph.campusRepository.ensureLoaded()
-            AppGraph.academicRepository.ensureLoaded()
-            coroutineScope {
-                val campusJob = async { AppGraph.campusRepository.refreshOverviewIfStale() }
-                val examsJob = async { AppGraph.academicRepository.refreshExamsIfStale() }
-                campusJob.await()
-                examsJob.await()
+            try {
+                AppGraph.campusRepository.ensureLoaded()
+                AppGraph.academicRepository.ensureLoaded()
+                coroutineScope {
+                    val campusJob = async { AppGraph.campusRepository.refreshOverviewIfStale() }
+                    val examsJob = async { AppGraph.academicRepository.refreshExamsIfStale() }
+                    campusJob.await()
+                    examsJob.await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 首屏自动刷新失败不应导致首页崩溃：Room 缓存与错误横幅仍可用
             }
         }
     }

@@ -388,15 +388,17 @@ class AcademicRepository(
     }
 }
 
+/** DataStore 委托挂在文件作用域，避免多实例重复创建同文件 DataStore。 */
+private val Context.academicDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_academic_cache")
+
 class DataStoreAcademicPersistence(context: Context) : AcademicRepository.Persistence {
-    private val Context.academicStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_academic_cache")
     private val appContext = context.applicationContext
     private val key = stringPreferencesKey("academic_snapshot_json")
 
-    override suspend fun load(): String? = appContext.academicStore.data.first()[key]
+    override suspend fun load(): String? = appContext.academicDataStore.data.first()[key]
 
     override suspend fun save(json: String) {
-        appContext.academicStore.edit { prefs ->
+        appContext.academicDataStore.edit { prefs ->
             if (json.isEmpty()) {
                 prefs.remove(key)
             } else {
