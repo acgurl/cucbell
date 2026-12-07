@@ -91,18 +91,18 @@ internal fun CampusCompactToolsRow(
         AcademicNormalizer.computeGpaSummary(it)
     }
     val academicSubtitle = when {
-        gpaSummary?.gpa != null -> "GPA %.2f · %.0f 学分".format(Locale.US, gpaSummary.gpa, gpaSummary.earnedCredits)
-        academicSnapshot.progress != null -> "已修 %.0f / %.0f 学分".format(
+        gpaSummary?.gpa != null -> stringResource(R.string.ui_campus_026).format(Locale.US, gpaSummary.gpa, gpaSummary.earnedCredits)
+        academicSnapshot.progress != null -> stringResource(R.string.ui_campus_027).format(
             Locale.US,
             academicSnapshot.progress.completedCredits,
             academicSnapshot.progress.requiredCredits,
         )
-        else -> "查成绩与培养进度"
+        else -> stringResource(R.string.ui_campus_028)
     }
     val classroomSubtitle = if (snapshot.classroomBuildings.isNotEmpty()) {
-        "${snapshot.classroomBuildings.size} 个教室分区可查"
+        stringResource(R.string.ui_campus_029, snapshot.classroomBuildings.size)
     } else {
-        "按教学楼查空教室"
+        stringResource(R.string.ui_campus_030)
     }
 
     Column(
@@ -142,8 +142,8 @@ internal fun CampusCompactToolsRow(
         ) {
             CompactToolCard(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
-                title = "畅课课程",
-                subtitle = "成绩构成与公告",
+                title = stringResource(R.string.ui_campus_031),
+                subtitle = stringResource(R.string.ui_campus_032),
                 onClick = onOpenCourses,
                 modifier = Modifier
                     .weight(1f)
@@ -151,8 +151,8 @@ internal fun CampusCompactToolsRow(
             )
             CompactToolCard(
                 icon = Icons.Default.MarkEmailUnread,
-                title = "消息中心",
-                subtitle = "学校推送给你的消息",
+                title = stringResource(R.string.ui_campus_033),
+                subtitle = stringResource(R.string.ui_campus_034),
                 onClick = onOpenMessages,
                 modifier = Modifier
                     .weight(1f)
@@ -230,8 +230,8 @@ internal fun NoticePreviewCard(
         if (notices.isEmpty()) {
             BellEmptyState(
                 icon = Icons.Default.Campaign,
-                title = "暂无校园公告",
-                subtitle = "下拉刷新即可从 i.cuc.edu.cn 拉取最新通知",
+                title = stringResource(R.string.ui_campus_035),
+                subtitle = stringResource(R.string.ui_campus_036),
             )
         } else {
             Column {
@@ -268,7 +268,7 @@ internal fun NoticePreviewCard(
                             ) {
                                 if (item.pinned) {
                                     BellPill(
-                                        text = "置顶",
+                                        text = stringResource(R.string.ui_campus_037),
                                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                         leadingIcon = {
@@ -290,14 +290,14 @@ internal fun NoticePreviewCard(
                                 if (item.attachments.isNotEmpty()) {
                                     Icon(
                                         imageVector = Icons.Default.AttachFile,
-                                        contentDescription = "含附件",
+                                        contentDescription = stringResource(R.string.ui_campus_038),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(14.dp),
                                     )
                                 }
                             }
                             Text(
-                                text = item.title.orEmpty().ifBlank { "无标题公告" },
+                                text = item.title.orEmpty().ifBlank { stringResource(R.string.ui_campus_039) },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (!item.read) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 2,
@@ -352,17 +352,17 @@ internal fun CampusSyncFooterCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CampusStampColumn(
-                    label = "校园卡",
+                    label = stringResource(R.string.campus_card_title),
                     epoch = snapshot.cardUpdatedAt,
                     modifier = Modifier.weight(1f),
                 )
                 CampusStampColumn(
-                    label = "校园网",
+                    label = stringResource(R.string.ui_campus_040),
                     epoch = snapshot.inetUpdatedAt,
                     fallback = when {
-                        snapshot.inetLoggedIn -> "未刷新"
-                        hasSavedInetCredentials -> "待续期"
-                        else -> "未登录"
+                        snapshot.inetLoggedIn -> stringResource(R.string.ui_campus_041)
+                        hasSavedInetCredentials -> stringResource(R.string.ui_campus_009)
+                        else -> stringResource(R.string.ui_campus_010)
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -372,12 +372,12 @@ internal fun CampusSyncFooterCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CampusStampColumn(
-                    label = "校园公告",
+                    label = stringResource(R.string.campus_notices_title),
                     epoch = snapshot.noticesUpdatedAt,
                     modifier = Modifier.weight(1f),
                 )
                 CampusStampColumn(
-                    label = "图书馆与教务",
+                    label = stringResource(R.string.ui_campus_042),
                     epoch = libOrExamStamp,
                     modifier = Modifier.weight(1f),
                 )
@@ -389,7 +389,7 @@ internal fun CampusSyncFooterCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "最近异常：$err",
+                        text = stringResource(R.string.ui_campus_043, err),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -405,7 +405,7 @@ internal fun CampusStampColumn(
     label: String,
     epoch: Long?,
     modifier: Modifier = Modifier,
-    fallback: String = "未同步",
+    fallback: String = stringResource(R.string.ui_campus_044),
 ) {
     Column(
         modifier = modifier,

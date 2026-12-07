@@ -126,7 +126,7 @@ fun LedgerScreen(
                         )
                         if (state.entries.isNotEmpty()) {
                             Text(
-                                text = "已建 ${writtenEntries.size} · 待建 ${pendingEntries.size} · 历史 ${historyEntries.size}",
+                                text = stringResource(R.string.ui_ledger_001, writtenEntries.size, pendingEntries.size, historyEntries.size),
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -137,7 +137,7 @@ fun LedgerScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.ui_campus_qr_002),
                         )
                     }
                 },
@@ -200,14 +200,14 @@ fun LedgerScreen(
                     BellEmptyState(
                         icon = Icons.Default.Alarm,
                         title = stringResource(R.string.ledger_empty),
-                        subtitle = "同步课表后将自动规划未来窗口内的早八闹钟",
+                        subtitle = stringResource(R.string.ui_ledger_002),
                     )
                 }
             } else {
                 if (pendingEntries.isNotEmpty()) {
                     item(key = "header_pending", contentType = "header") {
                         BellSectionHeader(
-                            title = "待创建",
+                            title = stringResource(R.string.ui_ledger_003),
                             count = pendingEntries.size,
                             accentColor = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.padding(top = 6.dp),
@@ -232,7 +232,7 @@ fun LedgerScreen(
                 if (writtenEntries.isNotEmpty()) {
                     item(key = "header_written", contentType = "header") {
                         BellSectionHeader(
-                            title = "已写入系统时钟",
+                            title = stringResource(R.string.ui_ledger_004),
                             count = writtenEntries.size,
                             accentColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(top = 6.dp),
@@ -257,10 +257,10 @@ fun LedgerScreen(
                 if (historyEntries.isNotEmpty()) {
                     item(key = "header_history", contentType = "header") {
                         BellSectionHeader(
-                            title = "历史记录",
+                            title = stringResource(R.string.ui_ledger_005),
                             count = historyEntries.size,
                             accentColor = MaterialTheme.colorScheme.outline,
-                            actionLabel = if (historyExpanded) "收起" else "展开",
+                            actionLabel = if (historyExpanded) stringResource(R.string.ui_ledger_006) else stringResource(R.string.ui_ledger_007),
                             onAction = { historyExpanded = !historyExpanded },
                             modifier = Modifier.padding(top = 6.dp),
                         )
@@ -307,7 +307,7 @@ fun LedgerScreen(
                             Text(text = stringResource(R.string.ledger_dismiss_all))
                         }
                         Text(
-                            text = "清理操作会尝试向系统时钟发送解除请求并清空本地台账，部分厂商时钟需在系统时钟中手动核对。",
+                            text = stringResource(R.string.ui_ledger_008),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -321,8 +321,8 @@ fun LedgerScreen(
     if (showConfirmDismissAll) {
         AlertDialog(
             onDismissRequest = { showConfirmDismissAll = false },
-            title = { Text("清理全部 [CUC] 闹钟") },
-            text = { Text("将尝试向系统时钟发送解除请求并重置台账。部分手机厂商时钟可能不支持按标签批量解除，届时请点击「打开系统时钟」手动核对。") },
+            title = { Text(stringResource(R.string.ledger_dismiss_all)) },
+            text = { Text(stringResource(R.string.ui_ledger_009)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -330,12 +330,12 @@ fun LedgerScreen(
                         viewModel.dismissAllCuc(context)
                     },
                 ) {
-                    Text("确认清理", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.ui_ledger_010), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDismissAll = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.ui_inet_036))
                 }
             },
         )
@@ -356,9 +356,9 @@ private fun LedgerKpiRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BellKpiTile(
-            title = "待创建",
+            title = stringResource(R.string.ui_ledger_003),
             value = "$pendingCount",
-            subtitle = if (pendingCount > 0) "需手动确认" else "已全部同步",
+            subtitle = if (pendingCount > 0) stringResource(R.string.ui_ledger_011) else stringResource(R.string.ui_ledger_012),
             icon = Icons.Default.AlarmAdd,
             containerColor = if (pendingCount > 0) {
                 MaterialTheme.colorScheme.tertiaryContainer
@@ -380,9 +380,9 @@ private fun LedgerKpiRow(
                 .fillMaxHeight(),
         )
         BellKpiTile(
-            title = "已创建",
+            title = stringResource(R.string.ui_ledger_013),
             value = "$writtenCount",
-            subtitle = "时钟已生效",
+            subtitle = stringResource(R.string.ui_ledger_014),
             icon = Icons.Default.CheckCircle,
             containerColor = if (writtenCount > 0) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -400,9 +400,9 @@ private fun LedgerKpiRow(
                 .fillMaxHeight(),
         )
         BellKpiTile(
-            title = "已归档",
+            title = stringResource(R.string.ui_ledger_015),
             value = "$archivedCount",
-            subtitle = "过期或已解除",
+            subtitle = stringResource(R.string.ui_ledger_016),
             icon = Icons.Default.History,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -478,17 +478,17 @@ private fun LedgerEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val statusText = when (entry.status) {
-        AlarmLedgerEntity.STATUS_WRITTEN -> "已创建"
-        AlarmLedgerEntity.STATUS_PENDING -> "待创建"
-        AlarmLedgerEntity.STATUS_EXPIRED -> "已过期"
-        AlarmLedgerEntity.STATUS_DISMISSED -> "已解除"
+        AlarmLedgerEntity.STATUS_WRITTEN -> stringResource(R.string.ui_ledger_013)
+        AlarmLedgerEntity.STATUS_PENDING -> stringResource(R.string.ui_ledger_003)
+        AlarmLedgerEntity.STATUS_EXPIRED -> stringResource(R.string.todos_filter_overdue)
+        AlarmLedgerEntity.STATUS_DISMISSED -> stringResource(R.string.ui_ledger_017)
         else -> entry.status
     }
     val typeText = when (entry.type) {
-        AlarmLedgerEntity.TYPE_EARLY_EIGHT -> "滚动早八"
-        AlarmLedgerEntity.TYPE_WEEKLY_EARLY_EIGHT -> "每周循环"
-        AlarmLedgerEntity.TYPE_TODO_ALARM -> "重要待办"
-        AlarmLedgerEntity.TYPE_EXAM_ALARM -> "考前提醒"
+        AlarmLedgerEntity.TYPE_EARLY_EIGHT -> stringResource(R.string.ui_ledger_018)
+        AlarmLedgerEntity.TYPE_WEEKLY_EARLY_EIGHT -> stringResource(R.string.ui_ledger_019)
+        AlarmLedgerEntity.TYPE_TODO_ALARM -> stringResource(R.string.ui_ledger_020)
+        AlarmLedgerEntity.TYPE_EXAM_ALARM -> stringResource(R.string.ui_ledger_021)
         else -> entry.type
     }
 
@@ -549,7 +549,7 @@ private fun LedgerEntryCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "触发：${Dates.formatLocalDateTime(entry.triggerAtEpoch)}",
+                    text = stringResource(R.string.ui_ledger_022, Dates.formatLocalDateTime(entry.triggerAtEpoch)),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -565,12 +565,12 @@ private fun LedgerEntryCard(
                             onClick = onCreate,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         ) {
-                            Text("创建")
+                            Text(stringResource(R.string.ui_ledger_023))
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Default.AlarmOff,
-                                contentDescription = "跳过此闹钟",
+                                contentDescription = stringResource(R.string.ui_ledger_024),
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
@@ -583,7 +583,7 @@ private fun LedgerEntryCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.AlarmOff,
-                            contentDescription = "解除此闹钟",
+                            contentDescription = stringResource(R.string.ui_ledger_025),
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -596,7 +596,7 @@ private fun LedgerEntryCard(
                             onClick = onCreate,
                             modifier = Modifier.padding(end = 4.dp),
                         ) {
-                            Text("创建")
+                            Text(stringResource(R.string.ui_ledger_023))
                         }
                     }
                 }

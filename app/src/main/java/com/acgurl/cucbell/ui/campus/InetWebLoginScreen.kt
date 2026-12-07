@@ -77,6 +77,7 @@ fun InetWebLoginScreen(
     var canGoBack by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(0) }
     var exportStarted by remember { mutableStateOf(false) }
+    val notLoggedInMessage = stringResource(R.string.ui_inet_web_login_001)
 
     fun exportAndFinish() {
         if (exportStarted) return
@@ -107,7 +108,7 @@ fun InetWebLoginScreen(
                     if (err is CancellationException) throw err
                     exportStarted = false
                     working = false
-                    errorMessage = err.message ?: "未检测到校园网登录状态，请确认已进入首页后重试"
+                    errorMessage = err.message ?: notLoggedInMessage
                 }
         }
     }
@@ -156,7 +157,7 @@ fun InetWebLoginScreen(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "inet.cuc.edu.cn · 登录后自动导入会话",
+                            text = stringResource(R.string.ui_inet_web_login_002),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -166,7 +167,7 @@ fun InetWebLoginScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.ui_campus_qr_002),
                         )
                     }
                 },
@@ -174,7 +175,7 @@ fun InetWebLoginScreen(
                     IconButton(onClick = { webView?.loadUrl(InetClient.LOGIN_URL) }) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = "刷新页面",
+                            contentDescription = stringResource(R.string.login_reload),
                         )
                     }
                 },

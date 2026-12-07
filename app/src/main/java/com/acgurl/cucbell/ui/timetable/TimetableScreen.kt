@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,7 +88,6 @@ import com.acgurl.cucbell.ui.theme.courseBlockTone
 import com.acgurl.cucbell.util.Dates
 import java.time.LocalDate
 
-internal val WEEKDAY_HEADERS = listOf("一", "二", "三", "四", "五", "六", "日")
 internal val SLOT_HEIGHT: Dp = 56.dp
 internal val AXIS_WIDTH: Dp = 38.dp
 
@@ -150,17 +150,17 @@ fun TimetableScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "第 ${state.selectedWeek} 周",
+                                    text = stringResource(R.string.ui_courses_028, state.selectedWeek),
                                     style = MaterialTheme.typography.titleLarge.tabular(),
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "选择教学周",
+                                    contentDescription = stringResource(R.string.ui_timetable_001),
                                     modifier = Modifier.size(20.dp),
                                 )
                                 if (state.selectedWeek == state.currentWeek) {
                                     BellPill(
-                                        text = "本周",
+                                        text = stringResource(R.string.ui_timetable_002),
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     )
@@ -237,7 +237,7 @@ fun TimetableScreen(
                 BellEmptyState(
                     icon = Icons.Default.CalendarMonth,
                     title = stringResource(R.string.timetable_empty),
-                    subtitle = "请在首页下拉刷新以同步教务课表",
+                    subtitle = stringResource(R.string.ui_timetable_003),
                 )
             }
         } else {
@@ -266,7 +266,7 @@ fun TimetableScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = weekStartDate?.let { "${it.monthValue}月" } ?: "",
+                                    text = weekStartDate?.let { stringResource(R.string.ui_timetable_004, it.monthValue) } ?: "",
                                     style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Medium,
@@ -281,7 +281,7 @@ fun TimetableScreen(
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Text(
-                                        text = WEEKDAY_HEADERS[day - 1],
+                                        text = stringArrayResource(R.array.weekday_short)[day - 1],
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (isTodayCol) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isTodayCol) {
@@ -347,7 +347,7 @@ fun TimetableScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = "本周有 ${state.weekExams.size} 场考试 · 查看考场与座位",
+                                text = stringResource(R.string.ui_timetable_005, state.weekExams.size),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f),
@@ -415,8 +415,8 @@ fun TimetableScreen(
                         ) {
                             BellEmptyState(
                                 icon = Icons.Default.EventBusy,
-                                title = "本周暂无排课",
-                                subtitle = "可点击顶部周次切换其他教学周",
+                                title = stringResource(R.string.ui_timetable_006),
+                                subtitle = stringResource(R.string.ui_timetable_007),
                             )
                         }
                     }
@@ -463,7 +463,7 @@ internal fun UnscheduledCoursesSection(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BellSectionHeader(
-            title = "未排时间课程",
+            title = stringResource(R.string.ui_timetable_008),
             count = courses.size,
             accentColor = MaterialTheme.colorScheme.secondary,
         )
@@ -489,7 +489,7 @@ internal fun UnscheduledCoursesSection(
                             val meta = listOfNotNull(
                                 course.courseCode,
                                 course.teachers.takeIf { it.isNotEmpty() }?.joinToString("、"),
-                                course.hours?.let { "${it.toInt()} 学时" },
+                                course.hours?.let { stringResource(R.string.ui_timetable_009, it.toInt()) },
                             ).joinToString(" · ")
                             if (meta.isNotBlank()) {
                                 Text(
@@ -503,7 +503,7 @@ internal fun UnscheduledCoursesSection(
                         }
                         course.credits?.let { cr ->
                             BellPill(
-                                text = "$cr 学分",
+                                text = stringResource(R.string.ui_academic_024, cr),
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

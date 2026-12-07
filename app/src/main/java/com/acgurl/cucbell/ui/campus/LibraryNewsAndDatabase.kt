@@ -152,7 +152,7 @@ internal fun DatabaseRowCard(
                 )
                 if (db.isNew) {
                     BellPill(
-                        text = "新",
+                        text = stringResource(R.string.ui_library_news_001),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
@@ -264,7 +264,7 @@ internal fun DatabaseDetailSheet(
                     }
                     detail.instructions?.let { inst ->
                         Text(
-                            text = "使用说明：$inst",
+                            text = stringResource(R.string.ui_library_news_002, inst),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

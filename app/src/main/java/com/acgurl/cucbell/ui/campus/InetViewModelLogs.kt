@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 internal fun InetViewModel.loadDetailLogs(page: Int, append: Boolean) {
         logsJob?.cancel()
@@ -125,8 +127,8 @@ internal fun InetViewModel.loadAccountPages() {
                 loading = false,
             )
             val errMsg = listOfNotNull(
-                macAuth.exceptionOrNull()?.let { "无感知认证：" + (it.message ?: "加载失败") },
-                suspension.exceptionOrNull()?.let { "报停状态：" + (it.message ?: "加载失败") },
+                macAuth.exceptionOrNull()?.let { appString(R.string.ui_inet_view_model_logs_001) + (it.message ?: appString(R.string.ui_inet_view_model_logs_002)) },
+                suspension.exceptionOrNull()?.let { appString(R.string.ui_inet_view_model_logs_003) + (it.message ?: appString(R.string.ui_inet_view_model_logs_002)) },
             )
             if (errMsg.isNotEmpty()) {
                 errorState.value = errMsg.joinToString("；") to false
@@ -172,21 +174,21 @@ internal fun InetViewModel.handleInetFailure(err: Throwable, retryAction: Pendin
                 pendingAction = null
                 quickReauthState.value = null
                 forceFullLoginState.value = true
-                errorState.value = "${err.message ?: "自动续期失败"}（如已修改密码请重新登录）" to false
+                errorState.value = appString(R.string.ui_inet_view_model_logs_005, err.message ?: appString(R.string.ui_inet_view_model_logs_004)) to false
                 startLoginChallenge()
             }
             is UpstreamException.InetAuthRequired -> {
                 pendingAction = null
                 quickReauthState.value = null
                 forceFullLoginState.value = true
-                errorState.value = (err.message ?: "校园网会话已过期，请重新登录") to false
+                errorState.value = (err.message ?: appString(R.string.ui_inet_view_model_logs_006)) to false
                 startLoginChallenge()
             }
             is UpstreamException.SessionExpired -> {
-                errorState.value = (err.message ?: "统一认证已过期，请续期") to true
+                errorState.value = (err.message ?: appString(R.string.ui_inet_064)) to true
             }
             else -> {
-                errorState.value = (err.message ?: "校园网请求失败") to false
+                errorState.value = (err.message ?: appString(R.string.ui_inet_view_model_logs_007)) to false
             }
         }
     }

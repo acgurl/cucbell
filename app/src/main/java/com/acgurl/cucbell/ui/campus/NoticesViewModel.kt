@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 校园公告全页 ViewModel：栏目切换、关键词/未读筛选、分页加载与详情 Sheet。
@@ -185,7 +187,7 @@ class NoticesViewModel(application: Application) : AndroidViewModel(application)
         selectedNoticeState.value = item
         val id = item.id
         if (id.isNullOrBlank()) {
-            detailLoadState.value = NoticeDetailLoadState.Error("该公告缺少编号，无法加载详情")
+            detailLoadState.value = NoticeDetailLoadState.Error(appString(R.string.ui_campus_050))
             return
         }
         val cached = repo.cachedNoticeDetail(id)
@@ -211,14 +213,14 @@ class NoticesViewModel(application: Application) : AndroidViewModel(application)
     fun openAttachment(attachment: NoticeAttachment, context: Context) {
         val resolved = repo.resolvePortalUrl(attachment.url)
         if (resolved == null || !openExternalUrl(context, resolved)) {
-            errorState.value = "未能打开该附件链接" to false
+            errorState.value = appString(R.string.ui_campus_051) to false
         }
     }
 
     fun openNoticeInBrowser(item: NoticeItem, context: Context) {
         val url = repo.noticeWebUrl(item)
         if (!openExternalUrl(context, url)) {
-            errorState.value = "未找到可用的浏览器" to false
+            errorState.value = appString(R.string.ui_campus_052) to false
         }
     }
 
@@ -252,7 +254,7 @@ class NoticesViewModel(application: Application) : AndroidViewModel(application)
                     total = result.total,
                 )
             }.onFailure { err ->
-                errorState.value = (err.message ?: "公告加载失败") to (err is UpstreamException.SessionExpired)
+                errorState.value = (err.message ?: appString(R.string.ui_notices_009)) to (err is UpstreamException.SessionExpired)
             }
 
             loadingState.value = loadingState.value.copy(loading = false, loadingMore = false)
@@ -272,7 +274,7 @@ class NoticesViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure { err ->
                     if (selectedNoticeState.value?.id == noticeId) {
                         detailLoadState.value = NoticeDetailLoadState.Error(
-                            message = err.message ?: "加载公告详情失败",
+                            message = err.message ?: appString(R.string.ui_campus_053),
                             sessionExpired = err is UpstreamException.SessionExpired,
                         )
                     }

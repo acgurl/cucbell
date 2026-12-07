@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- UI 层枚举标签与列表资源（由 ui/** 硬编码文案收口） -->
+
+    <string name="inet_tab_overview">概览</string>
+    <string name="inet_tab_detail_logs">上网明细</string>
+    <string name="inet_tab_auth_logs">认证日志</string>
+    <string name="inet_tab_pay_logs">缴费记录</string>
+
+    <string name="card_range_7_days">近 7 天</string>
+    <string name="card_range_30_days">近 30 天</string>
+    <string name="card_range_this_month">本月</string>
+    <string name="card_range_6_months">近 6 个月</string>
+
+    <string name="todos_filter_all">全部</string>
+    <string name="todos_filter_active">未截止</string>
+    <string name="todos_filter_important">重要</string>
+    <string name="todos_filter_overdue">已过期</string>
+
+    <string name="home_date_label_full">%1$d月%2$d日 %3$s</string>
+
+    <string-array name="weekday_cn_full">
+        <item>周一</item>
+        <item>周二</item>
+        <item>周三</item>
+        <item>周四</item>
+        <item>周五</item>
+        <item>周六</item>
+        <item>周日</item>
+    </string-array>
+
+    <string-array name="weekday_short">
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+        <item>日</item>
+    </string-array>
+
+    <string-array name="campus_qr_usage_defaults">
+        <item>可用于学校大门、宿舍楼及图书馆门禁通行</item>
+        <item>可用于学校食堂消费</item>
+        <item>可用于校医院挂号就医</item>
+    </string-array>
+</resources>

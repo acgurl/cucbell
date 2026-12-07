@@ -510,7 +510,7 @@ fun BellStatusBanner(
             IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "关闭提示",
+                    contentDescription = stringResource(R.string.ui_bell_001),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(18.dp),
                 )
@@ -542,7 +542,7 @@ fun BellDetailTopBar(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = stringResource(R.string.ui_campus_qr_002),
                 )
             }
         },

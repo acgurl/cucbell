@@ -112,7 +112,7 @@ internal fun DetailLogRow(item: InetDetailLogItem) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = "${item.onlineAt ?: "--"} → ${item.offlineAt ?: "在线"}",
+                text = "${item.onlineAt ?: "--"} → ${item.offlineAt ?: stringResource(R.string.ui_inet_017)}",
                 style = MaterialTheme.typography.bodyMedium.tabular(),
                 fontWeight = FontWeight.Medium,
             )
@@ -159,7 +159,7 @@ internal fun PayLogRow(item: InetPayLogItem) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = item.type ?: "校园网缴费",
+                text = item.type ?: stringResource(R.string.ui_inet_018),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
@@ -241,7 +241,7 @@ internal fun AuthLogRow(item: InetAuthLogItem) {
 internal fun MacAuthSection(macAuth: InetMacAuthData) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BellSectionHeader(
-            title = "无感知认证",
+            title = stringResource(R.string.ui_inet_019),
             count = macAuth.devices.size.takeIf { it > 0 },
             accentColor = MaterialTheme.colorScheme.secondary,
         )
@@ -254,16 +254,16 @@ internal fun MacAuthSection(macAuth: InetMacAuthData) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "免认证上网",
+                        text = stringResource(R.string.ui_inet_020),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
                     BellPill(
                         text = when (macAuth.enabled) {
-                            true -> "已开启"
-                            false -> "已关闭"
-                            null -> "未知"
+                            true -> stringResource(R.string.ui_inet_021)
+                            false -> stringResource(R.string.ui_inet_022)
+                            null -> stringResource(R.string.ui_inet_023)
                         },
                         containerColor = if (macAuth.enabled == true) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -279,7 +279,7 @@ internal fun MacAuthSection(macAuth: InetMacAuthData) {
                 }
                 if (macAuth.devices.isEmpty()) {
                     Text(
-                        text = "尚未绑定设备",
+                        text = stringResource(R.string.ui_inet_024),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -303,7 +303,7 @@ internal fun MacAuthSection(macAuth: InetMacAuthData) {
                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Text(
-                                    text = dev.name ?: "未命名设备",
+                                    text = dev.name ?: stringResource(R.string.ui_inet_025),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -318,7 +318,7 @@ internal fun MacAuthSection(macAuth: InetMacAuthData) {
                             }
                             dev.locked?.let { locked ->
                                 BellPill(
-                                    text = if (locked) "已锁定" else "未锁定",
+                                    text = if (locked) stringResource(R.string.ui_inet_026) else stringResource(R.string.ui_inet_027),
                                     containerColor = if (locked) {
                                         MaterialTheme.colorScheme.errorContainer
                                     } else {
@@ -344,7 +344,7 @@ internal fun MacAuthSection(macAuth: InetMacAuthData) {
 internal fun SuspensionSection(suspension: InetSuspensionData) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BellSectionHeader(
-            title = "报停状态",
+            title = stringResource(R.string.ui_inet_028),
             count = suspension.records.size.takeIf { it > 0 },
             accentColor = MaterialTheme.colorScheme.tertiary,
         )
@@ -355,7 +355,7 @@ internal fun SuspensionSection(suspension: InetSuspensionData) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = suspension.status ?: "未获取到报停状态",
+                        text = suspension.status ?: stringResource(R.string.ui_inet_029),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -393,7 +393,7 @@ internal fun SuspensionSection(suspension: InetSuspensionData) {
                             )
                             record.duration?.let { duration ->
                                 Text(
-                                    text = "时长 $duration",
+                                    text = stringResource(R.string.ui_inet_030, duration),
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -456,6 +456,6 @@ internal fun LoadMoreButton(
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Text("加载更多（$loaded/$total）")
+        Text(stringResource(R.string.ui_card_008, loaded, total))
     }
 }

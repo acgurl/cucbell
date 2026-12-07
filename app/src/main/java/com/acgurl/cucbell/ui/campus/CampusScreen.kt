@@ -118,7 +118,7 @@ fun CampusScreen(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "教务 · 自习 · 校园码 · 生活服务",
+                            text = stringResource(R.string.ui_campus_001),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -205,7 +205,7 @@ fun CampusScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         BellSectionHeader(
-                            title = "最新校园公告",
+                            title = stringResource(R.string.ui_campus_002),
                             count = snap.noticesTotal.takeIf { it > 0 } ?: snap.latestNotices.size.takeIf { it > 0 },
                             accentColor = if (unreadCount > 0) {
                                 MaterialTheme.colorScheme.primary
@@ -228,7 +228,7 @@ fun CampusScreen(
                         modifier = Modifier.bellEntrance(index = 4, key = "campus_footer"),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        BellSectionHeader(title = "数据刷新状态")
+                        BellSectionHeader(title = stringResource(R.string.ui_campus_003))
                         CampusSyncFooterCard(
                             snapshot = snap,
                             academicSnapshot = academicSnap,
@@ -262,7 +262,7 @@ internal fun CampusQrHeroCard(
     val defaultScene = snapshot.identityQrInfo?.scenes?.firstOrNull { it.status == 1 }
         ?: snapshot.identityQrInfo?.scenes?.firstOrNull()
     val subtitle = defaultScene?.name?.takeIf { it.isNotBlank() }
-        ?: "门禁通行 · 食堂消费 · 校医院就医"
+        ?: stringResource(R.string.ui_campus_004)
 
     BellHeroSurface(
         modifier = modifier,
@@ -309,7 +309,7 @@ internal fun CampusQrHeroCard(
                 )
             }
             BellPill(
-                text = "出示",
+                text = stringResource(R.string.ui_campus_005),
                 containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -338,9 +338,9 @@ internal fun CampusBentoGrid(
     val cardValue = cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "--"
     val latestMonth = snapshot.cardBills?.months?.lastOrNull()
     val cardSubtitle = when {
-        cardAccount == null -> "点击查询余额与流水"
-        latestMonth != null -> "${cardAccount.status.label} · 本月 ¥${CardNormalizer.formatYuan(latestMonth.amount)}"
-        else -> "状态：${cardAccount.status.label} · 点击查看明细"
+        cardAccount == null -> stringResource(R.string.ui_campus_006)
+        latestMonth != null -> stringResource(R.string.ui_campus_007, cardAccount.status.label, CardNormalizer.formatYuan(latestMonth.amount))
+        else -> stringResource(R.string.ui_campus_008, cardAccount.status.label)
     }
 
     val inetHome = snapshot.inetHome
@@ -349,29 +349,29 @@ internal fun CampusBentoGrid(
     val inetValue = when {
         inetLoggedIn || inetCachedWithCreds ->
             inetHome.account.availableTraffic ?: snapshot.inetPackages?.remainingTraffic ?: "--"
-        hasSavedInetCredentials -> "待续期"
-        else -> "未登录"
+        hasSavedInetCredentials -> stringResource(R.string.ui_campus_009)
+        else -> stringResource(R.string.ui_campus_010)
     }
     val inetSubtitle = when {
         inetLoggedIn -> {
             val online = inetHome.account.onlineCount ?: inetHome.onlineDevices.size
-            val status = inetHome.account.status ?: "正常"
-            "$status · 在线 $online 台设备"
+            val status = inetHome.account.status ?: stringResource(R.string.ui_campus_011)
+            stringResource(R.string.ui_campus_012, status, online)
         }
-        inetCachedWithCreds -> "会话待续期 · 点击快速刷新"
-        hasSavedInetCredentials -> "点击验证并刷新流量"
-        else -> "点击登录查询流量"
+        inetCachedWithCreds -> stringResource(R.string.ui_campus_013)
+        hasSavedInetCredentials -> stringResource(R.string.ui_campus_014)
+        else -> stringResource(R.string.ui_campus_015)
     }
 
     val lib = snapshot.libraryOverview
     val libValue = lib?.occupancy?.let {
-        if (lib.occupancyEstimatedFromSeats) "约${it.current}人" else "${it.current}/${it.total}"
-    } ?: lib?.seats?.let { "余${it.remaining}座" }
+        if (lib.occupancyEstimatedFromSeats) stringResource(R.string.ui_campus_016, it.current) else "${it.current}/${it.total}"
+    } ?: lib?.seats?.let { stringResource(R.string.ui_campus_017, it.remaining) }
         ?: "--"
     val libSubtitle = buildList {
-        lib?.seats?.let { add("空座 ${it.remaining}") }
+        lib?.seats?.let { add(stringResource(R.string.ui_campus_018, it.remaining)) }
         lib?.avgTemperature?.takeIf { it.isNotBlank() }?.let { add("${it}°C") }
-    }.joinToString(" · ").ifBlank { "点击查看馆内人数与资讯" }
+    }.joinToString(" · ").ifBlank { stringResource(R.string.ui_campus_019) }
 
     val nowEpoch = System.currentTimeMillis()
     val examSnap = academicSnapshot.examSnapshot
@@ -379,9 +379,9 @@ internal fun CampusBentoGrid(
     val nearestExam = upcomingExams.firstOrNull()
     val examValue = when {
         examSnap == null -> "--"
-        upcomingExams.isNotEmpty() -> "${upcomingExams.size} 场待考"
-        examSnap.exams.isNotEmpty() -> "已全部结束"
-        else -> "暂无排考"
+        upcomingExams.isNotEmpty() -> stringResource(R.string.ui_campus_020, upcomingExams.size)
+        examSnap.exams.isNotEmpty() -> stringResource(R.string.ui_campus_021)
+        else -> stringResource(R.string.ui_campus_022)
     }
     val examSubtitle = when {
         nearestExam != null -> {
@@ -389,8 +389,8 @@ internal fun CampusBentoGrid(
                 .joinToString(" ")
             if (timeDesc.isNotBlank()) "${nearestExam.courseName} · $timeDesc" else nearestExam.courseName
         }
-        examSnap != null && examSnap.unscheduledCount > 0 -> "未排考 ${examSnap.unscheduledCount} 门 · 点击查看"
-        else -> "点击查看考场与座位号"
+        examSnap != null && examSnap.unscheduledCount > 0 -> stringResource(R.string.ui_campus_023, examSnap.unscheduledCount)
+        else -> stringResource(R.string.ui_campus_024)
     }
 
     Column(
@@ -449,7 +449,7 @@ internal fun CampusBentoGrid(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BellKpiTile(
-                title = "图书馆",
+                title = stringResource(R.string.ui_campus_025),
                 value = libValue,
                 subtitle = libSubtitle,
                 icon = Icons.Default.LocalLibrary,
@@ -462,7 +462,7 @@ internal fun CampusBentoGrid(
                     .fillMaxHeight(),
             )
             BellKpiTile(
-                title = "考试安排",
+                title = stringResource(R.string.campus_exams_title),
                 value = examValue,
                 subtitle = examSubtitle,
                 icon = Icons.AutoMirrored.Filled.EventNote,

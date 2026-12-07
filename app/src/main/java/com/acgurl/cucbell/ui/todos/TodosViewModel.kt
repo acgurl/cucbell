@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 待办页 ViewModel（设计 §8.1 / M4）。
@@ -91,10 +93,10 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
             syncingState.value = true
             runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }
                 .onSuccess { report ->
-                    messageState.value = report.errorSummary ?: "待办同步完成"
+                    messageState.value = report.errorSummary ?: appString(R.string.ui_todos_005)
                 }
                 .onFailure { error ->
-                    messageState.value = "同步失败：${error.message ?: "未知错误"}"
+                    messageState.value = appString(R.string.ui_home_040, error.message ?: appString(R.string.ui_academic_051))
                 }
             syncingState.value = false
         }
@@ -118,12 +120,12 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
             }
             messageState.value = if (next) {
                 if (todoAlarmGrade) {
-                    "已标记重要并同步闹钟提醒"
+                    appString(R.string.ui_home_043)
                 } else {
-                    "已标记重要（可在设置中开启「重要待办闹钟级提醒」）"
+                    appString(R.string.ui_home_044)
                 }
             } else {
-                "已取消重要标记"
+                appString(R.string.ui_home_045)
             }
         }
     }
@@ -144,12 +146,12 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
             liveUpdatesEnabled = true,
         )
         messageState.value = when {
-            result.reason == "missing_post_notifications" -> "请先在系统设置中授予通知权限"
-            result.reason == "expired_or_no_deadline" -> "该待办已截止或无截止时间，无法弹出实况小窗"
-            !result.posted -> "弹出实况小窗失败，请检查系统通知设置"
-            result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出到系统灵动岛 / 实况小窗"
-            result.liveUpdateRequested -> "已弹出高优先级倒计时提醒（可在设置页开启系统实况通知权限）"
-            else -> "已弹出高优先级倒计时提醒"
+            result.reason == "missing_post_notifications" -> appString(R.string.ui_exams_026)
+            result.reason == "expired_or_no_deadline" -> appString(R.string.ui_home_048)
+            !result.posted -> appString(R.string.ui_exams_028)
+            result.liveUpdateRequested && result.systemPromotedAllowed -> appString(R.string.ui_home_049)
+            result.liveUpdateRequested -> appString(R.string.ui_home_050)
+            else -> appString(R.string.ui_home_051)
         }
     }
 
@@ -185,12 +187,12 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { AppGraph.todoDetailRepository.resolveUploadUrl(upload.id) }
                 .onSuccess { url ->
                     if (!openExternalUrl(context, url)) {
-                        messageState.value = "未找到可打开该附件的应用"
+                        messageState.value = appString(R.string.ui_home_046)
                     }
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    messageState.value = "打开附件失败：${error.message ?: "未知错误"}"
+                    messageState.value = appString(R.string.ui_home_047, error.message ?: appString(R.string.ui_academic_051))
                 }
             openingUploadIdState.value = null
         }
@@ -199,7 +201,7 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
     fun openTodoInBrowser(todo: TodoEntity, context: Context) {
         val url = AppGraph.todoDetailRepository.webUrl(todo)
         if (!openExternalUrl(context, url)) {
-            messageState.value = "未找到可用的浏览器"
+            messageState.value = appString(R.string.ui_campus_052)
         }
     }
 
@@ -218,7 +220,7 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
                     if (selectedTodoIdState.value == todo.id) {
                         val expired = error is UpstreamException.SessionExpired
                         detailLoadState.value = TodoDetailLoadState.Error(
-                            message = error.message ?: "加载待办详情失败",
+                            message = error.message ?: appString(R.string.ui_home_052),
                             sessionExpired = expired,
                         )
                     }

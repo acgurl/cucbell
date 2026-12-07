@@ -203,7 +203,7 @@ internal fun DayColumn(
                                     shape = RoundedCornerShape(4.dp),
                                 ) {
                                     Text(
-                                        text = "调",
+                                        text = stringResource(R.string.ui_home_033),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer,

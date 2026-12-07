@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 登录流（v2.0 §4.1 / §4.3，Cookie 全量继承）：
@@ -86,7 +88,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             }
             LandingDetector.isBkjwLanding(url) && !renewMode && !hopSent -> {
                 hopSent = true
-                _uiState.value = UiState.Working("正在建立畅课会话…")
+                _uiState.value = UiState.Working(appString(R.string.ui_login_003))
                 _hop.value = CasEndpoints.LMS_LOGIN_ENTRY_URL
                 scheduleHopFallback(activityContext)
             }
@@ -94,7 +96,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 exportAndSync(activityContext)
             }
             LandingDetector.isCoursesLoginPage(url) && !renewMode && !exportStarted -> {
-                _uiState.value = UiState.Working("畅课免密登录未完成，请在页面中完成登录…")
+                _uiState.value = UiState.Working(appString(R.string.ui_login_004))
             }
             renewMode && (LandingDetector.isBkjwLanding(url) || LandingDetector.isCoursesLanding(url)) -> {
                 exportAndSync(activityContext)
@@ -107,7 +109,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         hopFallbackJob = viewModelScope.launch {
             delay(HOP_FALLBACK_MILLIS)
             if (!exportStarted) {
-                AppLog.w("Login", "畅课跳访超时，走 OkHttp 自建兜底导出")
+                AppLog.w("Login", appString(R.string.ui_login_005))
                 exportAndSync(activityContext)
             }
         }
@@ -143,7 +145,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         if (exportStarted) return
         exportStarted = true
         hopFallbackJob?.cancel()
-        _uiState.value = UiState.Working("正在导入登录会话…")
+        _uiState.value = UiState.Working(appString(R.string.ui_login_006))
 
         viewModelScope.launch {
             val store = AppGraph.cookieStore
@@ -175,7 +177,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             if (!ssoOk || !bkjwOk) {
                 exportStarted = false
                 _uiState.value = UiState.Error(
-                    "未能导入登录会话（缺少统一认证 CASTGC 或教务 Cookie）。请确认已完成登录后点击「我已完成登录」重试。",
+                    appString(R.string.ui_login_007),
                 )
                 return@launch
             }
@@ -189,12 +191,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             AppGraph.classroomClient.clearSessionCache()
             AppGraph.librarySeatClient.clearSessionCache()
 
-            _uiState.value = UiState.Working("正在同步课表与待办…")
+            _uiState.value = UiState.Working(appString(R.string.ui_login_008))
             val report = runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }
             if (report.isFailure) {
                 val error = report.exceptionOrNull()
                 exportStarted = false
-                _uiState.value = UiState.Error("同步失败：${error?.message ?: "未知错误"}")
+                _uiState.value = UiState.Error(appString(R.string.ui_home_040, error?.message ?: appString(R.string.ui_academic_051)))
                 return@launch
             }
 
@@ -209,7 +211,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 store.flushSafely()
                 reloadSeq += 1
                 _reloadRequest.value = reloadSeq to CasEndpoints.CAS_LOGIN_URL
-                _uiState.value = UiState.Error("统一认证会话已过期，请重新输入账号密码登录")
+                _uiState.value = UiState.Error(appString(R.string.ui_login_009))
                 return@launch
             }
 

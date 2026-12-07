@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 enum class CourseTab {
     SCORES,
@@ -136,7 +138,7 @@ class CoursesViewModel(application: Application) : AndroidViewModel(application)
             statusMessageState.value = null
             runCatching { repo.refreshCourses() }
                 .onFailure { err ->
-                    statusMessageState.value = "课程列表：${err.message ?: "刷新失败"}"
+                    statusMessageState.value = appString(R.string.ui_courses_029, err.message ?: appString(R.string.ui_academic_047))
                 }
             refreshingState.value = false
         }
@@ -167,7 +169,7 @@ class CoursesViewModel(application: Application) : AndroidViewModel(application)
     fun openCourseInBrowser(course: LmsCourse, context: Context) {
         val url = course.url?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (!openExternalUrl(context, url)) {
-            statusMessageState.value = "未找到可用的浏览器打开课程主页"
+            statusMessageState.value = appString(R.string.ui_courses_030)
         }
     }
 
@@ -188,7 +190,7 @@ class CoursesViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure { err ->
                     if (selectedCourseState.value?.id == course.id) {
                         detailLoadState.value = CourseDetailLoadState.Error(
-                            message = err.message ?: "加载课程详情失败",
+                            message = err.message ?: appString(R.string.ui_courses_031),
                             sessionExpired = err is UpstreamException.SessionExpired,
                         )
                     }

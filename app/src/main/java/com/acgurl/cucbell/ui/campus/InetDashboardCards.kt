@@ -106,13 +106,13 @@ internal fun InetHeroCard(state: InetUiState) {
     val pkgSummary = state.packages
 
     val traffic = account?.availableTraffic ?: pkgSummary?.remainingTraffic ?: "--"
-    val status = account?.status ?: center?.accountStatus ?: "正常"
+    val status = account?.status ?: center?.accountStatus ?: stringResource(R.string.ui_campus_011)
     val onlineCount = account?.onlineCount ?: pkgSummary?.onlineCount ?: state.home?.onlineDevices?.size ?: 0
     val maxOnline = pkgSummary?.maxOnline
     val onlineLabel = if (maxOnline != null) {
-        "在线 $onlineCount / $maxOnline 台"
+        stringResource(R.string.ui_inet_dashboard_001, onlineCount, maxOnline)
     } else {
-        "在线 $onlineCount 台"
+        stringResource(R.string.ui_inet_dashboard_002, onlineCount)
     }
 
     BellHeroSurface(
@@ -139,7 +139,7 @@ internal fun InetHeroCard(state: InetUiState) {
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "校园网总可用流量",
+                        text = stringResource(R.string.ui_inet_dashboard_003),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -181,7 +181,7 @@ internal fun InetHeroCard(state: InetUiState) {
                 )
                 account?.macAuthEnabled?.let { enabled ->
                     BellPill(
-                        text = if (enabled) "无感知认证已开" else "无感知认证已关",
+                        text = if (enabled) stringResource(R.string.ui_inet_dashboard_004) else stringResource(R.string.ui_inet_dashboard_005),
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -195,7 +195,7 @@ internal fun InetHeroCard(state: InetUiState) {
                 }
                 center?.settlementDate?.let { date ->
                     BellPill(
-                        text = "结算日 $date",
+                        text = stringResource(R.string.ui_inet_dashboard_006, date),
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -219,12 +219,12 @@ internal fun InetProductCard(product: InetProduct) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = product.name ?: "校园网产品",
+                        text = product.name ?: stringResource(R.string.ui_inet_dashboard_007),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     val meta = listOfNotNull(
                         product.policy,
-                        product.settlementDate?.let { "结算日 $it" },
+                        product.settlementDate?.let { stringResource(R.string.ui_inet_dashboard_006, it) },
                     ).joinToString(" · ")
                     if (meta.isNotBlank()) {
                         Text(
@@ -236,7 +236,7 @@ internal fun InetProductCard(product: InetProduct) {
                 }
                 product.usedTraffic?.let { used ->
                     BellPill(
-                        text = "已用 $used",
+                        text = stringResource(R.string.ui_inet_dashboard_008, used),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -273,7 +273,7 @@ internal fun PackageProgressRow(pkg: InetPackageItem) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = pkg.name ?: "流量包",
+                text = pkg.name ?: stringResource(R.string.ui_inet_005),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -299,9 +299,9 @@ internal fun PackageProgressRow(pkg: InetPackageItem) {
             )
         }
         val sub = listOfNotNull(
-            pkg.expireAt?.let { "到期 $it" },
+            pkg.expireAt?.let { stringResource(R.string.ui_inet_006, it) },
             pkg.price,
-            pkg.percent?.let { "剩余 ${"%.1f".format(it)}%" },
+            pkg.percent?.let { stringResource(R.string.ui_inet_dashboard_009, "%.1f".format(it)) },
         ).joinToString(" · ")
         if (sub.isNotBlank()) {
             Text(
@@ -328,7 +328,7 @@ internal fun OnlineDeviceRow(device: InetOnlineDevice) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = device.remark?.takeIf { it.isNotBlank() } ?: device.ip ?: "在线设备",
+                text = device.remark?.takeIf { it.isNotBlank() } ?: device.ip ?: stringResource(R.string.ui_inet_dashboard_010),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
@@ -348,7 +348,7 @@ internal fun OnlineDeviceRow(device: InetOnlineDevice) {
             }
             device.onlineAt?.let {
                 Text(
-                    text = "上线：$it",
+                    text = stringResource(R.string.ui_inet_dashboard_011, it),
                     style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

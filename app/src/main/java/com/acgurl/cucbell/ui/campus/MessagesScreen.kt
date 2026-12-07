@@ -60,6 +60,8 @@ import com.acgurl.cucbell.ui.components.BellPill
 import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
+import androidx.compose.ui.res.stringResource
+import com.acgurl.cucbell.R
 
 /**
  * 消息中心全页：应用筛选 + 仅未读 + 分页列表 + 详情 Sheet（只读，不改变已读状态）。
@@ -77,9 +79,9 @@ fun MessagesScreen(
     Scaffold(
         topBar = {
             BellDetailTopBar(
-                title = "消息中心",
+                title = stringResource(R.string.ui_campus_033),
                 subtitle = if (state.total > 0) {
-                    "已加载 ${state.items.size} / 共 ${state.total} 条 · 未读 ${state.unreadCount}"
+                    stringResource(R.string.ui_messages_001, state.items.size, state.total, state.unreadCount)
                 } else {
                     null
                 },
@@ -87,7 +89,7 @@ fun MessagesScreen(
                 actions = {
                     BellRefreshAction(
                         refreshing = state.loading,
-                        contentDescription = "刷新消息",
+                        contentDescription = stringResource(R.string.ui_messages_002),
                         onClick = viewModel::refresh,
                     )
                 },
@@ -130,7 +132,7 @@ fun MessagesScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = viewModel::clearError) {
-                                    Text("知道了")
+                                    Text(stringResource(R.string.ui_card_002))
                                 }
                             }
                         }
@@ -143,14 +145,14 @@ fun MessagesScreen(
                             FilterChip(
                                 selected = state.unreadOnly,
                                 onClick = viewModel::toggleUnreadOnly,
-                                label = { Text("仅未读") },
+                                label = { Text(stringResource(R.string.ui_messages_003)) },
                             )
                         }
                         item(key = "app_all") {
                             FilterChip(
                                 selected = state.selectedAppId == null,
                                 onClick = { viewModel.selectApp(null) },
-                                label = { Text("全部应用") },
+                                label = { Text(stringResource(R.string.ui_messages_004)) },
                             )
                         }
                         items(
@@ -174,8 +176,8 @@ fun MessagesScreen(
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.MarkEmailUnread,
-                                title = if (state.unreadOnly) "暂无未读消息" else "暂无消息",
-                                subtitle = "可切换应用筛选或下拉刷新重试",
+                                title = if (state.unreadOnly) stringResource(R.string.ui_messages_005) else stringResource(R.string.ui_messages_006),
+                                subtitle = stringResource(R.string.ui_messages_007),
                             )
                         }
                     }
@@ -208,7 +210,7 @@ fun MessagesScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text("加载更多（${state.items.size}/${state.total}）")
+                            Text(stringResource(R.string.ui_card_008, state.items.size, state.total))
                         }
                     }
                 }
@@ -270,7 +272,7 @@ private fun MessageListCard(
                     )
                 }
                 Text(
-                    text = message.title.orEmpty().ifBlank { "无标题消息" },
+                    text = message.title.orEmpty().ifBlank { stringResource(R.string.ui_messages_008) },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (!message.read) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 2,
@@ -319,7 +321,7 @@ private fun MessageDetailSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = message.title.orEmpty().ifBlank { "无标题消息" },
+                text = message.title.orEmpty().ifBlank { stringResource(R.string.ui_messages_008) },
                 style = MaterialTheme.typography.titleLarge,
             )
             val meta = listOfNotNull(
@@ -361,7 +363,7 @@ private fun MessageDetailSheet(
                                     .fillMaxWidth()
                                     .height(48.dp),
                             ) {
-                                Text("续期统一身份认证")
+                                Text(stringResource(R.string.ui_courses_006))
                             }
                         }
                     }
@@ -386,7 +388,7 @@ private fun MessageDetailBody(
 ) {
     if (detail.channels.isNotEmpty()) {
         Text(
-            text = "发送渠道：${detail.channels.joinToString("、")}",
+            text = stringResource(R.string.ui_messages_009, detail.channels.joinToString("、")),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -423,7 +425,7 @@ private fun MessageDetailBody(
                 }
             }
             Text(
-                text = "附件需在消息中心网页下载",
+                text = stringResource(R.string.ui_messages_010),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -444,7 +446,7 @@ private fun MessageDetailBody(
                 modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(detail.urlDesc?.takeIf { it.isNotBlank() } ?: "在浏览器中打开")
+            Text(detail.urlDesc?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_messages_011))
         }
     }
 }

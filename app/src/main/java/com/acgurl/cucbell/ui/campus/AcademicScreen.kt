@@ -90,12 +90,12 @@ fun AcademicScreen(
                     AcademicTab.GRADES -> state.gradesUpdatedAt
                     AcademicTab.PROGRESS -> state.progressUpdatedAt
                     AcademicTab.PROFILE -> state.studentStatusUpdatedAt
-                }?.let { "更新于 ${Dates.formatLocalDateTime(it)}" },
+                }?.let { stringResource(R.string.ui_academic_001, Dates.formatLocalDateTime(it)) },
                 onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.refreshing,
-                        contentDescription = "刷新学业数据",
+                        contentDescription = stringResource(R.string.ui_academic_002),
                         onClick = viewModel::refresh,
                     )
                 },
@@ -132,9 +132,9 @@ fun AcademicScreen(
                 item(key = "segmented_tab") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val tabs = listOf(
-                            AcademicTab.GRADES to "成绩与 GPA",
-                            AcademicTab.PROGRESS to "学业进度",
-                            AcademicTab.PROFILE to "学籍信息",
+                            AcademicTab.GRADES to stringResource(R.string.ui_academic_003),
+                            AcademicTab.PROGRESS to stringResource(R.string.ui_academic_004),
+                            AcademicTab.PROFILE to stringResource(R.string.ui_academic_005),
                         )
                         tabs.forEachIndexed { index, (tab, label) ->
                             SegmentedButton(
@@ -156,7 +156,7 @@ fun AcademicScreen(
                             } else {
                                 state.overallSummary
                             },
-                            scopeLabel = state.selectedTerm ?: "全部学期累计",
+                            scopeLabel = state.selectedTerm ?: stringResource(R.string.ui_academic_006),
                         )
                     }
 
@@ -167,7 +167,7 @@ fun AcademicScreen(
                                     FilterChip(
                                         selected = state.selectedTerm == null,
                                         onClick = { viewModel.selectTerm(null) },
-                                        label = { Text("全部学期") },
+                                        label = { Text(stringResource(R.string.ui_academic_007)) },
                                     )
                                 }
                                 items(state.availableTerms, key = { it }) { term ->
@@ -185,12 +185,12 @@ fun AcademicScreen(
                         OutlinedTextField(
                             value = state.searchQuery,
                             onValueChange = viewModel::updateSearchQuery,
-                            placeholder = { Text("搜索课程名称或课程号") },
+                            placeholder = { Text(stringResource(R.string.ui_academic_008)) },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (state.searchQuery.isNotEmpty()) {
                                     IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "清除搜索")
+                                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.ui_academic_009))
                                     }
                                 }
                             },
@@ -205,8 +205,8 @@ fun AcademicScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.Default.School,
-                                    title = "暂无成绩记录",
-                                    subtitle = "下拉刷新即可从本科教务拉取全部成绩",
+                                    title = stringResource(R.string.ui_academic_010),
+                                    subtitle = stringResource(R.string.ui_academic_011),
                                 )
                             }
                         }
@@ -232,8 +232,8 @@ fun AcademicScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.Default.School,
-                                    title = if (state.refreshing) "正在拉取培养方案进度…" else "暂无学业完成情况",
-                                    subtitle = "下拉刷新即可查看各课组学分完成度",
+                                    title = if (state.refreshing) stringResource(R.string.ui_academic_012) else stringResource(R.string.ui_academic_013),
+                                    subtitle = stringResource(R.string.ui_academic_014),
                                 )
                             }
                         }
@@ -243,7 +243,7 @@ fun AcademicScreen(
                         }
                         item(key = "groups_hdr") {
                             BellSectionHeader(
-                                title = "培养方案课组（点击查看课程清单）",
+                                title = stringResource(R.string.ui_academic_015),
                                 count = progress.groups.size,
                                 accentColor = MaterialTheme.colorScheme.primary,
                             )
@@ -262,8 +262,8 @@ fun AcademicScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.Default.School,
-                                    title = if (state.refreshing) "正在拉取学籍信息…" else "暂无学籍信息",
-                                    subtitle = "下拉刷新即可从本科教务拉取学籍基本信息",
+                                    title = if (state.refreshing) stringResource(R.string.ui_academic_016) else stringResource(R.string.ui_academic_017),
+                                    subtitle = stringResource(R.string.ui_academic_018),
                                 )
                             }
                         }
@@ -304,7 +304,7 @@ private fun GpaHeroCard(summary: GpaSummary, scopeLabel: String) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
                 BellPill(
-                    text = "通过 ${summary.passedCount} / ${summary.courseCount} 门",
+                    text = stringResource(R.string.ui_academic_019, summary.passedCount, summary.courseCount),
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -314,17 +314,17 @@ private fun GpaHeroCard(summary: GpaSummary, scopeLabel: String) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 MetricCol(
-                    label = "加权绩点",
+                    label = stringResource(R.string.ui_academic_020),
                     value = summary.gpa?.let { "%.3f".format(Locale.US, it) } ?: "--",
                     modifier = Modifier.weight(1f),
                 )
                 MetricCol(
-                    label = "加权均分",
+                    label = stringResource(R.string.ui_academic_021),
                     value = summary.weightedAverageScore?.let { "%.1f".format(Locale.US, it) } ?: "--",
                     modifier = Modifier.weight(1f),
                 )
                 MetricCol(
-                    label = "已获学分",
+                    label = stringResource(R.string.ui_academic_022),
                     value = formatCredit(summary.earnedCredits),
                     modifier = Modifier.weight(1f),
                 )
@@ -387,14 +387,14 @@ private fun TermGradeListCard(grades: List<GradeItem>) {
                             )
                             if (item.isValid == false) {
                                 BellPill(
-                                    text = "无效",
+                                    text = stringResource(R.string.ui_academic_023),
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                         val meta = listOfNotNull(
-                            item.credits?.let { "${formatCredit(it)} 学分" },
+                            item.credits?.let { stringResource(R.string.ui_academic_024, formatCredit(it)) },
                             item.nature,
                             item.category,
                         ).joinToString(" · ")
@@ -417,7 +417,7 @@ private fun TermGradeListCard(grades: List<GradeItem>) {
                         )
                         item.gradePoint?.let { gp ->
                             Text(
-                                text = "绩点 ${"%.2f".format(Locale.US, gp)}",
+                                text = stringResource(R.string.ui_academic_025, "%.2f".format(Locale.US, gp)),
                                 style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -449,7 +449,7 @@ private fun ProgressHeroCard(progress: AcademicProgress) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = progress.programName ?: "培养方案完成情况",
+                text = progress.programName ?: stringResource(R.string.ui_academic_026),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -463,7 +463,7 @@ private fun ProgressHeroCard(progress: AcademicProgress) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "已修 / 要求学分",
+                    text = stringResource(R.string.ui_academic_027),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     modifier = Modifier.padding(bottom = 3.dp),
@@ -471,7 +471,7 @@ private fun ProgressHeroCard(progress: AcademicProgress) {
                 Spacer(modifier = Modifier.weight(1f))
                 if (progress.selectedCredits > 0.0) {
                     BellPill(
-                        text = "在修 ${formatCredit(progress.selectedCredits)}",
+                        text = stringResource(R.string.ui_academic_028, formatCredit(progress.selectedCredits)),
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -520,7 +520,7 @@ private fun GroupProgressCard(
                 )
                 if (group.passed) {
                     BellPill(
-                        text = "已通过",
+                        text = stringResource(R.string.ui_academic_029),
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         leadingIcon = {
@@ -534,7 +534,7 @@ private fun GroupProgressCard(
                 } else {
                     val remain = (group.requiredCredits - group.completedCredits).coerceAtLeast(0.0)
                     BellPill(
-                        text = "差 ${formatCredit(remain)} 学分",
+                        text = stringResource(R.string.ui_academic_030, formatCredit(remain)),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
@@ -554,14 +554,14 @@ private fun GroupProgressCard(
             ) {
                 val labels = listOfNotNull(group.groupTypeLabel, group.categoryLabel).joinToString(" · ")
                 Text(
-                    text = labels.ifBlank { "课组要求" },
+                    text = labels.ifBlank { stringResource(R.string.ui_academic_031) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val rightText = buildString {
-                    append("已修 ").append(formatCredit(group.completedCredits))
+                    append(stringResource(R.string.ui_academic_032)).append(formatCredit(group.completedCredits))
                     if (group.selectedCredits > 0.0) {
-                        append(" · 在修 ").append(formatCredit(group.selectedCredits))
+                        append(stringResource(R.string.ui_academic_033)).append(formatCredit(group.selectedCredits))
                     }
                     append(" / ").append(formatCredit(group.requiredCredits))
                 }
@@ -621,7 +621,7 @@ private fun GroupCoursesSheet(
                     if (loadState.courses.isEmpty()) {
                         BellEmptyState(
                             icon = Icons.Default.School,
-                            title = "该课组暂无具体课程列表",
+                            title = stringResource(R.string.ui_academic_034),
                         )
                     } else {
                         LazyColumn(
@@ -676,7 +676,7 @@ private fun ProgramCourseRow(course: ProgramCourse) {
             }
             course.credits?.let { cr ->
                 BellPill(
-                    text = "${formatCredit(cr)} 学分",
+                    text = stringResource(R.string.ui_academic_024, formatCredit(cr)),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -688,23 +688,23 @@ private fun ProgramCourseRow(course: ProgramCourse) {
 @Composable
 private fun StudentStatusCard(status: StudentStatus) {
     val rows = listOf(
-        "学号" to status.studentId,
-        "姓名" to status.name,
-        "院系" to status.college,
-        "专业" to status.major,
-        "班级" to status.className,
-        "年级" to status.grade,
-        "培养层次" to status.level,
-        "入学日期" to status.enrollDate,
-        "预计毕业" to status.expectedGraduationDate,
-        "校区" to status.campus,
-        "政治面貌" to status.politicalStatus,
+        stringResource(R.string.ui_academic_035) to status.studentId,
+        stringResource(R.string.ui_academic_036) to status.name,
+        stringResource(R.string.ui_academic_037) to status.college,
+        stringResource(R.string.ui_academic_038) to status.major,
+        stringResource(R.string.ui_academic_039) to status.className,
+        stringResource(R.string.ui_academic_040) to status.grade,
+        stringResource(R.string.ui_academic_041) to status.level,
+        stringResource(R.string.ui_academic_042) to status.enrollDate,
+        stringResource(R.string.ui_academic_043) to status.expectedGraduationDate,
+        stringResource(R.string.ui_academic_044) to status.campus,
+        stringResource(R.string.ui_academic_045) to status.politicalStatus,
     ).filter { (_, value) -> !value.isNullOrBlank() }
 
     BellCard {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             Text(
-                text = "学籍基本信息",
+                text = stringResource(R.string.ui_academic_046),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

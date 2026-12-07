@@ -100,7 +100,7 @@ fun CardScreen(
                         )
                         state.updatedAt?.let { ts ->
                             Text(
-                                text = "更新于 ${Dates.formatLocalDateTime(ts)}",
+                                text = stringResource(R.string.ui_academic_001, Dates.formatLocalDateTime(ts)),
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -111,7 +111,7 @@ fun CardScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.ui_campus_qr_002),
                         )
                     }
                 },
@@ -124,7 +124,7 @@ fun CardScreen(
                     }
                     BellRefreshAction(
                         refreshing = state.refreshing,
-                        contentDescription = "刷新校园卡",
+                        contentDescription = stringResource(R.string.ui_card_001),
                         onClick = { viewModel.refreshAll(forceAccount = true) },
                     )
                 },
@@ -167,7 +167,7 @@ fun CardScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = viewModel::clearError) {
-                                    Text("知道了")
+                                    Text(stringResource(R.string.ui_card_002))
                                 }
                             }
                         }
@@ -183,7 +183,7 @@ fun CardScreen(
                     item(key = "card_monthly_bills") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BellSectionHeader(
-                                title = "近 6 个月消费趋势",
+                                title = stringResource(R.string.ui_card_003),
                                 accentColor = MaterialTheme.colorScheme.primary,
                             )
                             CardMonthlyBillsChart(bills = bills)
@@ -193,7 +193,7 @@ fun CardScreen(
                     item(key = "card_monthly_bills_loading") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BellSectionHeader(
-                                title = "近 6 个月消费趋势",
+                                title = stringResource(R.string.ui_card_003),
                                 accentColor = MaterialTheme.colorScheme.primary,
                             )
                             BellCard {
@@ -210,7 +210,7 @@ fun CardScreen(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "正在拉取近 6 个月完整账单…",
+                                        text = stringResource(R.string.ui_card_004),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -223,7 +223,7 @@ fun CardScreen(
                 item(key = "card_tx_header") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BellSectionHeader(
-                            title = "交易流水",
+                            title = stringResource(R.string.ui_card_005),
                             count = state.total.takeIf { it > 0 },
                             accentColor = MaterialTheme.colorScheme.secondary,
                         )
@@ -241,7 +241,7 @@ fun CardScreen(
                                 FilterChip(
                                     selected = state.selectedRange == range,
                                     onClick = { viewModel.selectDateRange(range) },
-                                    label = { Text(range.label) },
+                                    label = { Text(stringResource(range.labelRes)) },
                                 )
                             }
                         }
@@ -291,8 +291,8 @@ fun CardScreen(
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                                title = "该条件下暂无交易记录",
-                                subtitle = "可切换上方交易类型或时间范围重试",
+                                title = stringResource(R.string.ui_card_006),
+                                subtitle = stringResource(R.string.ui_card_007),
                             )
                         }
                     }
@@ -330,7 +330,7 @@ fun CardScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text("加载更多（${state.transactions.size}/${state.total}）")
+                                Text(stringResource(R.string.ui_card_008, state.transactions.size, state.total))
                             }
                         }
                     }
@@ -363,12 +363,12 @@ private fun CardHeroSection(account: CardAccount?) {
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "当前校园卡余额",
+                        text = stringResource(R.string.ui_card_009),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
                 BellPill(
-                    text = account?.status?.label ?: "未获取",
+                    text = account?.status?.label ?: stringResource(R.string.ui_card_010),
                     containerColor = if (account?.status?.code == "1") {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -405,21 +405,21 @@ private fun CardHeroSection(account: CardAccount?) {
                     }
                     if (account.hasPhysicalCard) {
                         BellPill(
-                            text = "实体卡",
+                            text = stringResource(R.string.ui_card_011),
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                     if (account.hasVirtualCard) {
                         BellPill(
-                            text = "虚拟码",
+                            text = stringResource(R.string.ui_card_012),
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                     account.validUntil?.let {
                         BellPill(
-                            text = "有效期至 $it",
+                            text = stringResource(R.string.ui_card_013, it),
                             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -437,11 +437,11 @@ private fun CardMonthlyBillsChart(bills: CardBills) {
     val totalCount = bills.months.sumOf { it.count ?: 0 }
     val sourceLabel = when {
         bills.source == CardBills.SOURCE_TRANSACTIONS && totalCount > 0 ->
-            "按消费流水汇总 · 共 $totalCount 笔"
+            stringResource(R.string.ui_card_014, totalCount)
         bills.source == CardBills.SOURCE_TRANSACTIONS ->
-            "按消费流水汇总"
+            stringResource(R.string.ui_card_015)
         else ->
-            "月度账单统计"
+            stringResource(R.string.ui_card_016)
     }
     BellCard {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -456,7 +456,7 @@ private fun CardMonthlyBillsChart(bills: CardBills) {
                     val absAmount = abs(item.amount)
                     val ratio = (absAmount / maxAmount).toFloat().coerceIn(0.04f, 1f)
                     val isLatest = index == bills.months.lastIndex
-                    val shortMonth = item.month.substringAfterLast('-').trimStart('0').ifEmpty { item.month } + "月"
+                    val shortMonth = item.month.substringAfterLast('-').trimStart('0').ifEmpty { item.month } + stringResource(R.string.ui_card_017)
                     val amountLabel = when {
                         absAmount < 0.005 -> "0"
                         absAmount < 10.0 -> "%.1f".format(absAmount)
@@ -528,7 +528,7 @@ private fun CardMonthlyBillsChart(bills: CardBills) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "合计 ¥${CardNormalizer.formatYuan(totalAmount)}",
+                    text = stringResource(R.string.ui_card_018, CardNormalizer.formatYuan(totalAmount)),
                     style = MaterialTheme.typography.labelMedium.tabular(),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -560,7 +560,7 @@ private fun TransactionRow(tx: CardTransaction) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = tx.merchant?.takeIf { it.isNotBlank() } ?: tx.title ?: "校园卡交易",
+                text = tx.merchant?.takeIf { it.isNotBlank() } ?: tx.title ?: stringResource(R.string.ui_card_019),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -589,7 +589,7 @@ private fun TransactionRow(tx: CardTransaction) {
             )
             tx.balance?.let { bal ->
                 Text(
-                    text = "余额 ¥${CardNormalizer.formatYuan(bal)}",
+                    text = stringResource(R.string.ui_card_020, CardNormalizer.formatYuan(bal)),
                     style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

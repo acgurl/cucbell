@@ -89,12 +89,12 @@ fun ExamsScreen(
                 title = stringResource(R.string.campus_exams_title),
                 subtitle = snap?.examBatchName?.takeIf { it.isNotBlank() }
                     ?: state.selectedTermCode
-                    ?: "本科教务考试安排",
+                    ?: stringResource(R.string.ui_exams_001),
                 onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.refreshing,
-                        contentDescription = "刷新考试安排",
+                        contentDescription = stringResource(R.string.ui_exams_002),
                         onClick = { viewModel.refresh() },
                     )
                 },
@@ -157,11 +157,11 @@ fun ExamsScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             BellKpiTile(
-                                title = "已排考试",
+                                title = stringResource(R.string.ui_exams_003),
                                 value = "${snap.scheduledCount}",
                                 subtitle = nearest?.let {
-                                    "最近：${it.courseName}"
-                                } ?: "暂无待考场次",
+                                    stringResource(R.string.ui_exams_004, it.courseName)
+                                } ?: stringResource(R.string.ui_exams_005),
                                 icon = Icons.AutoMirrored.Filled.EventNote,
                                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -171,10 +171,10 @@ fun ExamsScreen(
                                     .fillMaxHeight(),
                             )
                             BellKpiTile(
-                                title = "未排考科目",
+                                title = stringResource(R.string.ui_exams_006),
                                 value = "${snap.unscheduledCount}",
                                 subtitle = nearest?.startAtEpoch?.let { Dates.formatRelativeRemaining(it, nowEpoch) }
-                                    ?: "以教务实时排考为准",
+                                    ?: stringResource(R.string.ui_exams_007),
                                 icon = Icons.Default.AccessTime,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -191,8 +191,8 @@ fun ExamsScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.AutoMirrored.Filled.EventNote,
-                                    title = "本学期暂无考试安排",
-                                    subtitle = "可切换上方学期或下拉刷新获取最新排考信息",
+                                    title = stringResource(R.string.ui_exams_008),
+                                    subtitle = stringResource(R.string.ui_exams_009),
                                 )
                             }
                         }
@@ -200,7 +200,7 @@ fun ExamsScreen(
                         if (snap.exams.isNotEmpty()) {
                             item(key = "scheduled_header") {
                                 BellSectionHeader(
-                                    title = "已排考场次",
+                                    title = stringResource(R.string.ui_exams_010),
                                     count = snap.exams.size,
                                     accentColor = MaterialTheme.colorScheme.primary,
                                 )
@@ -219,7 +219,7 @@ fun ExamsScreen(
                         if (snap.unscheduledExams.isNotEmpty()) {
                             item(key = "unscheduled_header") {
                                 BellSectionHeader(
-                                    title = "未安排考试任务",
+                                    title = stringResource(R.string.ui_exams_011),
                                     count = snap.unscheduledExams.size,
                                     accentColor = MaterialTheme.colorScheme.outline,
                                 )
@@ -234,8 +234,8 @@ fun ExamsScreen(
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.AutoMirrored.Filled.EventNote,
-                                title = "暂无考试缓存",
-                                subtitle = "下拉刷新即可从本科教务拉取考试安排",
+                                title = stringResource(R.string.ui_exams_012),
+                                subtitle = stringResource(R.string.ui_exams_013),
                             )
                         }
                     }
@@ -258,28 +258,28 @@ private fun ExamCard(
     val isOngoing = exam.startAtEpoch != null && exam.endAtEpoch != null &&
         nowEpoch in exam.startAtEpoch..exam.endAtEpoch
     val badgeText = when {
-        isFinished -> "已结束"
-        isOngoing -> "进行中"
+        isFinished -> stringResource(R.string.a11y_course_finished)
+        isOngoing -> stringResource(R.string.ui_courses_023)
         exam.date != null -> {
             val today = LocalDate.now()
             val examDate = Dates.parse(exam.date)
             when (val days = examDate?.let { ChronoUnit.DAYS.between(today, it) }) {
-                0L -> "今天"
-                1L -> "明天"
-                in 2L..30L -> "${days}天后"
+                0L -> stringResource(R.string.ui_classrooms_023)
+                1L -> stringResource(R.string.ui_classrooms_024)
+                in 2L..30L -> stringResource(R.string.ui_exams_014, days ?: 0L)
                 else -> exam.date
             }
         }
-        else -> "已排考"
+        else -> stringResource(R.string.ui_exams_015)
     }
     val badgeContainer = when {
         isFinished -> MaterialTheme.colorScheme.surfaceContainerHigh
-        isOngoing || badgeText == "今天" || badgeText == "明天" -> MaterialTheme.colorScheme.errorContainer
+        isOngoing || badgeText == stringResource(R.string.ui_classrooms_023) || badgeText == stringResource(R.string.ui_classrooms_024) -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.primaryContainer
     }
     val badgeContent = when {
         isFinished -> MaterialTheme.colorScheme.onSurfaceVariant
-        isOngoing || badgeText == "今天" || badgeText == "明天" -> MaterialTheme.colorScheme.onErrorContainer
+        isOngoing || badgeText == stringResource(R.string.ui_classrooms_023) || badgeText == stringResource(R.string.ui_classrooms_024) -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
@@ -322,7 +322,7 @@ private fun ExamCard(
             )
 
             // 高亮考场与座位号
-            val roomText = exam.room?.takeIf { it.isNotBlank() } ?: "考场待定"
+            val roomText = exam.room?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_exams_016)
             val seatText = exam.seatNumber?.takeIf { it.isNotBlank() }
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
@@ -349,7 +349,7 @@ private fun ExamCard(
                     )
                     if (seatText != null) {
                         BellPill(
-                            text = "座位 $seatText",
+                            text = stringResource(R.string.ui_exams_017, seatText),
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                         )
@@ -365,7 +365,7 @@ private fun ExamCard(
                     exam.date != null && exam.startTime != null && exam.endTime != null ->
                         "${exam.date} ${exam.startTime}–${exam.endTime}"
                     !exam.rawTimeDesc.isNullOrBlank() -> exam.rawTimeDesc
-                    else -> "时间待定"
+                    else -> stringResource(R.string.ui_exams_018)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -395,7 +395,7 @@ private fun ExamCard(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = "主考：$teacher",
+                            text = stringResource(R.string.ui_exams_019, teacher),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -405,7 +405,7 @@ private fun ExamCard(
 
             exam.specialReason?.takeIf { it.isNotBlank() }?.let { reason ->
                 Text(
-                    text = "备注：$reason",
+                    text = stringResource(R.string.ui_exams_020, reason),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
@@ -432,7 +432,7 @@ private fun ExamCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "实况小窗",
+                            text = stringResource(R.string.todo_live_pin_button),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -452,7 +452,7 @@ private fun ExamCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "考前闹钟",
+                            text = stringResource(R.string.ui_exams_021),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -502,7 +502,7 @@ private fun UnscheduledExamListCard(items: List<UnscheduledExamItem>) {
                     }
                     item.credits?.let { cr ->
                         BellPill(
-                            text = "${cr} 学分",
+                            text = stringResource(R.string.ui_academic_024, cr),
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

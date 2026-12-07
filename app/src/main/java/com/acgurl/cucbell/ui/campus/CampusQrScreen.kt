@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -172,7 +173,7 @@ fun CampusQrScreen(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = state.info?.helpDesc?.takeIf { it.isNotBlank() } ?: "门禁 · 食堂 · 就医",
+                            text = state.info?.helpDesc?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_campus_qr_001),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -184,7 +185,7 @@ fun CampusQrScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.ui_campus_qr_002),
                         )
                     }
                 },
@@ -260,7 +261,7 @@ fun CampusQrScreen(
                                     onClick = { viewModel.refresh(forcePageRefresh = true) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text(text = "重试", fontWeight = FontWeight.SemiBold)
+                                    Text(text = stringResource(R.string.todos_detail_retry), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -278,7 +279,7 @@ fun CampusQrScreen(
                 item(key = "qr_usage_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BellSectionHeader(
-                            title = "适用场景",
+                            title = stringResource(R.string.ui_campus_qr_003),
                             accentColor = MaterialTheme.colorScheme.primary,
                         )
                         CampusQrUsageCard(
@@ -321,7 +322,7 @@ fun CampusQrScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = "校园卡余额",
+                                        text = stringResource(R.string.ui_campus_qr_004),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -333,7 +334,7 @@ fun CampusQrScreen(
                                     )
                                 }
                                 Text(
-                                    text = "查看账单",
+                                    text = stringResource(R.string.ui_campus_qr_005),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -383,7 +384,7 @@ private fun CampusQrPassCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = user?.name?.takeIf { it.isNotBlank() } ?: "中国传媒大学校园码",
+                        text = user?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_campus_qr_006),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -435,12 +436,12 @@ private fun CampusQrPassCard(
                         FilterChip(
                             selected = id != null && id == state.selectedSceneId,
                             onClick = { if (id != null) onSelectScene(id) },
-                            label = { Text(scene.name ?: scene.type ?: "默认场景") },
+                            label = { Text(scene.name ?: scene.type ?: stringResource(R.string.ui_campus_qr_007)) },
                         )
                     }
                 }
             } else {
-                val sceneLabel = state.activeScene?.name?.takeIf { it.isNotBlank() } ?: "通行·消费·就医"
+                val sceneLabel = state.activeScene?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_campus_qr_008)
                 BellPill(
                     text = sceneLabel,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -484,7 +485,7 @@ private fun CampusQrPassCard(
                         ) { bitmap ->
                             Image(
                                 bitmap = bitmap,
-                                contentDescription = "校园身份动态二维码",
+                                contentDescription = stringResource(R.string.ui_campus_qr_009),
                                 filterQuality = FilterQuality.None,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
@@ -499,7 +500,7 @@ private fun CampusQrPassCard(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
                             Text(
-                                text = "正在生成校园码…",
+                                text = stringResource(R.string.ui_campus_qr_010),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF43474E),
                             )
@@ -516,7 +517,7 @@ private fun CampusQrPassCard(
                                 modifier = Modifier.size(44.dp),
                             )
                             Text(
-                                text = if (state.sessionExpired) "会话已过期，请先续期" else "点击刷新校园码",
+                                text = if (state.sessionExpired) stringResource(R.string.ui_campus_qr_011) else stringResource(R.string.ui_campus_qr_012),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF43474E),
                                 textAlign = TextAlign.Center,
@@ -541,7 +542,7 @@ private fun CampusQrPassCard(
                                     modifier = Modifier.size(32.dp),
                                 )
                                 Text(
-                                    text = "二维码已过期\n点击立即刷新",
+                                    text = stringResource(R.string.ui_campus_qr_013),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xFF191C20),
@@ -577,12 +578,12 @@ private fun CampusQrPassCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val statusText = when {
-                        state.isLoading -> "正在获取动态码…"
-                        state.isRefreshing -> "正在刷新动态码…"
-                        state.sessionExpired -> "统一认证会话已过期"
-                        imageBitmap == null -> "未获取动态码"
-                        remainingSec > 0 -> "${remainingSec}s 后自动刷新"
-                        else -> "已过期，点击二维码刷新"
+                        state.isLoading -> stringResource(R.string.ui_campus_qr_014)
+                        state.isRefreshing -> stringResource(R.string.ui_campus_qr_015)
+                        state.sessionExpired -> stringResource(R.string.ui_campus_qr_016)
+                        imageBitmap == null -> stringResource(R.string.ui_campus_qr_017)
+                        remainingSec > 0 -> stringResource(R.string.ui_campus_qr_018, remainingSec)
+                        else -> stringResource(R.string.ui_campus_qr_019)
                     }
                     // 倒计时秒数用上下滑动切换，而不是每 15 秒一次整行跳变
                     BellAnimatedText(
@@ -596,7 +597,7 @@ private fun CampusQrPassCard(
                         modifier = Modifier.defaultMinSize(minHeight = 18.dp),
                     )
                     Text(
-                        text = "点击二维码可手动刷新",
+                        text = stringResource(R.string.ui_campus_qr_020),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -613,7 +614,7 @@ private fun CampusQrUsageCard(
 ) {
     val lines = activeScene?.descriptions?.takeIf { it.isNotEmpty() }
         ?: listOfNotNull(info?.configDesc?.takeIf { it.isNotBlank() }).takeIf { it.isNotEmpty() }
-        ?: DEFAULT_USAGE_ITEMS
+        ?: stringArrayResource(R.array.campus_qr_usage_defaults).toList()
 
     BellCard {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -663,8 +664,3 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private val DEFAULT_USAGE_ITEMS = listOf(
-    "可用于学校大门、宿舍楼及图书馆门禁通行",
-    "可用于学校食堂消费",
-    "可用于校医院挂号就医",
-)

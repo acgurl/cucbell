@@ -149,14 +149,14 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(
-                        title = "早八闹钟策略",
+                        title = stringResource(R.string.ui_settings_001),
                         accentColor = MaterialTheme.colorScheme.primary,
                     )
                     BellCard {
                         Column(modifier = Modifier.padding(vertical = 8.dp)) {
                             ChipSelectorSetting(
-                                title = "早八判定阈值",
-                                subtitle = "首节课开始时间不晚于该时间即触发",
+                                title = stringResource(R.string.ui_settings_002),
+                                subtitle = stringResource(R.string.ui_settings_003),
                                 summary = settings.alarmThresholdTime,
                             ) {
                                 for (option in THRESHOLD_OPTIONS) {
@@ -176,8 +176,8 @@ fun SettingsScreen(
                             SettingDivider()
 
                             ChipSelectorSetting(
-                                title = "闹钟提前量",
-                                summary = "${settings.alarmLeadMinutes} 分钟",
+                                title = stringResource(R.string.ui_settings_004),
+                                summary = stringResource(R.string.ui_settings_005, settings.alarmLeadMinutes),
                             ) {
                                 for (mins in LEAD_OPTIONS) {
                                     FilterChip(
@@ -185,7 +185,7 @@ fun SettingsScreen(
                                         onClick = { viewModel.setLeadMinutes(mins) },
                                         label = {
                                             Text(
-                                                text = "${mins}分",
+                                                text = stringResource(R.string.ui_settings_006, mins),
                                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                             )
                                         },
@@ -196,26 +196,26 @@ fun SettingsScreen(
                             SettingDivider()
 
                             ChipSelectorSetting(
-                                title = "闹钟写入模式",
-                                summary = if (settings.alarmMode == AlarmMode.ROLLING) "滚动一次性" else "每周循环",
+                                title = stringResource(R.string.ui_settings_007),
+                                summary = if (settings.alarmMode == AlarmMode.ROLLING) stringResource(R.string.ui_settings_008) else stringResource(R.string.ui_ledger_019),
                             ) {
                                 FilterChip(
                                     selected = settings.alarmMode == AlarmMode.ROLLING,
                                     onClick = { viewModel.setAlarmMode(AlarmMode.ROLLING) },
-                                    label = { Text("滚动一次性（推荐）") },
+                                    label = { Text(stringResource(R.string.ui_settings_009)) },
                                 )
                                 FilterChip(
                                     selected = settings.alarmMode == AlarmMode.WEEKLY,
                                     onClick = { viewModel.setAlarmMode(AlarmMode.WEEKLY) },
-                                    label = { Text("每周循环（极简）") },
+                                    label = { Text(stringResource(R.string.ui_settings_010)) },
                                 )
                             }
 
                             if (settings.alarmMode == AlarmMode.ROLLING) {
                                 SettingDivider()
                                 ChipSelectorSetting(
-                                    title = "滚动写入窗口",
-                                    summary = "未来 ${settings.alarmWindowDays} 天",
+                                    title = stringResource(R.string.ui_settings_011),
+                                    summary = stringResource(R.string.ui_settings_012, settings.alarmWindowDays),
                                 ) {
                                     for (days in WINDOW_OPTIONS) {
                                         FilterChip(
@@ -223,7 +223,7 @@ fun SettingsScreen(
                                             onClick = { viewModel.setWindowDays(days) },
                                             label = {
                                                 Text(
-                                                    text = "未来 $days 天",
+                                                    text = stringResource(R.string.ui_settings_012, days),
                                                     style = MaterialTheme.typography.labelLarge.tabular(),
                                                 )
                                             },
@@ -253,7 +253,7 @@ fun SettingsScreen(
                                             .size(16.dp),
                                     )
                                     Text(
-                                        text = "修改策略后仅更新待建计划，需在首页或闹钟台账中主动点击创建才会写入系统时钟。",
+                                        text = stringResource(R.string.ui_settings_013),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -271,18 +271,18 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(
-                        title = "待办与通知提醒",
+                        title = stringResource(R.string.ui_settings_014),
                         accentColor = MaterialTheme.colorScheme.tertiary,
                     )
                     BellCard {
                         Column(modifier = Modifier.padding(vertical = 6.dp)) {
                             SwitchSettingRow(
                                 icon = Icons.Default.Notifications,
-                                title = "启用待办通知提醒",
+                                title = stringResource(R.string.ui_settings_015),
                                 subtitle = if (notificationGranted) {
-                                    "系统通知权限已授予"
+                                    stringResource(R.string.ui_settings_016)
                                 } else {
-                                    "尚未授予通知权限，请前往系统设置开启"
+                                    stringResource(R.string.ui_settings_017)
                                 },
                                 checked = settings.notificationsEnabled,
                                 onCheckedChange = { viewModel.setNotificationsEnabled(it) },
@@ -308,7 +308,7 @@ fun SettingsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "缺少系统通知权限",
+                                            text = stringResource(R.string.ui_settings_018),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
                                             modifier = Modifier.weight(1f),
@@ -321,7 +321,7 @@ fun SettingsScreen(
                                                 runCatching { context.startActivity(intent) }
                                             },
                                         ) {
-                                            Text("前往开启")
+                                            Text(stringResource(R.string.ui_settings_019))
                                         }
                                     }
                                 }
@@ -332,9 +332,9 @@ fun SettingsScreen(
                             val offsetSummary = settings.todoReminderOffsets
                                 .sortedDescending()
                                 .joinToString(" / ") { "${it}h" }
-                                .ifEmpty { "未选择" }
+                                .ifEmpty { stringResource(R.string.ui_settings_020) }
                             ChipSelectorSetting(
-                                title = "提前提醒档位（可多选）",
+                                title = stringResource(R.string.ui_settings_021),
                                 summary = offsetSummary,
                             ) {
                                 for (hours in REMINDER_OFFSET_OPTIONS) {
@@ -343,7 +343,7 @@ fun SettingsScreen(
                                         onClick = { viewModel.toggleReminderOffset(hours) },
                                         label = {
                                             Text(
-                                                text = "提前 ${hours}h",
+                                                text = stringResource(R.string.ui_settings_022, hours),
                                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                             )
                                         },
@@ -355,11 +355,11 @@ fun SettingsScreen(
 
                             SwitchSettingRow(
                                 icon = Icons.Default.NotificationsActive,
-                                title = "灵动岛 / 实况小窗弹出",
+                                title = stringResource(R.string.ui_settings_023),
                                 subtitle = when {
-                                    !state.liveUpdateSupported -> "Android 15 设备将以高优先级浮动通知弹出"
-                                    state.liveUpdatePromotedAllowed -> "已获系统实况通知授权，将以原生灵动岛/实况胶囊弹出"
-                                    else -> "Android 16+ 支持状态栏胶囊与锁屏实况卡片（建议开启系统实况通知权限）"
+                                    !state.liveUpdateSupported -> stringResource(R.string.ui_settings_024)
+                                    state.liveUpdatePromotedAllowed -> stringResource(R.string.ui_settings_025)
+                                    else -> stringResource(R.string.ui_settings_026)
                                 },
                                 checked = settings.todoLiveUpdatesEnabled,
                                 onCheckedChange = viewModel::setTodoLiveUpdatesEnabled,
@@ -374,14 +374,14 @@ fun SettingsScreen(
                                         TextButton(
                                             onClick = { TodoLiveNotificationManager.openLiveUpdateSettings(context) },
                                         ) {
-                                            Text("开启系统实况通知权限")
+                                            Text(stringResource(R.string.ui_settings_027))
                                         }
                                     }
                                     if (state.notificationGranted) {
                                         TextButton(
                                             onClick = { viewModel.sendLiveUpdatePreview(context) },
                                         ) {
-                                            Text("测试实况小窗弹出")
+                                            Text(stringResource(R.string.ui_settings_028))
                                         }
                                     }
                                 }
@@ -391,8 +391,8 @@ fun SettingsScreen(
 
                             SwitchSettingRow(
                                 icon = Icons.Default.Alarm,
-                                title = "重要待办闹钟级提醒",
-                                subtitle = "在待办页标星「重要」后，截止前 1 小时额外写入系统时钟闹钟",
+                                title = stringResource(R.string.ui_settings_029),
+                                subtitle = stringResource(R.string.ui_settings_030),
                                 checked = settings.todoAlarmGrade,
                                 onCheckedChange = { viewModel.setTodoAlarmGrade(it) },
                             )
@@ -407,12 +407,12 @@ fun SettingsScreen(
                     modifier = Modifier.bellEntrance(index = 2, key = "settings_sync"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    BellSectionHeader(title = "同步与外观")
+                    BellSectionHeader(title = stringResource(R.string.ui_settings_031))
                     BellCard {
                         Column(modifier = Modifier.padding(vertical = 6.dp)) {
                             ChipSelectorSetting(
-                                title = "后台自动同步频率",
-                                summary = "每 ${settings.syncIntervalHours} 小时",
+                                title = stringResource(R.string.ui_settings_032),
+                                summary = stringResource(R.string.ui_settings_033, settings.syncIntervalHours),
                             ) {
                                 for (hours in SYNC_INTERVAL_OPTIONS) {
                                     FilterChip(
@@ -420,7 +420,7 @@ fun SettingsScreen(
                                         onClick = { viewModel.setSyncIntervalHours(hours) },
                                         label = {
                                             Text(
-                                                text = "每 $hours 小时",
+                                                text = stringResource(R.string.ui_settings_033, hours),
                                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                             )
                                         },
@@ -432,8 +432,8 @@ fun SettingsScreen(
 
                             SwitchSettingRow(
                                 icon = Icons.Default.Palette,
-                                title = "Material You 动态取色",
-                                subtitle = "跟随系统壁纸主题色板",
+                                title = stringResource(R.string.ui_settings_034),
+                                subtitle = stringResource(R.string.ui_settings_035),
                                 checked = settings.dynamicColor,
                                 onCheckedChange = viewModel::setDynamicColor,
                             )
@@ -448,7 +448,7 @@ fun SettingsScreen(
                     modifier = Modifier.bellEntrance(index = 3, key = "settings_privacy"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    BellSectionHeader(title = "隐私与关于")
+                    BellSectionHeader(title = stringResource(R.string.ui_settings_036))
                     BellCard {
                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
                             Row(
@@ -475,14 +475,14 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodyLarge,
                                     )
                                     Text(
-                                        text = "直连 *.cuc.edu.cn，校园网密码可选硬件加密保存",
+                                        text = stringResource(R.string.ui_settings_037),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "查看详情",
+                                    contentDescription = stringResource(R.string.todo_live_action_open),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -504,7 +504,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
-                                    text = "当前版本",
+                                    text = stringResource(R.string.ui_settings_038),
                                     style = MaterialTheme.typography.bodyLarge,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -552,14 +552,14 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.settings_privacy_title)) },
             text = {
                 Text(
-                    "1. 凭据与会话安全：统一认证不保存密码，仅在应用私有沙箱内保存会话 Cookie；校园网自助平台仅在您开启「记住密码」时使用 Android Keystore 硬件加密保存于本机，退出校园网、退出登录或卸载即彻底清除。\n\n" +
-                        "2. 纯本地直连与只读：所有请求由手机直发 *.cuc.edu.cn，仅执行只读查询，无任何第三方服务器。\n\n" +
-                        "3. 最小权限原则：仅使用网络（INTERNET）、通知（POST_NOTIFICATIONS / POST_PROMOTED_NOTIFICATIONS）与系统闹钟（SET_ALARM），闹钟仅在您主动点击创建时写入系统时钟。",
+                    stringResource(R.string.ui_settings_039) +
+                        stringResource(R.string.ui_settings_040) +
+                        stringResource(R.string.ui_settings_041),
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) {
-                    Text("关闭")
+                    Text(stringResource(R.string.ui_settings_042))
                 }
             },
         )
@@ -568,8 +568,8 @@ fun SettingsScreen(
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
-            title = { Text("退出登录") },
-            text = { Text("将清除本地会话 Cookie、加密保存的校园网密码、离线课表/待办缓存，取消后台提醒任务，并尝试清理全部 [CUC] 系统闹钟。确定继续吗？") },
+            title = { Text(stringResource(R.string.settings_logout)) },
+            text = { Text(stringResource(R.string.ui_settings_043)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -577,12 +577,12 @@ fun SettingsScreen(
                         viewModel.logout(context)
                     },
                 ) {
-                    Text("确认退出", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.ui_settings_044), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.ui_inet_036))
                 }
             },
         )

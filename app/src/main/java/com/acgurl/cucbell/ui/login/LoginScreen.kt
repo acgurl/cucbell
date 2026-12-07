@@ -126,7 +126,7 @@ fun LoginScreen(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "仅直连 *.cuc.edu.cn · 本地 Cookie 继承",
+                            text = stringResource(R.string.ui_login_001),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -315,7 +315,7 @@ fun LoginScreen(
                         Text(text = stringResource(R.string.login_manual_confirm))
                     }
                     Text(
-                        text = "登录成功后会自动跳转，若页面停留可手动确认",
+                        text = stringResource(R.string.ui_login_002),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

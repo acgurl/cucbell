@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneId
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 首页 ViewModel（设计 §8.1）：完全由 Room 响应式流驱动，离线开屏即可展示缓存。
@@ -278,13 +280,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
                 .onSuccess { report ->
                     statusMessageState.value = when {
-                        report.needsRenew -> "部分站点会话过期，请点击上方横幅续期"
-                        report.errorSummary != null -> "部分同步异常：${report.errorSummary}"
-                        else -> "同步完成"
+                        report.needsRenew -> appString(R.string.ui_home_037)
+                        report.errorSummary != null -> appString(R.string.ui_home_038, report.errorSummary ?: "")
+                        else -> appString(R.string.ui_home_039)
                     }
                 }
                 .onFailure { error ->
-                    statusMessageState.value = "同步失败：${error.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_home_040, error.message ?: appString(R.string.ui_academic_051))
                 }
             syncingState.value = false
         }
@@ -294,9 +296,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val count = AppGraph.alarmLedgerManager.flushPendingAlarms(activityContext)
             statusMessageState.value = if (count > 0) {
-                "已创建 $count 条闹钟到系统时钟"
+                appString(R.string.ui_home_041, count)
             } else {
-                "当前没有待创建的闹钟"
+                appString(R.string.ui_home_042)
             }
         }
     }
@@ -344,12 +346,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             statusMessageState.value = if (next) {
                 if (todoAlarmGrade) {
-                    "已标记重要并同步闹钟提醒"
+                    appString(R.string.ui_home_043)
                 } else {
-                    "已标记重要（可在设置中开启「重要待办闹钟级提醒」）"
+                    appString(R.string.ui_home_044)
                 }
             } else {
-                "已取消重要标记"
+                appString(R.string.ui_home_045)
             }
         }
     }
@@ -361,12 +363,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { AppGraph.todoDetailRepository.resolveUploadUrl(upload.id) }
                 .onSuccess { url ->
                     if (!openExternalUrl(context, url)) {
-                        statusMessageState.value = "未找到可打开该附件的应用"
+                        statusMessageState.value = appString(R.string.ui_home_046)
                     }
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    statusMessageState.value = "打开附件失败：${error.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_home_047, error.message ?: appString(R.string.ui_academic_051))
                 }
             openingUploadIdState.value = null
         }
@@ -375,7 +377,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun openTodoInBrowser(todo: TodoEntity, context: Context) {
         val url = AppGraph.todoDetailRepository.webUrl(todo)
         if (!openExternalUrl(context, url)) {
-            statusMessageState.value = "未找到可用的浏览器"
+            statusMessageState.value = appString(R.string.ui_campus_052)
         }
     }
 
@@ -387,12 +389,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             liveUpdatesEnabled = true,
         )
         statusMessageState.value = when {
-            result.reason == "missing_post_notifications" -> "请先在系统设置中授予通知权限"
-            result.reason == "expired_or_no_deadline" -> "该待办已截止或无截止时间，无法弹出实况小窗"
-            !result.posted -> "弹出实况小窗失败，请检查系统通知设置"
-            result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出到系统灵动岛 / 实况小窗"
-            result.liveUpdateRequested -> "已弹出高优先级倒计时提醒（可在设置页开启系统实况通知权限）"
-            else -> "已弹出高优先级倒计时提醒"
+            result.reason == "missing_post_notifications" -> appString(R.string.ui_exams_026)
+            result.reason == "expired_or_no_deadline" -> appString(R.string.ui_home_048)
+            !result.posted -> appString(R.string.ui_exams_028)
+            result.liveUpdateRequested && result.systemPromotedAllowed -> appString(R.string.ui_home_049)
+            result.liveUpdateRequested -> appString(R.string.ui_home_050)
+            else -> appString(R.string.ui_home_051)
         }
     }
 
@@ -410,7 +412,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     if (error is CancellationException) throw error
                     if (selectedTodoIdState.value == todo.id) {
                         detailLoadState.value = TodoDetailLoadState.Error(
-                            message = error.message ?: "加载待办详情失败",
+                            message = error.message ?: appString(R.string.ui_home_052),
                             sessionExpired = error is UpstreamException.SessionExpired,
                         )
                     }
@@ -427,11 +429,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 liveUpdatesEnabled = liveEnabled,
             )
             statusMessageState.value = when {
-                result.reason == "missing_post_notifications" -> "请先在系统设置中授予通知权限"
-                result.reason == "expired_or_no_time" -> "该场考试已开始或缺少具体时间"
-                !result.posted -> "弹出实况小窗失败，请检查系统通知设置"
-                result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出考试实况倒计时"
-                else -> "已弹出高优先级考试提醒"
+                result.reason == "missing_post_notifications" -> appString(R.string.ui_exams_026)
+                result.reason == "expired_or_no_time" -> appString(R.string.ui_exams_027)
+                !result.posted -> appString(R.string.ui_exams_028)
+                result.liveUpdateRequested && result.systemPromotedAllowed -> appString(R.string.ui_exams_029)
+                else -> appString(R.string.ui_exams_030)
             }
         }
     }

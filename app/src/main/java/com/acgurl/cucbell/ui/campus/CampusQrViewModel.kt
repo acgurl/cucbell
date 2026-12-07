@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Base64
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 校园身份二维码（校园码）ViewModel：
@@ -206,7 +208,7 @@ class CampusQrViewModel(application: Application) : AndroidViewModel(application
                 )
                 val bitmap = withContext(Dispatchers.Default) {
                     decodeQrBitmap(qrCode.photo.base64)
-                } ?: throw UpstreamException.UpstreamFailure("校园身份二维码图片解码失败")
+                } ?: throw UpstreamException.UpstreamFailure(appString(R.string.ui_campus_qr_021))
 
                 if (seq != requestSeq) return@launch
                 autoRefreshBlocked = false
@@ -238,7 +240,7 @@ class CampusQrViewModel(application: Application) : AndroidViewModel(application
                         isLoading = false,
                         isRefreshing = false,
                         sessionExpired = expired,
-                        errorMessage = if (expired) null else (err.message ?: "校园码加载失败"),
+                        errorMessage = if (expired) null else (err.message ?: appString(R.string.ui_campus_qr_022)),
                     )
                 }
             }

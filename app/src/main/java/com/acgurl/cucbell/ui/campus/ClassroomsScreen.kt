@@ -83,7 +83,7 @@ fun ClassroomsScreen(
                 actions = {
                     BellRefreshAction(
                         refreshing = state.loading,
-                        contentDescription = "刷新空闲教室",
+                        contentDescription = stringResource(R.string.ui_classrooms_001),
                         onClick = viewModel::refresh,
                     )
                 },
@@ -154,7 +154,7 @@ fun ClassroomsScreen(
                                 FilterChip(
                                     selected = state.selectedTimeSlotId == null,
                                     onClick = { viewModel.selectTimeSlot(null) },
-                                    label = { Text("全部时段") },
+                                    label = { Text(stringResource(R.string.ui_classrooms_002)) },
                                 )
                             }
                             items(timeSlots, key = { it.id }) { slot ->
@@ -183,8 +183,8 @@ fun ClassroomsScreen(
                         val cal = state.calendar
                         val summaryText = when {
                             cal == null -> ""
-                            state.freeOnly -> "${state.filteredRooms.size} / ${cal.rooms.size} 间可借"
-                            else -> "共 ${state.filteredRooms.size} 间教室"
+                            state.freeOnly -> stringResource(R.string.ui_classrooms_003, state.filteredRooms.size, cal.rooms.size)
+                            else -> stringResource(R.string.ui_classrooms_004, state.filteredRooms.size)
                         }
                         Text(
                             text = summaryText,
@@ -196,7 +196,7 @@ fun ClassroomsScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "仅看空闲",
+                                text = stringResource(R.string.ui_classrooms_005),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -211,16 +211,16 @@ fun ClassroomsScreen(
                 if (state.filteredRooms.isEmpty()) {
                     item(key = "empty_rooms") {
                         val (emptyTitle, emptySubtitle) = when {
-                            state.loading -> "正在查询教室状态…" to "请稍候"
+                            state.loading -> stringResource(R.string.ui_classrooms_006) to stringResource(R.string.ui_classrooms_007)
                             state.buildings.isEmpty() ->
-                                "暂未获取到教学楼列表" to "可检查网络连接或下拉刷新重试"
+                                stringResource(R.string.ui_classrooms_008) to stringResource(R.string.ui_classrooms_009)
                             state.freeOnly && state.isPastBookingCutoff ->
-                                "当日已过预约截止时间" to "教室借用需提前预约，可切换至后续日期查看，或关闭「仅看空闲」"
+                                stringResource(R.string.ui_classrooms_010) to stringResource(R.string.ui_classrooms_011)
                             else ->
-                                "暂无符合条件的教室" to if (state.freeOnly) {
-                                    "可尝试关闭「仅看空闲」或切换时段/教学楼"
+                                stringResource(R.string.ui_classrooms_012) to if (state.freeOnly) {
+                                    stringResource(R.string.ui_classrooms_013)
                                 } else {
-                                    "下拉刷新重试"
+                                    stringResource(R.string.ui_classrooms_014)
                                 }
                         }
                         BellCard {
@@ -273,13 +273,13 @@ private fun ClassroomRowCard(
                 )
                 room.seats?.let { seats ->
                     BellPill(
-                        text = "${seats} 座",
+                        text = stringResource(R.string.ui_classrooms_015, seats),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 BellPill(
-                    text = if (freeCount > 0) "$freeCount 个可借" else "暂无可借",
+                    text = if (freeCount > 0) stringResource(R.string.ui_classrooms_016, freeCount) else stringResource(R.string.ui_classrooms_017),
                     containerColor = if (freeCount > 0) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {

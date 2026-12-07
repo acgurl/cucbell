@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 校园网流量查询 ViewModel：
@@ -170,7 +172,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { err ->
                     loginState.value = loginState.value.copy(loadingChallenge = false)
-                    errorState.value = (err.message ?: "无法加载校园网登录页") to
+                    errorState.value = (err.message ?: appString(R.string.ui_inet_058)) to
                         (err is UpstreamException.SessionExpired)
                 }
         }
@@ -203,15 +205,15 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val challenge = currentChallenge
         if (challenge == null) {
-            errorState.value = "登录参数未就绪，请点击验证码刷新" to false
+            errorState.value = appString(R.string.ui_inet_059) to false
             startLoginChallenge()
             return
         }
         if (username.isBlank() || password.isBlank() || (challenge.captchaRequired && verifyCode.isBlank())) {
             errorState.value = if (challenge.captchaRequired) {
-                "请填写学工号、密码与图形验证码" to false
+                appString(R.string.ui_inet_060) to false
             } else {
-                "请填写学工号与密码" to false
+                appString(R.string.ui_inet_061) to false
             }
             return
         }
@@ -247,7 +249,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onFailure { err ->
                 loginState.value = loginState.value.copy(submittingLogin = false)
-                errorState.value = (err.message ?: "校园网登录失败") to
+                errorState.value = (err.message ?: appString(R.string.ui_inet_062)) to
                     (err is UpstreamException.SessionExpired)
                 // 提交失败后旧验证码与 CSRF 都可能已失效：整页重新取挑战（登录页 + 验证码），
                 // 只刷验证码会继续带着失效的 CSRF 反复被 400 拒绝
@@ -262,7 +264,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val quick = quickReauthState.value ?: return
         val cleanCode = verifyCode.trim()
         if (cleanCode.isEmpty()) {
-            quickReauthState.value = quick.copy(errorMessage = "请输入图形验证码")
+            quickReauthState.value = quick.copy(errorMessage = appString(R.string.ui_inet_063))
             return
         }
         viewModelScope.launch {
@@ -294,12 +296,12 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { err ->
                 if (err is UpstreamException.SessionExpired) {
                     quickReauthState.value = null
-                    errorState.value = (err.message ?: "统一认证已过期，请续期") to true
+                    errorState.value = (err.message ?: appString(R.string.ui_inet_064)) to true
                 } else {
                     // 提交失败后旧验证码与 CSRF 都可能已失效，直接换一整套新挑战（登录页 + 验证码）
                     quickReauthState.value = quick.copy(
                         submitting = false,
-                        errorMessage = err.message ?: "验证失败，请重试",
+                        errorMessage = err.message ?: appString(R.string.ui_inet_065),
                     )
                     restartQuickReauthChallenge()
                 }
@@ -345,11 +347,11 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                     val current = quickReauthState.value ?: return@onFailure
                     if (err is UpstreamException.SessionExpired) {
                         quickReauthState.value = null
-                        errorState.value = (err.message ?: "统一认证已过期，请续期") to true
+                        errorState.value = (err.message ?: appString(R.string.ui_inet_064)) to true
                     } else {
                         quickReauthState.value = current.copy(
                             loadingCaptcha = false,
-                            errorMessage = current.errorMessage ?: err.message ?: "验证码刷新失败",
+                            errorMessage = current.errorMessage ?: err.message ?: appString(R.string.ui_inet_066),
                         )
                     }
                 }
@@ -374,7 +376,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         val challenge = currentChallenge ?: return
         val pending = loginState.value.smsRequired ?: return
         if (smsCode.isBlank()) {
-            errorState.value = "请输入短信验证码" to false
+            errorState.value = appString(R.string.ui_inet_067) to false
             return
         }
         val fromQuickReauth = pendingSmsFromQuickReauth
@@ -410,7 +412,7 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { err ->
                     loginState.value = loginState.value.copy(submittingLogin = false)
-                    errorState.value = (err.message ?: "短信验证失败") to
+                    errorState.value = (err.message ?: appString(R.string.ui_inet_068)) to
                         (err is UpstreamException.SessionExpired)
                 }
         }

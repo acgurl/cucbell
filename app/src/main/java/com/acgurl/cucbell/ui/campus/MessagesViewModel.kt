@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 sealed interface MessageDetailLoadState {
     data object Loading : MessageDetailLoadState
@@ -153,7 +155,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         selectedMessageState.value = item
         val id = item.id
         if (id.isNullOrBlank()) {
-            detailLoadState.value = MessageDetailLoadState.Error("该消息缺少编号，无法加载详情")
+            detailLoadState.value = MessageDetailLoadState.Error(appString(R.string.ui_messages_012))
             return
         }
         fetchDetail(item, forceRefresh = false)
@@ -176,7 +178,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         val clean = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val resolved = repo.resolvePortalUrl(clean) ?: clean
         if (!openExternalUrl(context, resolved)) {
-            errorState.value = "未找到可用的浏览器打开链接" to false
+            errorState.value = appString(R.string.ui_library_046) to false
         }
     }
 
@@ -215,7 +217,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
                     unreadCount = result.unreadCount,
                 )
             }.onFailure { err ->
-                errorState.value = (err.message ?: "消息加载失败") to
+                errorState.value = (err.message ?: appString(R.string.ui_messages_013)) to
                     (err is UpstreamException.SessionExpired)
             }
             loadingState.value = loadingState.value.copy(loading = false, loadingMore = false)
@@ -236,7 +238,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
             }.onFailure { err ->
                 if (selectedMessageState.value?.id == id) {
                     detailLoadState.value = MessageDetailLoadState.Error(
-                        message = err.message ?: "加载消息详情失败",
+                        message = err.message ?: appString(R.string.ui_messages_014),
                         sessionExpired = err is UpstreamException.SessionExpired,
                     )
                 }

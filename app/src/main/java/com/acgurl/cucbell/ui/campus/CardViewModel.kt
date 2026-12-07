@@ -3,9 +3,11 @@ package com.acgurl.cucbell.ui.campus
 import com.acgurl.cucbell.sync.*
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.acgurl.cucbell.AppGraph
+import com.acgurl.cucbell.R
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.CardAccount
 import com.acgurl.cucbell.parsing.CardBills
@@ -23,12 +25,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.ceil
+import com.acgurl.cucbell.ui.appString
 
-enum class CardDateRange(val label: String) {
-    LAST_7_DAYS("近 7 天"),
-    LAST_30_DAYS("近 30 天"),
-    THIS_MONTH("本月"),
-    LAST_6_MONTHS("近 6 个月"),
+enum class CardDateRange(@StringRes val labelRes: Int) {
+    LAST_7_DAYS(R.string.card_range_7_days),
+    LAST_30_DAYS(R.string.card_range_30_days),
+    THIS_MONTH(R.string.card_range_this_month),
+    LAST_6_MONTHS(R.string.card_range_6_months),
 }
 
 /**
@@ -122,7 +125,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { repo.refreshCard(includeBills = true) }
                     .onFailure { err ->
                         if (err is CancellationException) throw err
-                        errorState.value = (err.message ?: "校园卡刷新失败") to (err is UpstreamException.SessionExpired)
+                        errorState.value = (err.message ?: appString(R.string.ui_card_021)) to (err is UpstreamException.SessionExpired)
                     }
             }
             visibleLimitState.value = PAGE_SIZE

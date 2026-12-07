@@ -68,6 +68,8 @@ import com.acgurl.cucbell.ui.components.BellRefreshAction
 import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
+import androidx.compose.ui.res.stringResource
+import com.acgurl.cucbell.R
 
 /**
  * 畅课课程页：我的课程列表 + 单课成绩构成 / 课程公告 / 章节（BottomSheet，按需加载）。
@@ -85,13 +87,13 @@ fun CoursesScreen(
     Scaffold(
         topBar = {
             BellDetailTopBar(
-                title = "畅课课程",
-                subtitle = state.updatedAt?.let { "更新于 ${Dates.formatLocalDateTime(it)}" },
+                title = stringResource(R.string.ui_campus_031),
+                subtitle = state.updatedAt?.let { stringResource(R.string.ui_academic_001, Dates.formatLocalDateTime(it)) },
                 onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.refreshing,
-                        contentDescription = "刷新课程列表",
+                        contentDescription = stringResource(R.string.ui_courses_001),
                         onClick = viewModel::refresh,
                     )
                 },
@@ -132,7 +134,7 @@ fun CoursesScreen(
                                 FilterChip(
                                     selected = state.selectedSemesterId == null,
                                     onClick = { viewModel.selectSemester(null) },
-                                    label = { Text("全部学期") },
+                                    label = { Text(stringResource(R.string.ui_academic_007)) },
                                 )
                             }
                             items(state.availableSemesters, key = { it.first }) { (id, name) ->
@@ -157,8 +159,8 @@ fun CoursesScreen(
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.School,
-                                title = if (state.refreshing) "正在拉取课程列表…" else "暂无课程",
-                                subtitle = "下拉刷新即可从畅课平台拉取我的课程",
+                                title = if (state.refreshing) stringResource(R.string.ui_courses_002) else stringResource(R.string.ui_courses_003),
+                                subtitle = stringResource(R.string.ui_courses_004),
                             )
                         }
                     }
@@ -213,7 +215,7 @@ private fun CourseRowCard(
                 )
                 if (course.compulsory) {
                     BellPill(
-                        text = "必修",
+                        text = stringResource(R.string.ui_courses_005),
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -221,7 +223,7 @@ private fun CourseRowCard(
             }
             val meta = listOfNotNull(
                 course.code,
-                course.credit?.let { "${formatScoreValue(it)} 学分" },
+                course.credit?.let { stringResource(R.string.ui_academic_024, formatScoreValue(it) ?: "null") },
                 course.department,
                 course.semesterName,
             ).joinToString(" · ")
@@ -266,7 +268,7 @@ private fun CourseDetailSheet(
             )
             val meta = listOfNotNull(
                 course.code,
-                course.credit?.let { "${formatScoreValue(it)} 学分" },
+                course.credit?.let { stringResource(R.string.ui_academic_024, formatScoreValue(it) ?: "null") },
                 course.semesterName,
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
@@ -304,7 +306,7 @@ private fun CourseDetailSheet(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp),
                             ) {
-                                Text("续期统一身份认证")
+                                Text(stringResource(R.string.ui_courses_006))
                             }
                         }
                     }
@@ -313,9 +315,9 @@ private fun CourseDetailSheet(
                 is CourseDetailLoadState.Loaded -> {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val tabs = listOf(
-                            CourseTab.SCORES to "成绩构成",
-                            CourseTab.BULLETINS to "课程公告",
-                            CourseTab.MODULES to "章节",
+                            CourseTab.SCORES to stringResource(R.string.ui_courses_007),
+                            CourseTab.BULLETINS to stringResource(R.string.ui_courses_008),
+                            CourseTab.MODULES to stringResource(R.string.ui_courses_009),
                         )
                         tabs.forEachIndexed { index, (tab, label) ->
                             SegmentedButton(
@@ -348,7 +350,7 @@ private fun CourseDetailSheet(
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Text(
-                                    text = "部分内容未取到：${loadState.detail.sectionErrors.joinToString("；")}",
+                                    text = stringResource(R.string.ui_courses_010, loadState.detail.sectionErrors.joinToString("；")),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(12.dp),
                                 )
@@ -370,7 +372,7 @@ private fun CourseDetailSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("在浏览器中打开课程主页")
+                            Text(stringResource(R.string.ui_courses_011))
                         }
                     }
                 }
@@ -386,7 +388,7 @@ private fun CourseScoresTab(detail: LmsCourseDetail) {
     val video = detail.videoScore
     if (score == null && detail.scoreItems.isEmpty() && detail.scoreGroups.isEmpty() && video == null) {
         Text(
-            text = "该课程暂无成绩构成数据",
+            text = stringResource(R.string.ui_courses_012),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp),
@@ -406,12 +408,12 @@ private fun CourseScoresTab(detail: LmsCourseDetail) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "课程总分",
+                        text = stringResource(R.string.ui_courses_013),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
                     BellPill(
-                        text = if (score.published) "已发布" else "未发布",
+                        text = if (score.published) stringResource(R.string.ui_courses_014) else stringResource(R.string.ui_courses_015),
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -422,9 +424,9 @@ private fun CourseScoresTab(detail: LmsCourseDetail) {
                     fontWeight = FontWeight.Bold,
                 )
                 val extra = buildList {
-                    score.bonus?.let { add("加分 ${formatScoreValue(it)}") }
-                    video?.completeRate?.let { add("视频完成 ${formatCompletionRate(it)}") }
-                    video?.score?.let { add("视频得分 ${formatScoreValue(it)}") }
+                    score.bonus?.let { add(stringResource(R.string.ui_courses_016, formatScoreValue(it) ?: "null")) }
+                    video?.completeRate?.let { add(stringResource(R.string.ui_courses_017, formatCompletionRate(it) ?: "null")) }
+                    video?.score?.let { add(stringResource(R.string.ui_courses_018, formatScoreValue(it) ?: "null")) }
                 }.joinToString(" · ")
                 if (extra.isNotBlank()) {
                     Text(
@@ -438,7 +440,7 @@ private fun CourseScoresTab(detail: LmsCourseDetail) {
     }
 
     if (detail.scoreItems.isNotEmpty()) {
-        ScoreItemListCard(title = "成绩项", items = detail.scoreItems)
+        ScoreItemListCard(title = stringResource(R.string.ui_courses_019), items = detail.scoreItems)
     }
     detail.scoreGroups.forEach { group ->
         ScoreGroupCard(group = group)
@@ -472,7 +474,7 @@ private fun ScoreItemListCard(title: String, items: List<LmsScoreItem>) {
 @Composable
 private fun ScoreGroupCard(group: LmsScoreGroup) {
     ScoreItemListCard(
-        title = listOfNotNull(group.name, formatScorePercentage(group.percentage)?.let { "占 $it" })
+        title = listOfNotNull(group.name, formatScorePercentage(group.percentage)?.let { stringResource(R.string.ui_courses_020, it) })
             .joinToString(" · "),
         items = group.items,
     )
@@ -500,8 +502,8 @@ private fun ScoreItemRow(item: LmsScoreItem) {
             )
             val meta = listOfNotNull(
                 item.type,
-                formatScorePercentage(item.percentage)?.let { "占 $it" },
-                item.weight?.let { "权重 ${formatScoreValue(it)}" },
+                formatScorePercentage(item.percentage)?.let { stringResource(R.string.ui_courses_020, it) },
+                item.weight?.let { stringResource(R.string.ui_courses_021, formatScoreValue(it) ?: "null") },
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(
@@ -513,9 +515,9 @@ private fun ScoreItemRow(item: LmsScoreItem) {
         }
         BellPill(
             text = when {
-                item.scored -> "已评分"
-                item.inProgress -> "进行中"
-                else -> "未评分"
+                item.scored -> stringResource(R.string.ui_courses_022)
+                item.inProgress -> stringResource(R.string.ui_courses_023)
+                else -> stringResource(R.string.ui_courses_024)
             },
             containerColor = when {
                 item.scored -> MaterialTheme.colorScheme.primaryContainer
@@ -535,7 +537,7 @@ private fun ScoreItemRow(item: LmsScoreItem) {
 private fun CourseBulletinsTab(bulletins: List<LmsBulletin>) {
     if (bulletins.isEmpty()) {
         Text(
-            text = "该课程暂无公告",
+            text = stringResource(R.string.ui_courses_025),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp),
@@ -570,7 +572,7 @@ private fun CourseBulletinsTab(bulletins: List<LmsBulletin>) {
                 }
                 if (bulletin.uploadCount > 0) {
                     BellPill(
-                        text = "附件 ${bulletin.uploadCount} 个（请到畅课网页查看）",
+                        text = stringResource(R.string.ui_courses_026, bulletin.uploadCount),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -585,7 +587,7 @@ private fun CourseModulesTab(modules: List<LmsModule>) {
     val visible = modules.filterNot { it.hidden }
     if (visible.isEmpty()) {
         Text(
-            text = "该课程暂无章节信息",
+            text = stringResource(R.string.ui_courses_027),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp),
@@ -611,7 +613,7 @@ private fun CourseModulesTab(modules: List<LmsModule>) {
                         )
                         val meta = listOfNotNull(
                             syllabus.teachingType,
-                            syllabus.teachingWeek?.let { "第 $it 周" },
+                            syllabus.teachingWeek?.let { stringResource(R.string.ui_courses_028, it) },
                         ).joinToString(" · ")
                         if (meta.isNotBlank()) {
                             Text(

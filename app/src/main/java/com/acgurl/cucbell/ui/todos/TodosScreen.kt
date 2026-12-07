@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
@@ -70,11 +71,11 @@ import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.util.Dates
 
-private enum class TodoFilter(val label: String) {
-    ALL("全部"),
-    ACTIVE("未截止"),
-    IMPORTANT("重要"),
-    OVERDUE("已过期"),
+private enum class TodoFilter(@StringRes val labelRes: Int) {
+    ALL(R.string.todos_filter_all),
+    ACTIVE(R.string.todos_filter_active),
+    IMPORTANT(R.string.todos_filter_important),
+    OVERDUE(R.string.todos_filter_overdue),
 }
 
 /**
@@ -143,7 +144,7 @@ fun TodosScreen(
                         )
                         if (state.totalCount > 0) {
                             Text(
-                                text = "$activeCount 项未截止 · $importantCount 项重要",
+                                text = stringResource(R.string.ui_todos_001, activeCount, importantCount),
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -175,7 +176,7 @@ fun TodosScreen(
                     BellEmptyState(
                         icon = Icons.Default.Checklist,
                         title = stringResource(R.string.todos_empty),
-                        subtitle = "下拉刷新以从畅课平台同步最新待办",
+                        subtitle = stringResource(R.string.ui_todos_002),
                     )
                 }
             } else {
@@ -205,7 +206,7 @@ fun TodosScreen(
                                     onClick = { selectedFilter = filter },
                                     label = {
                                         Text(
-                                            text = "${filter.label} $count",
+                                            text = "${stringResource(filter.labelRes)} $count",
                                             style = MaterialTheme.typography.labelLarge.tabular(),
                                         )
                                     },
@@ -219,8 +220,8 @@ fun TodosScreen(
                         item(key = "filtered_empty", contentType = "empty") {
                             BellEmptyState(
                                 icon = Icons.Default.FilterList,
-                                title = "当前筛选下暂无待办",
-                                subtitle = "可切换上方「全部」查看所有待办",
+                                title = stringResource(R.string.ui_todos_003),
+                                subtitle = stringResource(R.string.ui_todos_004),
                             )
                         }
                     } else {
@@ -349,7 +350,7 @@ private fun TodoItemCard(
                     if (todo.isLocked == true) {
                         Icon(
                             imageVector = Icons.Default.Lock,
-                            contentDescription = "已锁定",
+                            contentDescription = stringResource(R.string.ui_inet_026),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
@@ -367,7 +368,7 @@ private fun TodoItemCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                val dueStr = todo.endAtEpoch?.let { Dates.formatLocalDateTime(it) } ?: "无截止时间"
+                val dueStr = todo.endAtEpoch?.let { Dates.formatLocalDateTime(it) } ?: stringResource(R.string.ui_todo_002)
                 val relStr = Dates.formatRelativeRemaining(todo.endAtEpoch)
                 Row(
                     modifier = Modifier.fillMaxWidth(),

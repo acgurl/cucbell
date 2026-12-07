@@ -140,7 +140,7 @@ fun TodoDetailSheet(
                         )
                         if (todo.isLocked == true) {
                             BellPill(
-                                text = "已锁定",
+                                text = stringResource(R.string.ui_inet_026),
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 leadingIcon = {
@@ -154,13 +154,13 @@ fun TodoDetailSheet(
                         }
                         if (detail?.isClosed == true) {
                             BellPill(
-                                text = "已关闭",
+                                text = stringResource(R.string.ui_inet_022),
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         } else if (isOverdue) {
                             BellPill(
-                                text = "已截止",
+                                text = stringResource(R.string.ui_todo_001),
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             )
@@ -190,7 +190,7 @@ fun TodoDetailSheet(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val dueText = todo.endAtEpoch?.let { Dates.formatFullLocalDateTime(it) } ?: "无截止时间"
+                    val dueText = todo.endAtEpoch?.let { Dates.formatFullLocalDateTime(it) } ?: stringResource(R.string.ui_todo_002)
                     val relText = Dates.formatRelativeRemaining(todo.endAtEpoch, nowEpoch)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -199,7 +199,7 @@ fun TodoDetailSheet(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "截止时间",
+                                text = stringResource(R.string.ui_todo_003),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -228,11 +228,11 @@ fun TodoDetailSheet(
                         val startEpoch = detail.startTime?.let { Dates.parseUtcInstant(it)?.toEpochMilli() }
                         val scoreText = formatScorePercentage(detail.scorePercentage)
                         val criterionText = detail.completionCriterion?.let { crit ->
-                            if (detail.submitByGroup == true) "$crit · 小组提交" else crit
+                            if (detail.submitByGroup == true) stringResource(R.string.ui_todo_004, crit) else crit
                         }
                         val submitText = detail.userSubmitCount?.let { count ->
                             val limit = detail.submitTimes?.takeIf { it > 0 }
-                            if (limit != null) "已提交 $count 次（限 $limit 次）" else "已提交 $count 次"
+                            if (limit != null) stringResource(R.string.ui_todo_005, count, limit) else stringResource(R.string.ui_todo_006, count)
                         }
 
                         if (startEpoch != null || scoreText != null || criterionText != null || submitText != null) {
@@ -243,28 +243,28 @@ fun TodoDetailSheet(
                             startEpoch?.let {
                                 BellMetaRow(
                                     icon = Icons.Default.PlayArrow,
-                                    label = "开始时间",
+                                    label = stringResource(R.string.ui_todo_007),
                                     value = Dates.formatFullLocalDateTime(it),
                                 )
                             }
                             scoreText?.let {
                                 BellMetaRow(
                                     icon = Icons.Default.Grade,
-                                    label = "成绩占比",
+                                    label = stringResource(R.string.ui_todo_008),
                                     value = it,
                                 )
                             }
                             criterionText?.let {
                                 BellMetaRow(
                                     icon = Icons.Default.AssignmentTurnedIn,
-                                    label = "完成要求",
+                                    label = stringResource(R.string.ui_todo_009),
                                     value = it,
                                 )
                             }
                             submitText?.let {
                                 BellMetaRow(
                                     icon = Icons.Default.UploadFile,
-                                    label = "提交记录",
+                                    label = stringResource(R.string.ui_todo_010),
                                     value = it,
                                 )
                             }
@@ -356,7 +356,7 @@ fun TodoDetailSheet(
                     } else {
                         Text(
                             text = if (state.detail.uploads.isNotEmpty()) {
-                                "暂无文字说明，请查看下方附件"
+                                stringResource(R.string.ui_todo_011)
                             } else {
                                 stringResource(R.string.todos_detail_empty_desc)
                             },
@@ -367,7 +367,7 @@ fun TodoDetailSheet(
 
                     if (state.detail.uploads.isNotEmpty()) {
                         Text(
-                            text = "附件（${state.detail.uploads.size}）",
+                            text = stringResource(R.string.ui_notice_012, state.detail.uploads.size),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -403,7 +403,7 @@ fun TodoDetailSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (todo.isImportant) "已标重要" else "标记重要")
+                        Text(if (todo.isImportant) stringResource(R.string.ui_todo_012) else stringResource(R.string.ui_todo_013))
                     }
 
                     if (!isOverdue && todo.endAtEpoch != null) {
@@ -495,7 +495,7 @@ private fun AttachmentRow(
             } else {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = "打开附件",
+                    contentDescription = stringResource(R.string.ui_notice_014),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )

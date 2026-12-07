@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 enum class AcademicTab {
     GRADES,
@@ -168,13 +170,13 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
                 val progressJob = async { runCatching { repo.refreshProgress() } }
                 val statusJob = async { runCatching { repo.refreshStudentStatus() } }
                 gradesJob.await().onFailure { err ->
-                    errors.add("成绩：${err.message ?: "刷新失败"}")
+                    errors.add(appString(R.string.ui_academic_048, err.message ?: appString(R.string.ui_academic_047)))
                 }
                 progressJob.await().onFailure { err ->
-                    errors.add("学业进度：${err.message ?: "刷新失败"}")
+                    errors.add(appString(R.string.ui_academic_049, err.message ?: appString(R.string.ui_academic_047)))
                 }
                 statusJob.await().onFailure { err ->
-                    errors.add("学籍信息：${err.message ?: "刷新失败"}")
+                    errors.add(appString(R.string.ui_academic_050, err.message ?: appString(R.string.ui_academic_047)))
                 }
             }
             if (errors.isNotEmpty()) {
@@ -190,7 +192,7 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
             refreshingState.value = true
             runCatching { repo.refreshProgress() }
                 .onFailure { err ->
-                    statusMessageState.value = "加载学业进度失败：${err.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_academic_052, err.message ?: appString(R.string.ui_academic_051))
                 }
             refreshingState.value = false
         }
@@ -202,7 +204,7 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
             refreshingState.value = true
             runCatching { repo.refreshStudentStatus() }
                 .onFailure { err ->
-                    statusMessageState.value = "加载学籍信息失败：${err.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_academic_053, err.message ?: appString(R.string.ui_academic_051))
                 }
             refreshingState.value = false
         }
@@ -212,7 +214,7 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
         selectedGroupState.value = group
         val programCode = repo.snapshot.value.progress?.programCode
         if (programCode.isNullOrBlank()) {
-            groupCoursesState.value = ProgramCoursesLoadState.Error("未获取到培养方案代码")
+            groupCoursesState.value = ProgramCoursesLoadState.Error(appString(R.string.ui_academic_054))
             return
         }
         groupCoursesState.value = ProgramCoursesLoadState.Loading
@@ -227,7 +229,7 @@ class AcademicViewModel(application: Application) : AndroidViewModel(application
                 }
                 .onFailure { err ->
                     groupCoursesState.value = ProgramCoursesLoadState.Error(
-                        message = err.message ?: "加载课程清单失败",
+                        message = err.message ?: appString(R.string.ui_academic_055),
                         sessionExpired = err is UpstreamException.SessionExpired,
                     )
                 }

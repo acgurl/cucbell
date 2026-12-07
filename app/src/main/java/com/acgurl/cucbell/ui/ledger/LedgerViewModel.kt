@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 闹钟台账 ViewModel（设计 §6.5 / §8.1 / M3）。
@@ -45,14 +47,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun flushPending(activityContext: Context) {
         viewModelScope.launch {
             val count = AppGraph.alarmLedgerManager.flushPendingAlarms(activityContext)
-            messageState.value = if (count > 0) "已创建 $count 条闹钟到系统时钟" else "当前无待创建闹钟"
+            messageState.value = if (count > 0) appString(R.string.ui_home_041, count) else appString(R.string.ui_ledger_026)
         }
     }
 
     fun createSingle(dedupKey: String, activityContext: Context) {
         viewModelScope.launch {
             val ok = AppGraph.alarmLedgerManager.createSingle(dedupKey, activityContext)
-            messageState.value = if (ok) "已创建闹钟到系统时钟" else "创建失败或该闹钟已过期"
+            messageState.value = if (ok) appString(R.string.ui_ledger_027) else appString(R.string.ui_ledger_028)
         }
     }
 
@@ -60,16 +62,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val summary = AppGraph.alarmLedgerManager.rewriteWindow(activityContext)
             messageState.value = if (summary.writtenNow > 0) {
-                "已重新创建 ${summary.writtenNow} 条闹钟"
+                appString(R.string.ui_ledger_029, summary.writtenNow)
             } else {
-                "当前窗口内暂无可创建的闹钟"
+                appString(R.string.ui_ledger_030)
             }
         }
     }
 
     fun openSystemAlarms(activityContext: Context) {
         if (!AppGraph.systemAlarmWriter.openSystemAlarms(activityContext)) {
-            messageState.value = "无法打开系统时钟应用"
+            messageState.value = appString(R.string.ui_ledger_031)
         }
     }
 
@@ -77,11 +79,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val outcome = AppGraph.alarmLedgerManager.dismissSingle(dedupKey, activityContext)
             messageState.value = when (outcome) {
-                AlarmLedgerManager.DismissOutcome.SKIPPED_PENDING -> "已跳过该待建闹钟"
-                AlarmLedgerManager.DismissOutcome.DISMISSED_SYSTEM -> "已请求系统时钟解除该闹钟"
+                AlarmLedgerManager.DismissOutcome.SKIPPED_PENDING -> appString(R.string.ui_ledger_032)
+                AlarmLedgerManager.DismissOutcome.DISMISSED_SYSTEM -> appString(R.string.ui_ledger_033)
                 AlarmLedgerManager.DismissOutcome.DISMISSED_LEDGER_ONLY ->
-                    "系统时钟不支持按标签解除，台账已标记移除，请核对时钟 App"
-                AlarmLedgerManager.DismissOutcome.NOT_FOUND -> "未找到该闹钟记录"
+                    appString(R.string.ui_ledger_034)
+                AlarmLedgerManager.DismissOutcome.NOT_FOUND -> appString(R.string.ui_ledger_035)
             }
         }
     }
@@ -90,9 +92,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val ok = AppGraph.alarmLedgerManager.dismissAllCuc(activityContext)
             messageState.value = if (ok) {
-                "已请求清理全部 [CUC] 闹钟"
+                appString(R.string.ui_ledger_036)
             } else {
-                "部分闹钟可能无法自动解除，请打开系统时钟核对 [CUC] 标签闹钟"
+                appString(R.string.ui_ledger_037)
             }
         }
     }

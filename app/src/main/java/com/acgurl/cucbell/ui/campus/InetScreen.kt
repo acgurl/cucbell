@@ -129,7 +129,7 @@ fun InetScreen(
                         )
                         if (showDashboard && state.updatedAt != null) {
                             Text(
-                                text = "更新于 ${Dates.formatLocalDateTime(state.updatedAt!!)}",
+                                text = stringResource(R.string.ui_academic_001, Dates.formatLocalDateTime(state.updatedAt!!)),
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -140,7 +140,7 @@ fun InetScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.ui_campus_qr_002),
                         )
                     }
                 },
@@ -148,13 +148,13 @@ fun InetScreen(
                     if (showDashboard) {
                         BellRefreshAction(
                             refreshing = state.refreshing,
-                            contentDescription = "刷新校园网流量",
+                            contentDescription = stringResource(R.string.ui_inet_031),
                             onClick = viewModel::refreshAll,
                         )
                         IconButton(onClick = { showLogoutDialog = true }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = "退出校园网",
+                                contentDescription = stringResource(R.string.ui_inet_032),
                             )
                         }
                     }
@@ -211,7 +211,7 @@ fun InetScreen(
         var smsCode by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = viewModel::cancelSms,
-            title = { Text("短信二次验证") },
+            title = { Text(stringResource(R.string.ui_inet_033)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -222,7 +222,7 @@ fun InetScreen(
                     OutlinedTextField(
                         value = smsCode,
                         onValueChange = { smsCode = it },
-                        label = { Text("短信验证码") },
+                        label = { Text(stringResource(R.string.ui_inet_034)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
@@ -234,12 +234,12 @@ fun InetScreen(
                     onClick = { viewModel.submitSms(smsCode) },
                     enabled = !state.submittingLogin && smsCode.isNotBlank(),
                 ) {
-                    Text("验证并登录")
+                    Text(stringResource(R.string.ui_inet_035))
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelSms) {
-                    Text("取消")
+                    Text(stringResource(R.string.ui_inet_036))
                 }
             },
         )
@@ -248,8 +248,8 @@ fun InetScreen(
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
-            title = { Text("退出校园网登录") },
-            text = { Text("将清理校园网会话 Cookie 并清除本机加密保存的校园网密码，不影响统一身份认证与课表同步。") },
+            title = { Text(stringResource(R.string.ui_inet_037)) },
+            text = { Text(stringResource(R.string.ui_inet_038)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -257,12 +257,12 @@ fun InetScreen(
                         viewModel.logoutInet()
                     },
                 ) {
-                    Text("退出校园网", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.ui_inet_032), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.ui_inet_036))
                 }
             },
         )
@@ -284,11 +284,11 @@ internal fun QuickReauthDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("校园网会话续期") },
+        title = { Text(stringResource(R.string.ui_inet_039)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "已使用本机加密保存的账号 ${state.savedUsername}，请输入图形验证码以完成自动刷新。",
+                    text = stringResource(R.string.ui_inet_040, state.savedUsername),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -314,7 +314,7 @@ internal fun QuickReauthDialog(
                     OutlinedTextField(
                         value = verifyCode,
                         onValueChange = { verifyCode = it },
-                        label = { Text("图形验证码") },
+                        label = { Text(stringResource(R.string.ui_inet_041)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { onSubmit(verifyCode) }),
@@ -331,7 +331,7 @@ internal fun QuickReauthDialog(
                     enabled = !state.submitting,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                 ) {
-                    Text("切换账号 / 重输密码")
+                    Text(stringResource(R.string.ui_inet_042))
                 }
             }
         },
@@ -347,7 +347,7 @@ internal fun QuickReauthDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                Text("验证并刷新")
+                Text(stringResource(R.string.ui_inet_043))
             }
         },
         dismissButton = {
@@ -355,7 +355,7 @@ internal fun QuickReauthDialog(
                 onClick = onDismiss,
                 enabled = !state.submitting,
             ) {
-                Text("取消")
+                Text(stringResource(R.string.ui_inet_036))
             }
         },
     )
@@ -395,7 +395,7 @@ internal fun InetLoginContent(
             item(key = "inet_cas_renew") {
                 BellRenewBanner(
                     onRenew = onNeedsRenew,
-                    message = "校外访问校园网需先续期统一认证",
+                    message = stringResource(R.string.ui_inet_044),
                 )
             }
         }
@@ -418,7 +418,7 @@ internal fun InetLoginContent(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onClearError) {
-                            Text("知道了")
+                            Text(stringResource(R.string.ui_card_002))
                         }
                     }
                 }
@@ -442,11 +442,11 @@ internal fun InetLoginContent(
                         )
                         Column {
                             Text(
-                                text = "登录深澜校园网自助平台",
+                                text = stringResource(R.string.ui_inet_045),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "密码经 RSA 加密提交至 inet.cuc.edu.cn，可选本机硬件加密保存",
+                                text = stringResource(R.string.ui_inet_046),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -456,7 +456,7 @@ internal fun InetLoginContent(
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text("学工号 / 校园网账号") },
+                        label = { Text(stringResource(R.string.ui_inet_047)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
@@ -465,7 +465,7 @@ internal fun InetLoginContent(
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("校园网密码") },
+                        label = { Text(stringResource(R.string.ui_inet_048)) },
                         singleLine = true,
                         visualTransformation = if (passwordVisible) {
                             VisualTransformation.None
@@ -480,7 +480,7 @@ internal fun InetLoginContent(
                                     } else {
                                         Icons.Default.Visibility
                                     },
-                                    contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                                    contentDescription = if (passwordVisible) stringResource(R.string.ui_inet_049) else stringResource(R.string.ui_inet_050),
                                 )
                             }
                         },
@@ -507,7 +507,7 @@ internal fun InetLoginContent(
                             OutlinedTextField(
                                 value = verifyCode,
                                 onValueChange = { verifyCode = it },
-                                label = { Text("图形验证码") },
+                                label = { Text(stringResource(R.string.ui_inet_041)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(
@@ -541,12 +541,12 @@ internal fun InetLoginContent(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = "记住校园网密码",
+                                text = stringResource(R.string.ui_inet_051),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "使用 Android Keystore 本机硬件加密存储，Cookie 失效时自动或快捷续期",
+                                text = stringResource(R.string.ui_inet_052),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -572,7 +572,7 @@ internal fun InetLoginContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text("登录校园网")
+                        Text(stringResource(R.string.ui_inet_053))
                     }
 
                     OutlinedButton(
@@ -587,7 +587,7 @@ internal fun InetLoginContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("使用网页登录（兜底）")
+                        Text(stringResource(R.string.ui_inet_054))
                     }
                 }
             }
@@ -615,7 +615,7 @@ internal fun InetLoginContent(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "校外网络会自动经学校网关转发，若提示需统一认证请先在首页或上方横幅完成续期；开启「记住校园网密码」后，Cookie 过期时将在查询时自动尝试续期（若需图形验证码则弹出快捷验证）。",
+                        text = stringResource(R.string.ui_inet_055),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -649,12 +649,12 @@ internal fun CaptchaBox(
                 )
                 bitmap != null -> Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "点击刷新图形验证码",
+                    contentDescription = stringResource(R.string.ui_inet_056),
                     contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> Text(
-                    text = "点击加载",
+                    text = stringResource(R.string.ui_inet_057),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )

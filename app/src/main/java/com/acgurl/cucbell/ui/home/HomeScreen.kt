@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,8 +93,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 
-internal val WEEKDAY_CN = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-
 /**
  * 首页（视觉层级重构版）：
  * Tier 1 Hero 焦点课卡 → Tier 2 双列 Bento（闹钟/待办） → Tier 3 今日时间轴 & 待办清单 → Tier 4 账号与同步状态。
@@ -119,11 +118,17 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    val weekdayNames = stringArrayResource(R.array.weekday_cn_full)
     val today = LocalDate.now()
-    val dateLabel = "${today.monthValue}月${today.dayOfMonth}日 ${WEEKDAY_CN[today.dayOfWeek.value - 1]}"
+    val dateLabel = stringResource(
+        R.string.home_date_label_full,
+        today.monthValue,
+        today.dayOfMonth,
+        weekdayNames[today.dayOfWeek.value - 1],
+    )
     val subtitle = when {
-        state.currentWeek > 0 -> "$dateLabel · 第 ${state.currentWeek} 周"
-        state.semester != null -> "$dateLabel · 非教学周"
+        state.currentWeek > 0 -> stringResource(R.string.ui_home_022, dateLabel, state.currentWeek)
+        state.semester != null -> stringResource(R.string.ui_home_023, dateLabel)
         else -> dateLabel
     }
 
@@ -238,7 +243,7 @@ fun HomeScreen(
                                 IconButton(onClick = viewModel::clearStatusMessage) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "关闭提示",
+                                        contentDescription = stringResource(R.string.ui_bell_001),
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -302,10 +307,10 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         BellSectionHeader(
-                            title = "今日课表",
+                            title = stringResource(R.string.ui_home_024),
                             count = state.todayEvents.size,
                             accentColor = MaterialTheme.colorScheme.primary,
-                            actionLabel = "周课表",
+                            actionLabel = stringResource(R.string.timetable_title),
                             onAction = onOpenTimetable,
                         )
                         TodayTimelineCard(
@@ -323,7 +328,7 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         BellSectionHeader(
-                            title = "近期待办",
+                            title = stringResource(R.string.ui_home_025),
                             count = state.activeTodoCount,
                             accentColor = if (state.overdueTodoCount > 0) {
                                 MaterialTheme.colorScheme.error
@@ -447,22 +452,22 @@ internal fun HeroClassCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellPill(
-                        text = if (isOngoing) "正在上课" else "下一节课",
+                        text = if (isOngoing) stringResource(R.string.a11y_course_ongoing) else stringResource(R.string.ui_home_026),
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     )
                     BellPill(
                         text = if (focusEvent.startPeriod == focusEvent.endPeriod) {
-                            "第 ${focusEvent.startPeriod} 节"
+                            stringResource(R.string.ui_home_027, focusEvent.startPeriod)
                         } else {
-                            "第 ${focusEvent.startPeriod}-${focusEvent.endPeriod} 节"
+                            stringResource(R.string.ui_home_028, focusEvent.startPeriod, focusEvent.endPeriod)
                         },
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     if (focusEvent.isAdjusted) {
                         BellPill(
-                            text = "调课",
+                            text = stringResource(R.string.ui_home_029),
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
@@ -539,7 +544,7 @@ internal fun HeroClassCard(
                         text = if (state.todayEvents.isEmpty()) {
                             stringResource(R.string.home_today_free)
                         } else {
-                            "今日课程已全部结束"
+                            stringResource(R.string.ui_home_030)
                         },
                         style = MaterialTheme.typography.titleLarge,
                     )
@@ -553,7 +558,7 @@ internal fun HeroClassCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "明早首节 ${tomorrow.startTime} · ${tomorrow.displayName}" +
+                            text = stringResource(R.string.ui_home_031, tomorrow.startTime, tomorrow.displayName) +
                                 (tomorrow.room?.takeIf { it.isNotBlank() }?.let { " @ $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall.tabular(),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -564,7 +569,7 @@ internal fun HeroClassCard(
                     }
                 } else {
                     Text(
-                        text = "点击查看完整周课表安排",
+                        text = stringResource(R.string.ui_home_032),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     )

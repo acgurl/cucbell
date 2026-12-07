@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -108,7 +109,7 @@ internal fun WeekPickerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "选择教学周",
+                text = stringResource(R.string.ui_timetable_001),
                 style = MaterialTheme.typography.titleLarge,
             )
             val rows = (1..totalWeeks).toList().chunked(5)
@@ -163,7 +164,7 @@ internal fun WeekPickerSheet(
                                     )
                                     if (isCurrent) {
                                         Text(
-                                            text = "本周",
+                                            text = stringResource(R.string.ui_timetable_002),
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         )
                                     }
@@ -219,7 +220,7 @@ internal fun EventDetailSheet(
                     )
                     if (event.isAdjusted) {
                         BellPill(
-                            text = "含调停补课变更",
+                            text = stringResource(R.string.ui_timetable_sheets_001),
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
@@ -234,8 +235,8 @@ internal fun EventDetailSheet(
                 ) {
                     BellMetaRow(
                         icon = Icons.Default.CalendarToday,
-                        label = "日期周次",
-                        value = "${event.date}（第 ${event.weekNo} 周 周${WEEKDAY_HEADERS.getOrNull(event.weekday - 1) ?: event.weekday}）",
+                        label = stringResource(R.string.ui_timetable_sheets_002),
+                        value = stringResource(R.string.ui_timetable_sheets_003, event.date, event.weekNo, stringArrayResource(R.array.weekday_short).getOrNull(event.weekday - 1) ?: event.weekday),
                     )
                     HorizontalDivider(
                         thickness = 0.5.dp,
@@ -243,8 +244,8 @@ internal fun EventDetailSheet(
                     )
                     BellMetaRow(
                         icon = Icons.Default.AccessTime,
-                        label = "上课时间",
-                        value = "第 ${event.startPeriod}-${event.endPeriod} 节（${event.startTime} ~ ${event.endTime}）",
+                        label = stringResource(R.string.ui_timetable_sheets_004),
+                        value = stringResource(R.string.ui_timetable_sheets_005, event.startPeriod, event.endPeriod, event.startTime, event.endTime),
                     )
                     HorizontalDivider(
                         thickness = 0.5.dp,
@@ -252,8 +253,8 @@ internal fun EventDetailSheet(
                     )
                     BellMetaRow(
                         icon = Icons.Default.LocationOn,
-                        label = "上课地点",
-                        value = event.room?.takeIf { it.isNotBlank() } ?: "未排教室",
+                        label = stringResource(R.string.ui_timetable_sheets_006),
+                        value = event.room?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_timetable_sheets_007),
                     )
                     HorizontalDivider(
                         thickness = 0.5.dp,
@@ -261,8 +262,8 @@ internal fun EventDetailSheet(
                     )
                     BellMetaRow(
                         icon = Icons.Default.Person,
-                        label = "任课教师",
-                        value = event.teacher?.takeIf { it.isNotBlank() } ?: "未标注",
+                        label = stringResource(R.string.ui_timetable_sheets_008),
+                        value = event.teacher?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_timetable_sheets_009),
                     )
                 }
             }
@@ -288,7 +289,7 @@ internal fun AdjustmentsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "调停补课记录",
+                    text = stringResource(R.string.ui_timetable_sheets_010),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 BellPill(
@@ -301,7 +302,7 @@ internal fun AdjustmentsSheet(
             if (adjustments.isEmpty()) {
                 BellEmptyState(
                     icon = Icons.Default.SwapHoriz,
-                    title = "本学期暂无调停补记录",
+                    title = stringResource(R.string.ui_timetable_sheets_011),
                 )
             } else {
                 LazyColumn(
@@ -349,12 +350,12 @@ internal fun AdjustmentsSheet(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                 )
                                 Text(
-                                    text = "原安排：${adj.fromSummary}",
+                                    text = stringResource(R.string.ui_timetable_sheets_012, adj.fromSummary),
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
-                                    text = "新安排：${adj.toSummary}",
+                                    text = stringResource(R.string.ui_timetable_sheets_013, adj.toSummary),
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.primary,

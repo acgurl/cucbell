@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 校园服务聚合页 ViewModel：汇总校园卡、校园网、图书馆、考试、学业进度与最新校园公告快照。
@@ -109,17 +111,17 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                     val errParts = listOfNotNull(
                         report.errorSummary,
                         examErr?.takeIf { it !is UpstreamException.SessionExpired }?.let {
-                            "考试：${it.message ?: "刷新失败"}"
+                            appString(R.string.ui_campus_045, it.message ?: appString(R.string.ui_academic_047))
                         },
                     )
                     statusMessageState.value = when {
-                        casExpired -> "部分服务会话已过期，请点击上方横幅续期"
-                        errParts.isNotEmpty() -> "部分更新失败：${errParts.joinToString("；")}"
-                        else -> "校园服务已刷新"
+                        casExpired -> appString(R.string.ui_campus_046)
+                        errParts.isNotEmpty() -> appString(R.string.ui_campus_047, errParts.joinToString("；"))
+                        else -> appString(R.string.ui_campus_048)
                     }
                 }
                 .onFailure { err ->
-                    statusMessageState.value = "刷新失败：${err.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_campus_049, err.message ?: appString(R.string.ui_academic_051))
                 }
             refreshingState.value = false
         }
@@ -129,7 +131,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         selectedNoticeState.value = item
         val id = item.id
         if (id.isNullOrBlank()) {
-            detailLoadState.value = NoticeDetailLoadState.Error("该公告缺少编号，无法加载详情")
+            detailLoadState.value = NoticeDetailLoadState.Error(appString(R.string.ui_campus_050))
             return
         }
         val cached = repo.cachedNoticeDetail(id)
@@ -155,14 +157,14 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun openAttachment(attachment: NoticeAttachment, context: Context) {
         val resolved = repo.resolvePortalUrl(attachment.url)
         if (resolved == null || !openExternalUrl(context, resolved)) {
-            statusMessageState.value = "未能打开该附件链接"
+            statusMessageState.value = appString(R.string.ui_campus_051)
         }
     }
 
     fun openNoticeInBrowser(item: NoticeItem, context: Context) {
         val url = repo.noticeWebUrl(item)
         if (!openExternalUrl(context, url)) {
-            statusMessageState.value = "未找到可用的浏览器"
+            statusMessageState.value = appString(R.string.ui_campus_052)
         }
     }
 
@@ -183,7 +185,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 .onFailure { err ->
                     if (selectedNoticeState.value?.id == noticeId) {
                         detailLoadState.value = NoticeDetailLoadState.Error(
-                            message = err.message ?: "加载公告详情失败",
+                            message = err.message ?: appString(R.string.ui_campus_053),
                             sessionExpired = err is UpstreamException.SessionExpired,
                         )
                     }

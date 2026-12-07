@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 空闲教室查询 ViewModel（workflow.cuc.edu.cn/reservation）。
@@ -131,7 +133,7 @@ class ClassroomsViewModel(application: Application) : AndroidViewModel(applicati
             val buildings = runCatching { repo.loadClassroomBuildings(forceRefresh = false) }
                 .onFailure { err ->
                     if (err is CancellationException) throw err
-                    handleErr(err, "加载教学楼失败")
+                    handleErr(err, appString(R.string.ui_classrooms_018))
                 }
                 .getOrNull()
             val firstId = selectedBuildingIdState.value ?: buildings?.firstOrNull()?.id
@@ -147,7 +149,7 @@ class ClassroomsViewModel(application: Application) : AndroidViewModel(applicati
                             selectedDateState.value = candidateDate
                             calendarState.value = nextCal
                             statusMessageState.value =
-                                "今日已过预约截止时间，已自动切换至最近可查日期（$candidateLabel）"
+                                appString(R.string.ui_classrooms_019, candidateLabel)
                             break
                         }
                     }
@@ -168,7 +170,7 @@ class ClassroomsViewModel(application: Application) : AndroidViewModel(applicati
                 val buildings = runCatching { repo.loadClassroomBuildings(forceRefresh = true) }
                     .onFailure { err ->
                         if (err is CancellationException) throw err
-                        handleErr(err, "刷新教学楼失败")
+                        handleErr(err, appString(R.string.ui_classrooms_020))
                     }
                     .getOrNull()
                 val targetId = selectedBuildingIdState.value
@@ -233,15 +235,15 @@ class ClassroomsViewModel(application: Application) : AndroidViewModel(applicati
             }
             .onFailure { err ->
                 if (err is CancellationException) throw err
-                handleErr(err, "查询教室状态失败")
+                handleErr(err, appString(R.string.ui_classrooms_021))
             }
             .getOrNull()
     }
 
     private fun handleErr(err: Throwable, prefix: String) {
         statusMessageState.value = when (err) {
-            is UpstreamException.SessionExpired -> "空闲教室会话已过期，请点击上方横幅续期"
-            else -> "$prefix：${err.message ?: "未知错误"}"
+            is UpstreamException.SessionExpired -> appString(R.string.ui_classrooms_022)
+            else -> "${prefix}：${err.message ?: appString(R.string.ui_academic_051)}"
         }
     }
 
@@ -249,27 +251,25 @@ class ClassroomsViewModel(application: Application) : AndroidViewModel(applicati
         statusMessageState.value = null
     }
 
-    companion object {
-        internal fun buildDateOptions(today: LocalDate): List<Pair<String, String>> =
-            (0L..6L).map { offset ->
-                val date = today.plusDays(offset)
-                val label = when (offset) {
-                    0L -> "今天"
-                    1L -> "明天"
-                    2L -> "后天"
-                    else -> "${date.monthValue}/${date.dayOfMonth} ${weekdayShortLabel(date.dayOfWeek)}"
-                }
-                Dates.format(date) to label
+    private fun buildDateOptions(today: LocalDate): List<Pair<String, String>> =
+        (0L..6L).map { offset ->
+            val date = today.plusDays(offset)
+            val label = when (offset) {
+                0L -> appString(R.string.ui_classrooms_023)
+                1L -> appString(R.string.ui_classrooms_024)
+                2L -> appString(R.string.ui_classrooms_025)
+                else -> "${date.monthValue}/${date.dayOfMonth} ${weekdayShortLabel(date.dayOfWeek)}"
             }
-
-        private fun weekdayShortLabel(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
-            DayOfWeek.MONDAY -> "周一"
-            DayOfWeek.TUESDAY -> "周二"
-            DayOfWeek.WEDNESDAY -> "周三"
-            DayOfWeek.THURSDAY -> "周四"
-            DayOfWeek.FRIDAY -> "周五"
-            DayOfWeek.SATURDAY -> "周六"
-            DayOfWeek.SUNDAY -> "周日"
+            Dates.format(date) to label
         }
+
+    private fun weekdayShortLabel(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
+        DayOfWeek.MONDAY -> appString(R.string.ui_classrooms_026)
+        DayOfWeek.TUESDAY -> appString(R.string.ui_classrooms_027)
+        DayOfWeek.WEDNESDAY -> appString(R.string.ui_classrooms_028)
+        DayOfWeek.THURSDAY -> appString(R.string.ui_classrooms_029)
+        DayOfWeek.FRIDAY -> appString(R.string.ui_classrooms_030)
+        DayOfWeek.SATURDAY -> appString(R.string.ui_classrooms_031)
+        DayOfWeek.SUNDAY -> appString(R.string.ui_classrooms_032)
     }
 }

@@ -103,7 +103,7 @@ fun NoticeDetailSheet(
                 ) {
                     if (notice.pinned) {
                         BellPill(
-                            text = "置顶",
+                            text = stringResource(R.string.ui_campus_037),
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             leadingIcon = {
@@ -124,7 +124,7 @@ fun NoticeDetailSheet(
                     }
                     if (!notice.read) {
                         BellPill(
-                            text = "未读",
+                            text = stringResource(R.string.ui_notice_001),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -136,13 +136,13 @@ fun NoticeDetailSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "刷新公告详情",
+                        contentDescription = stringResource(R.string.ui_notice_002),
                     )
                 }
             }
 
             Text(
-                text = detail?.title ?: notice.title.orEmpty().ifBlank { "无标题公告" },
+                text = detail?.title ?: notice.title.orEmpty().ifBlank { stringResource(R.string.ui_campus_039) },
                 style = MaterialTheme.typography.headlineSmall,
             )
 
@@ -160,35 +160,35 @@ fun NoticeDetailSheet(
                     dept?.let {
                         BellMetaRow(
                             icon = Icons.Default.AccountBalance,
-                            label = "发布部门",
+                            label = stringResource(R.string.ui_notice_003),
                             value = it,
                         )
                     }
                     time?.let {
                         BellMetaRow(
                             icon = Icons.Default.Schedule,
-                            label = "发布时间",
+                            label = stringResource(R.string.ui_notice_004),
                             value = it,
                         )
                     }
                     publisher?.let {
                         BellMetaRow(
                             icon = Icons.Default.Person,
-                            label = "发布人",
+                            label = stringResource(R.string.ui_notice_005),
                             value = it,
                         )
                     }
                     readCount?.let {
                         BellMetaRow(
                             icon = Icons.Default.Visibility,
-                            label = "阅读次数",
-                            value = "$it 次",
+                            label = stringResource(R.string.ui_notice_006),
+                            value = stringResource(R.string.ui_notice_007, it),
                         )
                     }
                     if (channels.isNotEmpty()) {
                         BellMetaRow(
                             icon = Icons.Default.Campaign,
-                            label = "通知渠道",
+                            label = stringResource(R.string.ui_notice_008),
                             value = channels.joinToString("、"),
                         )
                     }
@@ -196,7 +196,7 @@ fun NoticeDetailSheet(
             }
 
             Text(
-                text = "公告正文",
+                text = stringResource(R.string.ui_notice_009),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -223,7 +223,7 @@ fun NoticeDetailSheet(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "正在加载公告详情…",
+                            text = stringResource(R.string.ui_notice_010),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -276,7 +276,7 @@ fun NoticeDetailSheet(
                         }
                     } else {
                         Text(
-                            text = "暂无正文内容",
+                            text = stringResource(R.string.ui_notice_011),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -289,7 +289,7 @@ fun NoticeDetailSheet(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                         )
                         Text(
-                            text = "附件（${attachments.size}）",
+                            text = stringResource(R.string.ui_notice_012, attachments.size),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -313,7 +313,7 @@ fun NoticeDetailSheet(
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
                                         Text(
-                                            text = att.name ?: att.id ?: "附件",
+                                            text = att.name ?: att.id ?: stringResource(R.string.ui_notice_013),
                                             style = MaterialTheme.typography.bodyMedium,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -322,7 +322,7 @@ fun NoticeDetailSheet(
                                         if (clickable) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                                contentDescription = "打开附件",
+                                                contentDescription = stringResource(R.string.ui_notice_014),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -348,7 +348,7 @@ fun NoticeDetailSheet(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("在网页中打开")
+                Text(stringResource(R.string.ui_notice_015))
             }
 
             Spacer(modifier = Modifier.height(16.dp))

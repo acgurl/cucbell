@@ -271,13 +271,13 @@ internal fun TimelineCourseRow(
                 )
                 if (event.isAdjusted) {
                     BellPill(
-                        text = "调",
+                        text = stringResource(R.string.ui_home_033),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
-            val room = event.room?.takeIf { it.isNotBlank() } ?: "地点待定"
+            val room = event.room?.takeIf { it.isNotBlank() } ?: stringResource(R.string.a11y_course_room_unknown)
             val teacher = event.teacher?.takeIf { it.isNotBlank() }
             Text(
                 text = if (teacher != null) "$room · $teacher" else room,
@@ -348,7 +348,7 @@ internal fun TodoSummaryListCard(
                                 if (todo.isImportant) {
                                     Icon(
                                         imageVector = Icons.Filled.Star,
-                                        contentDescription = "重要",
+                                        contentDescription = stringResource(R.string.todos_filter_important),
                                         tint = MaterialTheme.colorScheme.tertiary,
                                         modifier = Modifier.size(14.dp),
                                     )
@@ -423,7 +423,7 @@ internal fun SyncAndProfileFooterCard(state: HomeViewModel.HomeUiState) {
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = state.profile?.let { "${it.name} · ${it.xh}" } ?: "未获取学籍信息",
+                        text = state.profile?.let { "${it.name} · ${it.xh}" } ?: stringResource(R.string.ui_home_034),
                         style = MaterialTheme.typography.titleSmall.tabular(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -453,12 +453,12 @@ internal fun SyncAndProfileFooterCard(state: HomeViewModel.HomeUiState) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SyncStampColumn(
-                    label = "教务最近同步",
+                    label = stringResource(R.string.ui_home_035),
                     epoch = state.bkjwLastSync,
                     modifier = Modifier.weight(1f),
                 )
                 SyncStampColumn(
-                    label = "畅课最近同步",
+                    label = stringResource(R.string.ui_home_036),
                     epoch = state.lmsLastSync,
                     modifier = Modifier.weight(1f),
                 )
@@ -471,7 +471,7 @@ internal fun SyncAndProfileFooterCard(state: HomeViewModel.HomeUiState) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "最近异常：${state.lastSyncError}",
+                        text = stringResource(R.string.ui_campus_043, state.lastSyncError),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -498,7 +498,7 @@ internal fun SyncStampColumn(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = epoch?.let { Dates.formatLocalDateTime(it) } ?: "未同步",
+            text = epoch?.let { Dates.formatLocalDateTime(it) } ?: stringResource(R.string.ui_campus_044),
             style = MaterialTheme.typography.bodySmall.tabular(),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,

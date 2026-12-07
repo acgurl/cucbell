@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 考试安排 ViewModel（本科教务 studentWdksapApp + 考前闹钟 / 实况小窗联动）。
@@ -74,8 +76,8 @@ class ExamsViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { repo.refreshExams(termCode) }
                 .onFailure { err ->
                     statusMessageState.value = when (err) {
-                        is UpstreamException.SessionExpired -> "教务会话已过期，请点击上方横幅续期"
-                        else -> "获取考试安排失败：${err.message ?: "未知错误"}"
+                        is UpstreamException.SessionExpired -> appString(R.string.ui_exams_022)
+                        else -> appString(R.string.ui_exams_023, err.message ?: appString(R.string.ui_academic_051))
                     }
                 }
             refreshingState.value = false
@@ -91,9 +93,9 @@ class ExamsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ok = AppGraph.alarmLedgerManager.createExamAlarm(exam, activityContext)
             statusMessageState.value = if (ok) {
-                "已为「${exam.courseName}」创建考前闹钟"
+                appString(R.string.ui_exams_024, exam.courseName)
             } else {
-                "该考试时间已过或写入系统时钟受限，已记录到闹钟台账"
+                appString(R.string.ui_exams_025)
             }
         }
     }
@@ -107,11 +109,11 @@ class ExamsViewModel(application: Application) : AndroidViewModel(application) {
                 liveUpdatesEnabled = liveEnabled,
             )
             statusMessageState.value = when {
-                result.reason == "missing_post_notifications" -> "请先在系统设置中授予通知权限"
-                result.reason == "expired_or_no_time" -> "该场考试已开始或缺少具体时间"
-                !result.posted -> "弹出实况小窗失败，请检查系统通知设置"
-                result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出考试实况倒计时"
-                else -> "已弹出高优先级考试提醒"
+                result.reason == "missing_post_notifications" -> appString(R.string.ui_exams_026)
+                result.reason == "expired_or_no_time" -> appString(R.string.ui_exams_027)
+                !result.posted -> appString(R.string.ui_exams_028)
+                result.liveUpdateRequested && result.systemPromotedAllowed -> appString(R.string.ui_exams_029)
+                else -> appString(R.string.ui_exams_030)
             }
         }
     }

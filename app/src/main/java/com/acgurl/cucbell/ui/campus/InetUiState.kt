@@ -3,7 +3,9 @@ package com.acgurl.cucbell.ui.campus
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
+import com.acgurl.cucbell.R
 import androidx.lifecycle.viewModelScope
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.net.InetClient
@@ -25,11 +27,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class InetTab(val label: String) {
-    OVERVIEW("概览"),
-    DETAIL_LOGS("上网明细"),
-    AUTH_LOGS("认证日志"),
-    PAY_LOGS("缴费记录"),
+enum class InetTab(@StringRes val labelRes: Int) {
+    OVERVIEW(R.string.inet_tab_overview),
+    DETAIL_LOGS(R.string.inet_tab_detail_logs),
+    AUTH_LOGS(R.string.inet_tab_auth_logs),
+    PAY_LOGS(R.string.inet_tab_pay_logs),
 }
 
 data class QuickReauthState(

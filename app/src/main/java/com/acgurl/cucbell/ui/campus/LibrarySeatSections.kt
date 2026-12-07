@@ -106,7 +106,7 @@ internal fun SeatRecordRow(record: LibrarySeatRecord) {
         ) {
             Text(
                 text = listOfNotNull(record.location, record.seatLabel).joinToString(" · ")
-                    .ifBlank { "未标注座位" },
+                    .ifBlank { stringResource(R.string.ui_library_021) },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
@@ -124,9 +124,9 @@ internal fun SeatRecordRow(record: LibrarySeatRecord) {
             )
         }
         val extra = buildList {
-            record.actualRange?.let { add("实际 $it") }
-            record.awayRange?.let { add("暂离 $it") }
-            record.receipt?.let { add("单号 $it") }
+            record.actualRange?.let { add(stringResource(R.string.ui_library_022, it)) }
+            record.awayRange?.let { add(stringResource(R.string.ui_library_023, it)) }
+            record.receipt?.let { add(stringResource(R.string.ui_library_024, it)) }
         }.joinToString(" · ")
         if (extra.isNotBlank()) {
             Text(
@@ -190,7 +190,7 @@ internal fun SeatCurrentCard(record: LibrarySeatRecord?) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "当前生效预约",
+                    text = stringResource(R.string.ui_library_025),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -200,14 +200,14 @@ internal fun SeatCurrentCard(record: LibrarySeatRecord?) {
             }
             if (record == null) {
                 Text(
-                    text = "现在没有生效中的座位预约",
+                    text = stringResource(R.string.ui_library_026),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                 )
             } else {
                 Text(
                     text = listOfNotNull(record.location, record.seatLabel).joinToString(" · ")
-                        .ifBlank { "未标注座位" },
+                        .ifBlank { stringResource(R.string.ui_library_021) },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -219,9 +219,9 @@ internal fun SeatCurrentCard(record: LibrarySeatRecord?) {
                     )
                 }
                 val extra = buildList {
-                    record.actualRange?.let { add("实际 $it") }
-                    record.awayRange?.let { add("暂离 $it") }
-                    record.receipt?.let { add("单号 $it") }
+                    record.actualRange?.let { add(stringResource(R.string.ui_library_022, it)) }
+                    record.awayRange?.let { add(stringResource(R.string.ui_library_023, it)) }
+                    record.receipt?.let { add(stringResource(R.string.ui_library_024, it)) }
                 }.joinToString(" · ")
                 if (extra.isNotBlank()) {
                     Text(
@@ -238,18 +238,18 @@ internal fun SeatCurrentCard(record: LibrarySeatRecord?) {
 @Composable
 internal fun SeatRecentCard(records: List<LibrarySeatRecord>) {
     SeatRecordListCard(
-        title = "最近预约",
+        title = stringResource(R.string.ui_library_027),
         items = records,
-        emptyText = "暂无最近预约，预约后会自动出现在这里",
+        emptyText = stringResource(R.string.ui_library_028),
     )
 }
 
 @Composable
 internal fun SeatHistoryCard(page: LibrarySeatRecordPage?) {
     SeatRecordListCard(
-        title = if (page == null) "历史预约" else "历史预约（共 ${page.total} 条）",
+        title = if (page == null) stringResource(R.string.ui_library_029) else stringResource(R.string.ui_library_030, page.total),
         items = page?.items.orEmpty(),
-        emptyText = "暂无历史预约，已结束的预约会归档到这里",
+        emptyText = stringResource(R.string.ui_library_031),
     )
 }
 
@@ -258,7 +258,7 @@ internal fun SeatBreachCard(page: LibrarySeatBreachPage?) {
     BellCard {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             Text(
-                text = if (page == null) "违约记录" else "违约记录（共 ${page.total} 条）",
+                text = if (page == null) stringResource(R.string.ui_library_032) else stringResource(R.string.ui_library_033, page.total),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -266,7 +266,7 @@ internal fun SeatBreachCard(page: LibrarySeatBreachPage?) {
             val items = page?.items.orEmpty()
             if (items.isEmpty()) {
                 Text(
-                    text = "暂无违约记录，保持住",
+                    text = stringResource(R.string.ui_library_034),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -286,7 +286,7 @@ internal fun SeatBreachCard(page: LibrarySeatBreachPage?) {
                         ) {
                             Text(
                                 text = listOfNotNull(item.location, item.seatLabel).joinToString(" · ")
-                                    .ifBlank { "未标注座位" },
+                                    .ifBlank { stringResource(R.string.ui_library_021) },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 2,
@@ -295,7 +295,7 @@ internal fun SeatBreachCard(page: LibrarySeatBreachPage?) {
                             )
                             if (item.expired == true) {
                                 BellPill(
-                                    text = "已过期",
+                                    text = stringResource(R.string.todos_filter_overdue),
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -311,7 +311,7 @@ internal fun SeatBreachCard(page: LibrarySeatBreachPage?) {
                         }
                         item.reason?.let { reason ->
                             Text(
-                                text = "原因：$reason",
+                                text = stringResource(R.string.ui_library_035, reason),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -94,12 +94,12 @@ fun LibraryScreen(
         topBar = {
             BellDetailTopBar(
                 title = stringResource(R.string.campus_library_title),
-                subtitle = state.updatedAt?.let { "更新于 ${Dates.formatLocalDateTime(it)}" },
+                subtitle = state.updatedAt?.let { stringResource(R.string.ui_academic_001, Dates.formatLocalDateTime(it)) },
                 onBack = onBack,
                 actions = {
                     BellRefreshAction(
                         refreshing = state.refreshing,
-                        contentDescription = "刷新图书馆数据",
+                        contentDescription = stringResource(R.string.ui_library_001),
                         onClick = viewModel::refresh,
                     )
                 },
@@ -134,9 +134,9 @@ fun LibraryScreen(
                 item(key = "library_tabs") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val tabs = listOf(
-                            LibraryTab.NEWS to "馆内资讯",
-                            LibraryTab.SEATS to "我的预约",
-                            LibraryTab.DATABASES to "数据库导航",
+                            LibraryTab.NEWS to stringResource(R.string.ui_library_002),
+                            LibraryTab.SEATS to stringResource(R.string.ui_library_003),
+                            LibraryTab.DATABASES to stringResource(R.string.ui_library_004),
                         )
                         tabs.forEachIndexed { index, (tab, label) ->
                             SegmentedButton(
@@ -156,8 +156,8 @@ fun LibraryScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.Default.LocalLibrary,
-                                    title = "暂无馆内资讯",
-                                    subtitle = "下拉刷新获取最新图书馆公告与讲座信息",
+                                    title = stringResource(R.string.ui_library_005),
+                                    subtitle = stringResource(R.string.ui_library_006),
                                 )
                             }
                         }
@@ -181,7 +181,7 @@ fun LibraryScreen(
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
                                     }
-                                    Text("加载更多资讯")
+                                    Text(stringResource(R.string.ui_library_007))
                                 }
                             }
                         }
@@ -191,12 +191,12 @@ fun LibraryScreen(
                         OutlinedTextField(
                             value = state.dbSearchQuery,
                             onValueChange = viewModel::updateDbSearch,
-                            placeholder = { Text("搜索数据库名称、别名或学科") },
+                            placeholder = { Text(stringResource(R.string.ui_library_008)) },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (state.dbSearchQuery.isNotEmpty()) {
                                     IconButton(onClick = { viewModel.updateDbSearch("") }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "清除搜索")
+                                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.ui_academic_009))
                                     }
                                 }
                             },
@@ -222,8 +222,8 @@ fun LibraryScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.AutoMirrored.Filled.MenuBook,
-                                    title = "未找到匹配的数据库",
-                                    subtitle = "可尝试更换关键词或清除筛选",
+                                    title = stringResource(R.string.ui_library_009),
+                                    subtitle = stringResource(R.string.ui_library_010),
                                 )
                             }
                         }
@@ -264,7 +264,7 @@ fun LibraryScreen(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.Default.EventSeat,
-                                    title = "无法加载座位预约记录",
+                                    title = stringResource(R.string.ui_library_011),
                                     subtitle = seatState.message,
                                 )
                             }
@@ -302,7 +302,7 @@ fun LibraryScreen(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                         }
-                                        Text("加载更多预约记录")
+                                        Text(stringResource(R.string.ui_library_012))
                                     }
                                 }
                             }
@@ -315,7 +315,7 @@ fun LibraryScreen(
                                         shape = RoundedCornerShape(14.dp),
                                     ) {
                                         Text(
-                                            text = "部分记录未取到：${records.sectionErrors.joinToString("；")}",
+                                            text = stringResource(R.string.ui_library_013, records.sectionErrors.joinToString("；")),
                                             style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.padding(12.dp),
                                         )
@@ -352,7 +352,7 @@ internal fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "图书馆实时运行",
+                    text = stringResource(R.string.ui_library_014),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -374,7 +374,7 @@ internal fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
 
             if (overview == null) {
                 Text(
-                    text = "下拉刷新获取实时在馆人数与空座状态",
+                    text = stringResource(R.string.ui_library_015),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                 )
@@ -382,13 +382,13 @@ internal fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
                 overview.occupancy?.let { occ ->
                     if (overview.occupancyEstimatedFromSeats) {
                         RatioProgressBlock(
-                            label = "在馆人数（按座位预约估算）",
-                            valueText = "约 ${occ.current} 人",
+                            label = stringResource(R.string.ui_library_016),
+                            valueText = stringResource(R.string.ui_library_017, occ.current),
                             progress = occ.occupancyRate,
                         )
                     } else {
                         RatioProgressBlock(
-                            label = "在馆人数",
+                            label = stringResource(R.string.ui_library_018),
                             valueText = "${occ.current} / ${occ.total}",
                             progress = occ.occupancyRate,
                         )
@@ -396,14 +396,14 @@ internal fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
                 }
                 overview.seats?.let { seats ->
                     RatioProgressBlock(
-                        label = "座位占用（余 ${seats.remaining} 座）",
+                        label = stringResource(R.string.ui_library_019, seats.remaining),
                         valueText = "${seats.current} / ${seats.total}",
                         progress = seats.occupancyRate,
                     )
                 }
                 if (overview.occupancy == null && overview.seats == null) {
                     Text(
-                        text = "暂未获取到在馆人数与空座数据，可下拉重试",
+                        text = stringResource(R.string.ui_library_020),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     )

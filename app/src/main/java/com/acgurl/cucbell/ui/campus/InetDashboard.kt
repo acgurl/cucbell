@@ -133,7 +133,7 @@ internal fun InetDashboardContent(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "校园网会话已过期，当前展示上次缓存",
+                            text = stringResource(R.string.ui_inet_001),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
@@ -141,7 +141,7 @@ internal fun InetDashboardContent(
                             onClick = onRefreshAll,
                             enabled = !state.refreshing,
                         ) {
-                            Text("立即续期")
+                            Text(stringResource(R.string.ui_inet_002))
                         }
                     }
                 }
@@ -172,7 +172,7 @@ internal fun InetDashboardContent(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onClearError) {
-                            Text("知道了")
+                            Text(stringResource(R.string.ui_card_002))
                         }
                     }
                 }
@@ -189,7 +189,7 @@ internal fun InetDashboardContent(
                     FilterChip(
                         selected = state.activeTab == tab,
                         onClick = { onSelectTab(tab) },
-                        label = { Text(tab.label) },
+                        label = { Text(stringResource(tab.labelRes)) },
                     )
                 }
             }
@@ -202,7 +202,7 @@ internal fun InetDashboardContent(
                     item(key = "inet_products") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BellSectionHeader(
-                                title = "产品与流量包",
+                                title = stringResource(R.string.ui_inet_003),
                                 count = products.size,
                                 accentColor = MaterialTheme.colorScheme.primary,
                             )
@@ -221,7 +221,7 @@ internal fun InetDashboardContent(
                     item(key = "inet_center_packages") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BellSectionHeader(
-                                title = "已购流量包",
+                                title = stringResource(R.string.ui_inet_004),
                                 count = centerPackages.size,
                                 accentColor = MaterialTheme.colorScheme.primary,
                             )
@@ -239,13 +239,13 @@ internal fun InetDashboardContent(
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                             ) {
                                                 Text(
-                                                    text = pkg.name ?: "流量包",
+                                                    text = pkg.name ?: stringResource(R.string.ui_inet_005),
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                 )
                                                 val sub = listOfNotNull(
                                                     pkg.productName,
-                                                    pkg.expireAt?.let { "到期 $it" },
+                                                    pkg.expireAt?.let { stringResource(R.string.ui_inet_006, it) },
                                                 ).joinToString(" · ")
                                                 if (sub.isNotBlank()) {
                                                     Text(
@@ -279,7 +279,7 @@ internal fun InetDashboardContent(
                 item(key = "inet_devices") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BellSectionHeader(
-                            title = "当前在线设备",
+                            title = stringResource(R.string.ui_inet_007),
                             count = devices.size,
                             accentColor = MaterialTheme.colorScheme.secondary,
                         )
@@ -287,7 +287,7 @@ internal fun InetDashboardContent(
                             BellCard {
                                 BellEmptyState(
                                     icon = Icons.Default.Devices,
-                                    title = "当前没有在线设备",
+                                    title = stringResource(R.string.ui_inet_008),
                                 )
                             }
                         } else {
@@ -313,7 +313,7 @@ internal fun InetDashboardContent(
                 if (!billingText.isNullOrBlank()) {
                     item(key = "inet_billing_note") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BellSectionHeader(title = "计费与连接说明")
+                            BellSectionHeader(title = stringResource(R.string.ui_inet_009))
                             BellCard {
                                 Text(
                                     text = billingText,
@@ -327,7 +327,7 @@ internal fun InetDashboardContent(
                 }
 
                 if (state.loadingAccount && state.macAuth == null && state.suspension == null) {
-                    item(key = "inet_account_loading") { LoadingRow("正在加载无感知认证与报停状态…") }
+                    item(key = "inet_account_loading") { LoadingRow(stringResource(R.string.ui_inet_010)) }
                 }
 
                 state.macAuth?.let { macAuth ->
@@ -345,13 +345,13 @@ internal fun InetDashboardContent(
 
             InetTab.DETAIL_LOGS -> {
                 if (state.loadingLogs && state.detailLogs.isEmpty()) {
-                    item(key = "inet_detail_loading") { LoadingRow("正在加载上网明细…") }
+                    item(key = "inet_detail_loading") { LoadingRow(stringResource(R.string.ui_inet_011)) }
                 } else if (state.detailLogs.isEmpty()) {
                     item(key = "inet_detail_empty") {
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.History,
-                                title = "暂无上网明细记录",
+                                title = stringResource(R.string.ui_inet_012),
                             )
                         }
                     }
@@ -387,13 +387,13 @@ internal fun InetDashboardContent(
 
             InetTab.AUTH_LOGS -> {
                 if (state.loadingLogs && state.authLogs.isEmpty()) {
-                    item(key = "inet_auth_loading") { LoadingRow("正在加载认证日志…") }
+                    item(key = "inet_auth_loading") { LoadingRow(stringResource(R.string.ui_inet_013)) }
                 } else if (state.authLogs.isEmpty()) {
                     item(key = "inet_auth_empty") {
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.History,
-                                title = "暂无认证日志",
+                                title = stringResource(R.string.ui_inet_014),
                             )
                         }
                     }
@@ -429,13 +429,13 @@ internal fun InetDashboardContent(
 
             InetTab.PAY_LOGS -> {
                 if (state.loadingLogs && state.payLogs.isEmpty()) {
-                    item(key = "inet_pay_loading") { LoadingRow("正在加载缴费记录…") }
+                    item(key = "inet_pay_loading") { LoadingRow(stringResource(R.string.ui_inet_015)) }
                 } else if (state.payLogs.isEmpty()) {
                     item(key = "inet_pay_empty") {
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.Receipt,
-                                title = "暂无缴费记录",
+                                title = stringResource(R.string.ui_inet_016),
                             )
                         }
                     }

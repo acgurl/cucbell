@@ -119,12 +119,12 @@ internal fun BentoQuickOverview(
     val alarmValue = if (nextAlarm != null) {
         "%02d:%02d".format(nextAlarm.hour, nextAlarm.minute)
     } else {
-        "暂无"
+        stringResource(R.string.ui_home_001)
     }
     val alarmSubtitle = when {
-        hasPendingAlarm -> "${state.pendingAlarmCount} 条待写入时钟"
-        nextAlarm != null -> "${nextAlarm.label.removePrefix("[CUC]")} · 已建 ${state.writtenAlarmCount} 条"
-        else -> "窗口内暂无早八"
+        hasPendingAlarm -> stringResource(R.string.ui_home_002, state.pendingAlarmCount)
+        nextAlarm != null -> stringResource(R.string.ui_home_003, nextAlarm.label.removePrefix("[CUC]"), state.writtenAlarmCount)
+        else -> stringResource(R.string.ui_home_004)
     }
 
     val hasOverdue = state.overdueTodoCount > 0
@@ -145,9 +145,9 @@ internal fun BentoQuickOverview(
     }
     val nearestTodo = state.upcomingTodos.firstOrNull()
     val todoSubtitle = when {
-        hasOverdue -> "${state.overdueTodoCount} 条已过期"
+        hasOverdue -> stringResource(R.string.ui_home_005, state.overdueTodoCount)
         nearestTodo != null -> Dates.formatRelativeRemaining(nearestTodo.endAtEpoch)
-        else -> "当前已全部清空"
+        else -> stringResource(R.string.ui_home_006)
     }
 
     Row(
@@ -157,7 +157,7 @@ internal fun BentoQuickOverview(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         BellKpiTile(
-            title = "早八闹钟",
+            title = stringResource(R.string.ui_home_007),
             value = alarmValue,
             subtitle = alarmSubtitle,
             icon = Icons.Default.Alarm,
@@ -170,7 +170,7 @@ internal fun BentoQuickOverview(
                 .fillMaxHeight(),
         )
         BellKpiTile(
-            title = "畅课待办",
+            title = stringResource(R.string.todos_title),
             value = "${state.activeTodoCount}",
             subtitle = todoSubtitle,
             icon = Icons.Default.Checklist,
@@ -194,12 +194,12 @@ internal fun UpcomingExamHeroCard(
 ) {
     val first = exams.first()
     val nowEpoch = System.currentTimeMillis()
-    val countdown = first.startAtEpoch?.let { Dates.formatRelativeRemaining(it, nowEpoch) } ?: "即将开考"
+    val countdown = first.startAtEpoch?.let { Dates.formatRelativeRemaining(it, nowEpoch) } ?: stringResource(R.string.ui_home_008)
     val timeText = listOfNotNull(first.date?.substring(5), first.startTime).joinToString(" ")
     val locationText = listOfNotNull(
         first.room?.takeIf { it.isNotBlank() },
-        first.seatNumber?.takeIf { it.isNotBlank() }?.let { "座位 $it" },
-    ).joinToString(" · ").ifBlank { "考场待定" }
+        first.seatNumber?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.ui_exams_017, it) },
+    ).joinToString(" · ").ifBlank { stringResource(R.string.ui_exams_016) }
 
     BellHeroSurface(
         modifier = modifier,
@@ -225,7 +225,7 @@ internal fun UpcomingExamHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BellPill(
-                        text = "近期考试",
+                        text = stringResource(R.string.ui_home_009),
                         containerColor = MaterialTheme.colorScheme.tertiary,
                         contentColor = MaterialTheme.colorScheme.onTertiary,
                         leadingIcon = {
@@ -243,7 +243,7 @@ internal fun UpcomingExamHeroCard(
                     )
                     if (exams.size > 1) {
                         Text(
-                            text = "共 ${exams.size} 场",
+                            text = stringResource(R.string.ui_home_010, exams.size),
                             style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
                         )
@@ -279,11 +279,11 @@ internal fun UpcomingExamHeroCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = "弹出考试实况小窗",
+                            contentDescription = stringResource(R.string.ui_home_011),
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "实况",
+                            text = stringResource(R.string.ui_home_012),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -307,32 +307,32 @@ internal fun CampusQuickStrip(
     onOpenNotices: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cardValue = snapshot.cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: "点击查看"
-    val libValue = snapshot.libraryOverview?.seats?.let { "余${it.remaining}座" }
+    val cardValue = snapshot.cardAccount?.let { "¥${CardNormalizer.formatYuan(it.balance)}" } ?: stringResource(R.string.ui_home_013)
+    val libValue = snapshot.libraryOverview?.seats?.let { stringResource(R.string.ui_campus_017, it.remaining) }
         ?: snapshot.libraryOverview?.occupancy?.let {
-            if (snapshot.libraryOverview.occupancyEstimatedFromSeats) "约${it.current}人" else "${it.current}/${it.total}"
+            if (snapshot.libraryOverview.occupancyEstimatedFromSeats) stringResource(R.string.ui_campus_016, it.current) else "${it.current}/${it.total}"
         }
-        ?: "点击查看"
+        ?: stringResource(R.string.ui_home_013)
     val classroomValue = if (snapshot.classroomBuildings.isNotEmpty()) {
-        "${snapshot.classroomBuildings.size} 栋楼"
+        stringResource(R.string.ui_home_014, snapshot.classroomBuildings.size)
     } else {
-        "查空教室"
+        stringResource(R.string.ui_home_015)
     }
     val gpa = academicSnapshot.grades.takeIf { it.isNotEmpty() }?.let {
         AcademicNormalizer.computeGpaSummary(it).gpa
     }
-    val academicValue = gpa?.let { "GPA %.2f".format(Locale.US, it) } ?: "查成绩"
+    val academicValue = gpa?.let { "GPA %.2f".format(Locale.US, it) } ?: stringResource(R.string.ui_home_016)
     val inetValue = when {
         (snapshot.inetLoggedIn || hasSavedInetCredentials) && snapshot.inetHome != null ->
-            snapshot.inetHome.account.availableTraffic ?: "已登录"
-        hasSavedInetCredentials -> "待续期"
-        else -> "未登录"
+            snapshot.inetHome.account.availableTraffic ?: stringResource(R.string.ui_home_017)
+        hasSavedInetCredentials -> stringResource(R.string.ui_campus_009)
+        else -> stringResource(R.string.ui_campus_010)
     }
     val unreadCount = snapshot.latestNotices.count { !it.read }
     val noticeValue = when {
-        unreadCount > 0 -> "$unreadCount 未读"
-        snapshot.latestNotices.isNotEmpty() -> "${snapshot.latestNotices.size} 条"
-        else -> "点击查看"
+        unreadCount > 0 -> stringResource(R.string.ui_home_018, unreadCount)
+        snapshot.latestNotices.isNotEmpty() -> stringResource(R.string.ui_home_019, snapshot.latestNotices.size)
+        else -> stringResource(R.string.ui_home_013)
     }
 
     Column(
@@ -347,7 +347,7 @@ internal fun CampusQuickStrip(
         ) {
             CampusStripTile(
                 icon = Icons.Default.CreditCard,
-                label = "校园卡",
+                label = stringResource(R.string.campus_card_title),
                 value = cardValue,
                 onClick = onOpenCard,
                 modifier = Modifier
@@ -356,7 +356,7 @@ internal fun CampusQuickStrip(
             )
             CampusStripTile(
                 icon = Icons.Default.LocalLibrary,
-                label = "图书馆",
+                label = stringResource(R.string.ui_campus_025),
                 value = libValue,
                 onClick = onOpenLibrary,
                 modifier = Modifier
@@ -365,7 +365,7 @@ internal fun CampusQuickStrip(
             )
             CampusStripTile(
                 icon = Icons.Default.MeetingRoom,
-                label = "空教室",
+                label = stringResource(R.string.ui_home_020),
                 value = classroomValue,
                 onClick = onOpenClassrooms,
                 modifier = Modifier
@@ -381,7 +381,7 @@ internal fun CampusQuickStrip(
         ) {
             CampusStripTile(
                 icon = Icons.Default.School,
-                label = "成绩单",
+                label = stringResource(R.string.ui_home_021),
                 value = academicValue,
                 onClick = onOpenAcademic,
                 modifier = Modifier
@@ -390,7 +390,7 @@ internal fun CampusQuickStrip(
             )
             CampusStripTile(
                 icon = Icons.Default.Wifi,
-                label = "校园网",
+                label = stringResource(R.string.ui_campus_040),
                 value = inetValue,
                 onClick = onOpenInet,
                 modifier = Modifier
@@ -399,7 +399,7 @@ internal fun CampusQuickStrip(
             )
             CampusStripTile(
                 icon = Icons.Default.Campaign,
-                label = "校园公告",
+                label = stringResource(R.string.campus_notices_title),
                 value = noticeValue,
                 onClick = onOpenNotices,
                 modifier = Modifier

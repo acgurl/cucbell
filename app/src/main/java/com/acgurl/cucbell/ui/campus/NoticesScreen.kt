@@ -78,7 +78,7 @@ fun NoticesScreen(
             BellDetailTopBar(
                 title = stringResource(R.string.campus_notices_title),
                 subtitle = if (state.total > 0) {
-                    "已加载 ${state.items.size} / 共 ${state.total} 条"
+                    stringResource(R.string.ui_notices_001, state.items.size, state.total)
                 } else {
                     null
                 },
@@ -86,7 +86,7 @@ fun NoticesScreen(
                 actions = {
                     BellRefreshAction(
                         refreshing = state.loading,
-                        contentDescription = "刷新公告",
+                        contentDescription = stringResource(R.string.ui_notices_002),
                         onClick = viewModel::refresh,
                     )
                 },
@@ -129,7 +129,7 @@ fun NoticesScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = viewModel::clearError) {
-                                    Text("知道了")
+                                    Text(stringResource(R.string.ui_card_002))
                                 }
                             }
                         }
@@ -140,14 +140,14 @@ fun NoticesScreen(
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = viewModel::updateSearchQuery,
-                        placeholder = { Text("在已加载公告中搜索标题、部门或关键词") },
+                        placeholder = { Text(stringResource(R.string.ui_notices_003)) },
                         leadingIcon = {
                             Icon(imageVector = Icons.Default.Search, contentDescription = null)
                         },
                         trailingIcon = {
                             if (state.searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                    Icon(imageVector = Icons.Default.Clear, contentDescription = "清除搜索")
+                                    Icon(imageVector = Icons.Default.Clear, contentDescription = stringResource(R.string.ui_academic_009))
                                 }
                             }
                         },
@@ -163,14 +163,14 @@ fun NoticesScreen(
                             FilterChip(
                                 selected = state.unreadOnly,
                                 onClick = viewModel::toggleUnreadOnly,
-                                label = { Text("仅未读") },
+                                label = { Text(stringResource(R.string.ui_messages_003)) },
                             )
                         }
                         item(key = "col_all") {
                             FilterChip(
                                 selected = state.selectedColumnId == null,
                                 onClick = { viewModel.selectColumn(null) },
-                                label = { Text("全部栏目") },
+                                label = { Text(stringResource(R.string.ui_notices_004)) },
                             )
                         }
                         items(
@@ -191,11 +191,11 @@ fun NoticesScreen(
                         BellCard {
                             BellEmptyState(
                                 icon = Icons.Default.Campaign,
-                                title = "暂无匹配的校园公告",
+                                title = stringResource(R.string.ui_notices_005),
                                 subtitle = if (state.page < state.totalPages) {
-                                    "可点击下方「加载更多」检索更早的公告"
+                                    stringResource(R.string.ui_notices_006)
                                 } else {
-                                    "可切换栏目或下拉刷新重试"
+                                    stringResource(R.string.ui_notices_007)
                                 },
                             )
                         }
@@ -229,7 +229,7 @@ fun NoticesScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text("加载更多（${state.items.size}/${state.total}）")
+                            Text(stringResource(R.string.ui_card_008, state.items.size, state.total))
                         }
                     }
                 }
@@ -291,7 +291,7 @@ private fun NoticeListCard(
                 ) {
                     if (notice.pinned) {
                         BellPill(
-                            text = "置顶",
+                            text = stringResource(R.string.ui_campus_037),
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             leadingIcon = {
@@ -312,7 +312,7 @@ private fun NoticeListCard(
                     }
                     if (notice.attachments.isNotEmpty()) {
                         BellPill(
-                            text = "${notice.attachments.size} 附件",
+                            text = stringResource(R.string.ui_notices_008, notice.attachments.size),
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             leadingIcon = {
@@ -327,7 +327,7 @@ private fun NoticeListCard(
                 }
 
                 Text(
-                    text = notice.title.orEmpty().ifBlank { "无标题公告" },
+                    text = notice.title.orEmpty().ifBlank { stringResource(R.string.ui_campus_039) },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (!notice.read) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 2,

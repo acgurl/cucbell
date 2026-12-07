@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 /**
  * 设置页 ViewModel（设计 §7.2 / §8.1 / §9.2 / M5）。
@@ -143,11 +145,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun sendLiveUpdatePreview(context: Context) {
         val result = TodoLiveNotificationManager.postPreview(context, liveUpdatesEnabled = true)
         messageState.value = when {
-            result.reason == "missing_post_notifications" -> "请先授予系统通知权限后再测试"
-            !result.posted -> "发送实况预览失败，请检查系统通知设置"
-            result.liveUpdateRequested && result.systemPromotedAllowed -> "已弹出实况小窗预览，可查看状态栏灵动岛与通知栏"
-            result.liveUpdateRequested -> "已发送高优先级预览（点击「开启系统实况通知权限」可解锁常驻胶囊）"
-            else -> "已发送高优先级浮动提醒预览（Android 15 以浮动通知形式弹出）"
+            result.reason == "missing_post_notifications" -> appString(R.string.ui_settings_045)
+            !result.posted -> appString(R.string.ui_settings_046)
+            result.liveUpdateRequested && result.systemPromotedAllowed -> appString(R.string.ui_settings_047)
+            result.liveUpdateRequested -> appString(R.string.ui_settings_048)
+            else -> appString(R.string.ui_settings_049)
         }
     }
 
@@ -155,7 +157,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             AppGraph.settingsRepository.setSyncIntervalHours(hours)
             AppGraph.syncScheduler.ensureScheduled(forceUpdate = true)
-            messageState.value = "后台同步周期已更新为每 $hours 小时"
+            messageState.value = appString(R.string.ui_settings_050, hours)
         }
     }
 

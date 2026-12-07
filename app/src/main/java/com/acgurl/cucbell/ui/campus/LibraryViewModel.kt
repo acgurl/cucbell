@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.appString
 
 enum class LibraryTab {
     NEWS,
@@ -223,31 +225,31 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     null
                 }
 
-                overviewJob.await().onFailure { errs.add("实时状态：${it.message ?: "失败"}") }
+                overviewJob.await().onFailure { errs.add(appString(R.string.ui_library_037, it.message ?: appString(R.string.ui_library_036))) }
                 newsJob.await()
                     .onSuccess { page ->
                         newsItemsState.value = page.items
                         newsPageState.value = page.page
                         newsTotalPagesState.value = page.totalPages
                     }
-                    .onFailure { errs.add("资讯：${it.message ?: "失败"}") }
+                    .onFailure { errs.add(appString(R.string.ui_library_038, it.message ?: appString(R.string.ui_library_036))) }
                 dbJob?.await()
                     ?.onSuccess { list ->
                         databasesState.value = list
                         databasesLoadedState.value = true
                     }
-                    ?.onFailure { errs.add("数据库：${it.message ?: "失败"}") }
+                    ?.onFailure { errs.add(appString(R.string.ui_library_039, it.message ?: appString(R.string.ui_library_036))) }
                 seatJob?.await()
                     ?.onSuccess { records ->
                         seatRecordsState.value = if (records == null) {
-                            SeatRecordsLoadState.Error("座位预约记录需要先登录统一身份认证")
+                            SeatRecordsLoadState.Error(appString(R.string.ui_library_040))
                         } else {
                             SeatRecordsLoadState.Loaded(records)
                         }
                     }
                     ?.onFailure { err ->
                         seatRecordsState.value = SeatRecordsLoadState.Error(
-                            err.message ?: "加载座位预约记录失败",
+                            err.message ?: appString(R.string.ui_library_041),
                         )
                     }
             }
@@ -271,7 +273,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     newsTotalPagesState.value = page.totalPages
                 }
                 .onFailure { err ->
-                    statusMessageState.value = "加载更多资讯失败：${err.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_library_042, err.message ?: appString(R.string.ui_academic_051))
                 }
             loadingMoreNewsState.value = false
         }
@@ -285,7 +287,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     databasesLoadedState.value = true
                 }
                 .onFailure { err ->
-                    statusMessageState.value = "加载数据库导航失败：${err.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_library_043, err.message ?: appString(R.string.ui_academic_051))
                 }
         }
     }
@@ -303,7 +305,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure { err ->
                     if (selectedDbState.value?.id == db.id) {
                         detailLoadState.value = DatabaseDetailLoadState.Error(
-                            err.message ?: "加载数据库详情失败",
+                            err.message ?: appString(R.string.ui_library_044),
                         )
                     }
                 }
@@ -324,14 +326,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             runCatching { repo.loadLibrarySeatRecords(page = 1, pageSize = SEAT_PAGE_SIZE) }
                 .onSuccess { records ->
                     seatRecordsState.value = if (records == null) {
-                        SeatRecordsLoadState.Error("座位预约记录需要先登录统一身份认证")
+                        SeatRecordsLoadState.Error(appString(R.string.ui_library_040))
                     } else {
                         SeatRecordsLoadState.Loaded(records)
                     }
                 }
                 .onFailure { err ->
                     seatRecordsState.value = SeatRecordsLoadState.Error(
-                        err.message ?: "加载座位预约记录失败",
+                        err.message ?: appString(R.string.ui_library_041),
                     )
                 }
             loadingMoreSeatRecordsState.value = false
@@ -354,7 +356,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             runCatching { repo.loadLibrarySeatRecords(page = nextPage, pageSize = SEAT_PAGE_SIZE) }
                 .onSuccess { next ->
                     if (next == null) {
-                        statusMessageState.value = "座位预约记录需要先登录统一身份认证"
+                        statusMessageState.value = appString(R.string.ui_library_040)
                     } else {
                         seatRecordsState.value = SeatRecordsLoadState.Loaded(
                             mergeSeatRecords(loaded.records, next),
@@ -362,7 +364,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 .onFailure { err ->
-                    statusMessageState.value = "加载更多座位预约记录失败：${err.message ?: "未知错误"}"
+                    statusMessageState.value = appString(R.string.ui_library_045, err.message ?: appString(R.string.ui_academic_051))
                 }
             loadingMoreSeatRecordsState.value = false
         }
@@ -410,7 +412,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun openUrl(url: String?, context: Context) {
         val clean = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (!openExternalUrl(context, clean)) {
-            statusMessageState.value = "未找到可用的浏览器打开链接"
+            statusMessageState.value = appString(R.string.ui_library_046)
         }
     }
 
