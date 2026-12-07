@@ -190,6 +190,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             AppGraph.identityQrCodeClient.clearSessionCache()
             AppGraph.classroomClient.clearSessionCache()
             AppGraph.librarySeatClient.clearSessionCache()
+            AppGraph.activityClient.clearSessionCache()
+            AppGraph.activityRepository.clearAll()
 
             _uiState.value = UiState.Working(appString(R.string.ui_login_008))
             val report = runCatching { AppGraph.syncCoordinator.fullSync(activityContext) }

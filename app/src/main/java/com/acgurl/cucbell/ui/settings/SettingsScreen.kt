@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -29,13 +32,16 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -56,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -74,6 +81,7 @@ import com.acgurl.cucbell.ui.components.BellPill
 import com.acgurl.cucbell.ui.components.BellSectionHeader
 import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
+import java.util.Locale
 
 private val THRESHOLD_OPTIONS = listOf("08:00", "08:30", "09:00", "09:30", "10:00")
 private val LEAD_OPTIONS = listOf(15, 30, 45, 60, 90)
@@ -93,6 +101,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by viewModel.update.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -489,6 +498,81 @@ fun SettingsScreen(
 
                             SettingDivider()
 
+                            val checking = updateState is UpdateUiState.Checking
+                            val downloading = updateState is UpdateUiState.Downloading
+                            val updateSubtitle = when (val value = updateState) {
+                                UpdateUiState.Checking ->
+                                    stringResource(R.string.settings_check_update_checking)
+                                is UpdateUiState.Downloading -> {
+                                    val percent = if (value.totalBytes > 0L) {
+                                        ((value.downloadedBytes * 100) / value.totalBytes).toInt()
+                                    } else {
+                                        0
+                                    }
+                                    stringResource(R.string.settings_check_update_downloading, percent)
+                                }
+                                is UpdateUiState.Available -> stringResource(
+                                    R.string.settings_check_update_available,
+                                    value.release.version,
+                                )
+                                is UpdateUiState.Ready -> stringResource(
+                                    R.string.settings_check_update_ready,
+                                    value.release.version,
+                                )
+                                is UpdateUiState.Failed -> value.release?.let {
+                                    stringResource(R.string.settings_check_update_available, it.version)
+                                } ?: stringResource(R.string.settings_check_update_subtitle)
+                                UpdateUiState.Idle ->
+                                    stringResource(R.string.settings_check_update_subtitle)
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .clickable(enabled = !checking && !downloading) {
+                                        viewModel.checkForUpdate()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_check_update),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        text = updateSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (checking) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            SettingDivider()
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -587,6 +671,220 @@ fun SettingsScreen(
             },
         )
     }
+
+    val dialogState = updateState
+    if (dialogState is UpdateUiState.Available ||
+        dialogState is UpdateUiState.Downloading ||
+        dialogState is UpdateUiState.Ready ||
+        (dialogState is UpdateUiState.Failed && dialogState.release != null)
+    ) {
+        UpdateAvailableDialog(
+            state = dialogState,
+            onDownload = viewModel::downloadUpdate,
+            onInstall = viewModel::installUpdate,
+            onDismiss = viewModel::dismissUpdate,
+            onGrantPermission = { viewModel.requestInstallPermission(context) },
+            onOpenReleasePage = { url ->
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, url.toUri())
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    state: UpdateUiState,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onDismiss: () -> Unit,
+    onGrantPermission: () -> Unit,
+    onOpenReleasePage: (String) -> Unit,
+) {
+    val release = when (state) {
+        is UpdateUiState.Available -> state.release
+        is UpdateUiState.Downloading -> state.release
+        is UpdateUiState.Ready -> state.release
+        is UpdateUiState.Failed -> state.release ?: return
+        else -> return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.update_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.update_dialog_version,
+                        BuildConfig.VERSION_NAME,
+                        release.version,
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = buildString {
+                        append(
+                            stringResource(
+                                R.string.update_dialog_size,
+                                formatByteSize(release.apkSize),
+                            ),
+                        )
+                        val published = release.publishedAt?.substringBefore('T')
+                        if (!published.isNullOrBlank()) {
+                            append("  ·  ")
+                            append(stringResource(R.string.update_dialog_published, published))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+                Text(
+                    text = release.notes.trim()
+                        .ifBlank { stringResource(R.string.update_dialog_notes_empty) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+                when (state) {
+                    is UpdateUiState.Downloading -> {
+                        val fraction = if (state.totalBytes > 0L) {
+                            (state.downloadedBytes.toFloat() / state.totalBytes)
+                                .coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                        )
+                        Text(
+                            text = if (state.totalBytes > 0L) {
+                                stringResource(
+                                    R.string.update_download_progress,
+                                    (fraction * 100).toInt(),
+                                    formatByteSize(state.downloadedBytes),
+                                    formatByteSize(state.totalBytes),
+                                )
+                            } else {
+                                stringResource(R.string.update_download_preparing)
+                            },
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    is UpdateUiState.Ready -> {
+                        if (state.needsPermission) {
+                            UpdatePermissionNotice(onGrantPermission)
+                        }
+                    }
+                    is UpdateUiState.Failed -> {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is UpdateUiState.Available -> {
+                    TextButton(onClick = onDownload) {
+                        Text(stringResource(R.string.update_action_download))
+                    }
+                }
+                is UpdateUiState.Ready -> {
+                    if (!state.needsPermission) {
+                        TextButton(onClick = onInstall) {
+                            Text(stringResource(R.string.update_action_install))
+                        }
+                    }
+                }
+                is UpdateUiState.Failed -> {
+                    TextButton(onClick = onDownload) {
+                        Text(stringResource(R.string.update_action_retry))
+                    }
+                }
+                else -> Unit
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (release.pageUrl.isNotBlank()) {
+                    TextButton(onClick = { onOpenReleasePage(release.pageUrl) }) {
+                        Text(stringResource(R.string.update_action_release_page))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        stringResource(
+                            if (state is UpdateUiState.Downloading) {
+                                R.string.ui_inet_036
+                            } else {
+                                R.string.update_action_later
+                            },
+                        ),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun UpdatePermissionNotice(onGrant: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.update_install_needs_permission),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onGrant) {
+                Text(stringResource(R.string.update_action_grant_install))
+            }
+        }
+    }
+}
+
+private fun formatByteSize(bytes: Long): String = when {
+    bytes >= 1_000_000_000L ->
+        String.format(Locale.US, "%.1f GB", bytes / 1_000_000_000.0)
+    bytes >= 1_000_000L ->
+        String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
+    bytes >= 1_000L ->
+        String.format(Locale.US, "%.0f KB", bytes / 1_000.0)
+    else -> "$bytes B"
 }
 
 @Composable

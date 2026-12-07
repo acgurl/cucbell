@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 应用内更新：仅用于安装用户确认下载的新版本 APK -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android 11+ 包可见性：探测系统时钟 App 是否可用 -->
     <queries>
@@ -55,6 +57,11 @@
         <!-- 待办实况小窗操作接收器（非导出） -->
         <receiver
             android:name=".reminder.TodoLiveActionReceiver"
+            android:exported="false" />
+
+        <!-- 应用内更新安装状态接收器（非导出，仅接收 PackageInstaller 回调） -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
     </application>
 

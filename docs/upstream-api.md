@@ -697,3 +697,11 @@
 | `/api/visitor/my-invite/` | 无 | `{ can_invite, allow_vehicle, daily_limit, monthly_limit }` |
 | `/api/visitor/team/can-use/` | 无 | `{ can_use: boolean }`（团体预约权限） |
 | `/api/visitor/visitor-admin/can-use/` | 无 | `{ can_use: boolean }`（访客管理员权限） |
+
+### 13.4 本项目 Android 实现（只读）
+
+- **源码**：[ActivityClient.kt](../app/src/main/java/com/acgurl/cucbell/net/ActivityClient.kt)、[ActivityNormalizer.kt](../app/src/main/java/com/acgurl/cucbell/parsing/ActivityNormalizer.kt)、[ActivityRepository.kt](../app/src/main/java/com/acgurl/cucbell/sync/ActivityRepository.kt)、[ActivityScreen.kt](../app/src/main/java/com/acgurl/cucbell/ui/campus/ActivityScreen.kt)。
+- **封面**：`/media/files/...` 是公开静态资源（无需 JWT，响应带 7 天 `Cache-Control`）；[ActivityCoverLoader.kt](../app/src/main/java/com/acgurl/cucbell/net/ActivityCoverLoader.kt) 只放行 `*.cuc.edu.cn` 下的 `/media/` HTTPS 地址，单图上限 12MB，图片请求使用不带 Cookie 的独立客户端，并启用内存 LRU + 64MB OkHttp 磁盘缓存。
+- **票据与令牌**：`access` / `refresh` JWT 仅保存在内存，进程重启后重新走 CAS 换票；业务请求头固定 `Authorization: JWT {access}`，`HTTP 401` 或 `code == 401`、或 `code == 4000` 且 `msg` 命中身份/登录/认证/token 时视为鉴权失败，先尝试 `/api/token/refresh/`，失败再回 CAS 换新票据。
+- **已接入只读端点**：`/home/`、列表、`{id}/`、`categories/`、`my/registrations/`、`my/favorites/`、`my/tickets/`、`calendar/`。
+- **写操作边界**：报名、取消、收藏、签到等一律不在 App 内调用；详情页通过应用内 WebView 打开官方 `/activity/{id}` 页面，由用户在学校页面完成。

@@ -95,6 +95,7 @@ fun CampusScreen(
     onOpenClassrooms: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
     onOpenMessages: () -> Unit = {},
+    onOpenActivity: () -> Unit = {},
     onNeedsRenew: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CampusViewModel = viewModel(),
@@ -197,11 +198,19 @@ fun CampusScreen(
                     )
                 }
 
+                // Tier 2.5: 校园活动入口（独立只读模块，报名走官方网页）
+                item(key = "campus_activity_entry") {
+                    CampusActivityEntryCard(
+                        onClick = onOpenActivity,
+                        modifier = Modifier.bellEntrance(index = 3, key = "campus_activity"),
+                    )
+                }
+
                 // Tier 3: 最新校园公告预览
                 item(key = "campus_notices_preview") {
                     val unreadCount = snap.latestNotices.count { !it.read }
                     Column(
-                        modifier = Modifier.bellEntrance(index = 3, key = "campus_notices"),
+                        modifier = Modifier.bellEntrance(index = 4, key = "campus_notices"),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         BellSectionHeader(
@@ -225,7 +234,7 @@ fun CampusScreen(
                 // Tier 4: 2×2 数据刷新状态底栏
                 item(key = "campus_sync_footer") {
                     Column(
-                        modifier = Modifier.bellEntrance(index = 4, key = "campus_footer"),
+                        modifier = Modifier.bellEntrance(index = 5, key = "campus_footer"),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         BellSectionHeader(title = stringResource(R.string.ui_campus_003))

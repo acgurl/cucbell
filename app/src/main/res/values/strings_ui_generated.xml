@@ -599,8 +599,8 @@
     <string name="ui_settings_037">直连 *.cuc.edu.cn，校园网密码可选硬件加密保存</string>
     <string name="ui_settings_038">当前版本</string>
     <string name="ui_settings_039">1. 凭据与会话安全：统一认证不保存密码，仅在应用私有沙箱内保存会话 Cookie；校园网自助平台仅在您开启「记住密码」时使用 Android Keystore 硬件加密保存于本机，退出校园网、退出登录或卸载即彻底清除。\n\n</string>
-    <string name="ui_settings_040">2. 纯本地直连与只读：所有请求由手机直发 *.cuc.edu.cn，仅执行只读查询，无任何第三方服务器。\n\n</string>
-    <string name="ui_settings_041">3. 最小权限原则：仅使用网络（INTERNET）、通知（POST_NOTIFICATIONS / POST_PROMOTED_NOTIFICATIONS）与系统闹钟（SET_ALARM），闹钟仅在您主动点击创建时写入系统时钟。</string>
+    <string name="ui_settings_040">2. 纯本地直连与只读：校园数据请求由手机直发 *.cuc.edu.cn，仅执行只读查询；仅在你主动检查更新时直连 GitHub Releases 获取安装包，无任何中转服务器。\n\n</string>
+    <string name="ui_settings_041">3. 最小权限原则：仅使用网络（INTERNET）、通知（POST_NOTIFICATIONS / POST_PROMOTED_NOTIFICATIONS）、系统闹钟（SET_ALARM）与安装更新（REQUEST_INSTALL_PACKAGES，仅在你确认更新后使用），闹钟仅在您主动点击创建时写入系统时钟。</string>
     <string name="ui_settings_042">关闭</string>
     <string name="ui_settings_043">将清除本地会话 Cookie、加密保存的校园网密码、离线课表/待办缓存，取消后台提醒任务，并尝试清理全部 [CUC] 系统闹钟。确定继续吗？</string>
     <string name="ui_settings_044">确认退出</string>

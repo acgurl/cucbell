@@ -77,18 +77,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.ui.campus.AcademicScreen
+import com.acgurl.cucbell.ui.campus.ActivityScreen
+import com.acgurl.cucbell.ui.campus.ActivityWebScreen
 import com.acgurl.cucbell.ui.campus.CampusQrScreen
 import com.acgurl.cucbell.ui.campus.CampusScreen
 import com.acgurl.cucbell.ui.campus.CardScreen
@@ -109,6 +114,7 @@ import com.acgurl.cucbell.sync.refreshOverviewIfStale
 import com.acgurl.cucbell.ui.theme.BellMotion
 import com.acgurl.cucbell.ui.timetable.TimetableScreen
 import com.acgurl.cucbell.ui.todos.TodosScreen
+import com.acgurl.cucbell.ui.todos.openExternalUrl
 import kotlinx.coroutines.launch
 
 /**
@@ -134,6 +140,10 @@ object Routes {
     const val CAMPUS_CLASSROOMS = "campus_classrooms"
     const val CAMPUS_COURSES = "campus_courses"
     const val CAMPUS_MESSAGES = "campus_messages"
+    const val CAMPUS_ACTIVITY = "campus_activity"
+    const val CAMPUS_ACTIVITY_WEB = "campus_activity_web/{activityId}"
+
+    fun activityWeb(activityId: Long): String = "campus_activity_web/$activityId"
 }
 
 private data class BottomTab(
@@ -321,6 +331,7 @@ fun CucBellApp(
                     onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) },
                     onOpenCourses = { navController.navigate(Routes.CAMPUS_COURSES) },
                     onOpenMessages = { navController.navigate(Routes.CAMPUS_MESSAGES) },
+                    onOpenActivity = { navController.navigate(Routes.CAMPUS_ACTIVITY) { launchSingleTop = true } },
                     onNeedsRenew = navigateToLogin,
                 )
             }
@@ -357,6 +368,25 @@ fun CucBellApp(
                 CoursesScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = navigateToLogin,
+                )
+            }
+            detail(Routes.CAMPUS_ACTIVITY) {
+                ActivityScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenWeb = { activityId ->
+                        navController.navigate(Routes.activityWeb(activityId))
+                    },
+                    onOpenBrowser = { url -> openExternalUrl(context, url) },
+                    onNeedsRenew = navigateToLogin,
+                )
+            }
+            detail(
+                route = Routes.CAMPUS_ACTIVITY_WEB,
+                arguments = listOf(navArgument("activityId") { type = NavType.LongType }),
+            ) { entry ->
+                ActivityWebScreen(
+                    activityId = entry.arguments?.getLong("activityId") ?: 0L,
+                    onBack = { navController.popBackStack() },
                 )
             }
             detail(Routes.CAMPUS_QR) {
@@ -468,10 +498,12 @@ private fun tabUnderExit() = fadeOut(tween(BellMotion.SHORT)) +
 /** 二级页路由：统一推入/弹出转场。 */
 private fun NavGraphBuilder.detail(
     route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) {
     composable(
         route = route,
+        arguments = arguments,
         enterTransition = { detailEnter() },
         exitTransition = { detailExit() },
         popEnterTransition = { tabUnderEnter() },

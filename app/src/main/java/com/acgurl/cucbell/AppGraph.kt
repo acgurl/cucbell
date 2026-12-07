@@ -5,6 +5,8 @@ import com.acgurl.cucbell.sync.*
 import android.content.Context
 import com.acgurl.cucbell.data.db.AppDatabase
 import com.acgurl.cucbell.data.settings.SettingsRepository
+import com.acgurl.cucbell.net.ActivityClient
+import com.acgurl.cucbell.net.ActivityCoverLoader
 import com.acgurl.cucbell.net.AndroidKeystoreCipherProvider
 import com.acgurl.cucbell.net.BkjwClient
 import com.acgurl.cucbell.net.CardClient
@@ -34,6 +36,8 @@ import com.acgurl.cucbell.sync.LmsCourseRepository
 import com.acgurl.cucbell.sync.SyncCoordinator
 import com.acgurl.cucbell.sync.SyncScheduler
 import com.acgurl.cucbell.sync.TodoDetailRepository
+import com.acgurl.cucbell.update.UpdateClient
+import com.acgurl.cucbell.update.UpdateDownloader
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -74,6 +78,10 @@ object AppGraph {
         private set
     lateinit var classroomClient: ClassroomClient
         private set
+    lateinit var activityClient: ActivityClient
+        private set
+    lateinit var activityRepository: ActivityRepository
+        private set
     lateinit var sessionGuard: SessionGuard
         private set
     lateinit var systemAlarmWriter: SystemAlarmWriter
@@ -94,12 +102,17 @@ object AppGraph {
         private set
     lateinit var syncScheduler: SyncScheduler
         private set
+    lateinit var updateClient: UpdateClient
+        private set
+    lateinit var updateDownloader: UpdateDownloader
+        private set
 
     fun initialize(context: Context) {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
             val appContext = context.applicationContext
+            ActivityCoverLoader.initialize(appContext)
             database = AppDatabase.build(appContext)
             settingsRepository = SettingsRepository(appContext)
             cookieStore = CookieStore(
@@ -137,6 +150,7 @@ object AppGraph {
             libraryClient = LibraryClient(publicClient)
             librarySeatClient = LibrarySeatClient(businessClient, cookieStore = cookieStore)
             classroomClient = ClassroomClient(businessClient, cookieStore = cookieStore)
+            activityClient = ActivityClient(businessClient, cookieStore = cookieStore)
             todoDetailRepository = TodoDetailRepository(cookieStore, lmsClient)
             campusRepository = CampusRepository(
                 persistence = DataStoreCampusPersistence(appContext),
@@ -160,6 +174,11 @@ object AppGraph {
                 persistence = DataStoreLmsCoursePersistence(appContext),
                 cookieStore = cookieStore,
                 lmsClient = lmsClient,
+            )
+            activityRepository = ActivityRepository(
+                persistence = DataStoreActivityPersistence(appContext),
+                cookieStore = cookieStore,
+                client = activityClient,
             )
             sessionGuard = SessionGuard(probeClient)
             systemAlarmWriter = SystemAlarmWriter(appContext)
@@ -188,6 +207,8 @@ object AppGraph {
                 context = appContext,
                 settingsRepository = settingsRepository,
             )
+            updateClient = UpdateClient(publicClient)
+            updateDownloader = UpdateDownloader(publicClient)
             initialized = true
         }
     }

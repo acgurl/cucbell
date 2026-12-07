@@ -6,7 +6,6 @@ import android.net.Uri
 import android.webkit.WebSettings
 import android.webkit.WebView
 import com.acgurl.cucbell.net.UpstreamHttp
-import java.net.URI
 
 /**
  * 登录类 WebView 的统一安全策略。
@@ -37,7 +36,9 @@ object CucWebViewPolicy {
     /** 处理主框架导航；返回 true 表示应用已接管，WebView 不再自行加载。 */
     fun handleNavigation(webView: WebView, url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        val uri = runCatching { URI(url.trim()) }.getOrNull()
+        // 统一认证回跳 URL 的 query 可能带未编码的 `{}`（如活动平台 login?params={}），
+        // java.net.URI 会直接抛异常并让学校域名被误判为外部链接；Android Uri 解析更宽松。
+        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull()
         val scheme = uri?.scheme?.lowercase()
 
         // WebView 内部页面（about:blank 等）不拦。
