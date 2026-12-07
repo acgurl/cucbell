@@ -67,6 +67,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    lint {
+        // 完整 lint 由 CI 的 lintDebug 覆盖；release 构建不再重复跑 lintVital，
+        // 每次 assembleRelease 可省约 1-2 分钟。
+        checkReleaseBuilds = false
+    }
 }
 
 // Room schema 导出：后续做表结构迁移时保留完整历史，避免升级崩溃

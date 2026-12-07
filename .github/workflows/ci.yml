@@ -34,7 +34,10 @@ jobs:
           java-version: '21'
 
       - name: Accept Android SDK licenses
-        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+        run: |
+          if [ ! -f "${ANDROID_HOME}/licenses/android-sdk-license" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -43,7 +46,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests, debug & release APK (release verifies R8 rules)
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --parallel --build-cache
 
       - name: Upload unit test report
         if: always()
