@@ -94,6 +94,28 @@ object OpacNormalizer {
         )
     }
 
+    /**
+     * 年度借阅趋势（`/bookBorrow.json?bookid=...`）：`data[]` 的 `operateDate` / `bcount`。
+     * 按年份倒序（最新在前）便于在书目详情里自上而下阅读；非数字年份排在最后。
+     */
+    fun parseBorrowTrend(root: JsonObject): List<OpacBorrowTrendPoint> {
+        val rows = root["data"] as? JsonArray ?: return emptyList()
+        return rows.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val year = (obj["operateDate"] ?: obj["year"] ?: obj["date"])
+                .asText()?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val count = (obj["bcount"] ?: obj["count"]).asInt() ?: 0
+            OpacBorrowTrendPoint(year = year, count = count)
+        }
+            .distinctBy { it.year }
+            .sortedWith(
+                compareByDescending<OpacBorrowTrendPoint> {
+                    it.year.take(4).toIntOrNull() ?: Int.MIN_VALUE
+                }.thenByDescending { it.year },
+            )
+    }
+
     fun parseHoldings(html: String): List<OpacHolding> {
         val body = HOLDINGS_TBODY_REGEX.find(html)?.groupValues?.get(1) ?: return emptyList()
         return ROW_REGEX.findAll(body).mapNotNull { rowMatch ->

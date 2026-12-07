@@ -1,5 +1,6 @@
 package com.acgurl.cucbell.ui.campus
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,13 +43,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.parsing.OpacBookDetail
 import com.acgurl.cucbell.parsing.OpacBookSummary
+import com.acgurl.cucbell.parsing.OpacBorrowTrendPoint
 import com.acgurl.cucbell.parsing.OpacBorrowItem
 import com.acgurl.cucbell.parsing.OpacHolding
 import com.acgurl.cucbell.ui.components.BellCard
@@ -55,6 +60,7 @@ import com.acgurl.cucbell.ui.components.BellEmptyState
 import com.acgurl.cucbell.ui.components.BellPill
 import com.acgurl.cucbell.ui.components.BellStatusBanner
 import com.acgurl.cucbell.ui.components.bellEntrance
+import com.acgurl.cucbell.ui.components.tabular
 
 /**
  * 智慧图书馆「馆藏」分段：检索纸本馆藏、查看馆藏明细与我的借阅。
@@ -597,6 +603,22 @@ private fun OpacDetailBody(detail: OpacBookDetail) {
         )
     }
 
+    if (detail.borrowTrend.isNotEmpty()) {
+        Text(
+            text = stringResource(R.string.opac_borrow_trend_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        val points = detail.borrowTrend.take(6)
+        val maxCount = points.maxOf { it.count }.coerceAtLeast(1)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            points.forEach { point ->
+                OpacBorrowTrendBar(point = point, maxCount = maxCount)
+            }
+        }
+    }
+
     Text(
         text = stringResource(R.string.ui_opac_017),
         style = MaterialTheme.typography.titleSmall,
@@ -621,6 +643,53 @@ private fun OpacDetailBody(detail: OpacBookDetail) {
                 }
             }
         }
+    }
+}
+
+/**
+ * 年度借阅趋势单行：单系列横向条形，条形长度编码次数，年份与次数用文本色直接标注；
+ * 单系列不需要图例，轨道使用低对比容器色。
+ */
+@Composable
+private fun OpacBorrowTrendBar(point: OpacBorrowTrendPoint, maxCount: Int) {
+    val fraction = (point.count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = point.year,
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.width(52.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+        Text(
+            text = point.count.toString(),
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(40.dp),
+        )
     }
 }
 

@@ -138,6 +138,28 @@ class OpacNormalizerTest {
     }
 
     @Test
+    fun `borrow trend parses year counts sorts desc and drops invalid rows`() {
+        val root = json.parseToJsonElement(
+            """
+            {
+              "result": {"code": 0},
+              "data": [
+                {"operateDate": "2024", "bcount": 3},
+                {"operateDate": "2026", "bcount": 12},
+                {"operateDate": "2025", "bcount": "7"},
+                {"bcount": 9},
+                {"operateDate": "2026", "bcount": 1}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+
+        val trend = OpacNormalizer.parseBorrowTrend(root)
+        assertEquals(listOf("2026", "2025", "2024"), trend.map { it.year })
+        assertEquals(listOf(12, 7, 3), trend.map { it.count })
+    }
+
+    @Test
     fun `waf page detection and html cleanup`() {
         val waf = """<html><title>🐴</title><div class="lds-roller"></div><p>真人检测中...自动检测请求，请耐心等待5秒完成检测</p></html>"""
         assertTrue(OpacNormalizer.isWafHtml(waf))

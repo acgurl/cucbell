@@ -147,6 +147,7 @@
     <string name="campus_exams_title">考试安排</string>
     <string name="campus_academic_title">成绩与学业</string>
     <string name="campus_library_title">智慧图书馆</string>
+    <string name="opac_borrow_trend_title">年度借阅趋势（次）</string>
     <string name="campus_classrooms_title">空闲教室</string>
 
     <!-- 校园活动平台（apps.cuc.edu.cn，只读查询 + 官方网页报名） -->

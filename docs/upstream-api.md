@@ -380,6 +380,7 @@
 
 - **请求**：`GET https://lib.cuc.edu.cn/bookBorrow.json?bookid={recCtrlId}`
 - **响应**：`{ result: { code: 0 }, data: [{ operateDate, bcount }] }`
+- **Android 实现**：`OpacClient.borrowTrend` 拉取后由 `OpacClient.detail` 合并到 `OpacBookDetail.borrowTrend`，趋势查询失败按空列表降级、不拖垮详情；书目详情页以单系列横向条形展示最近 6 年（[OpacTab.kt](../app/src/main/java/com/acgurl/cucbell/ui/campus/OpacTab.kt)）。
 
 ### 5.5 读者登录与我的借阅
 

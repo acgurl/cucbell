@@ -55,6 +55,12 @@ data class OpacHolding(
 }
 
 @Serializable
+data class OpacBorrowTrendPoint(
+    val year: String,
+    val count: Int = 0,
+)
+
+@Serializable
 data class OpacBookDetail(
     val recCtrlId: String,
     val title: String,
@@ -63,6 +69,7 @@ data class OpacBookDetail(
     val borrowCount: Int? = null,
     val collectCount: Int? = null,
     val holdings: List<OpacHolding> = emptyList(),
+    val borrowTrend: List<OpacBorrowTrendPoint> = emptyList(),
 ) {
     val availableCount: Int get() = holdings.count { it.available }
 }

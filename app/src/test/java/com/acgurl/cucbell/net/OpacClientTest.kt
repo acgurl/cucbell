@@ -110,12 +110,46 @@ class OpacClientTest {
                 ),
         )
 
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json;charset=UTF-8")
+                .setBody(
+                    """
+                    {"result":{"code":0},"data":[
+                      {"operateDate":"2025","bcount":2},
+                      {"operateDate":"2026","bcount":9}
+                    ]}
+                    """.trimIndent(),
+                ),
+        )
+
         val detail = client.detail("01h0000001", "理解媒介")
         assertEquals("理解媒介", detail.title)
         assertEquals(1, detail.availableCount)
+        assertEquals(listOf("2026", "2025"), detail.borrowTrend.map { it.year })
+        assertEquals(listOf(9, 2), detail.borrowTrend.map { it.count })
 
-        val request = server.takeRequest()
-        assertEquals("/bookInfo_01h0000001.html", request.path)
+        val detailRequest = server.takeRequest()
+        assertEquals("/bookInfo_01h0000001.html", detailRequest.path)
+        val trendRequest = server.takeRequest()
+        assertEquals("/bookBorrow.json?bookid=01h0000001", trendRequest.path)
+    }
+
+    @Test
+    fun `detail survives borrow trend failure`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/html;charset=UTF-8")
+                .setBody("""<html><h3>理解媒介</h3></html>"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"result":{"code":-1}}"""))
+
+        val detail = client.detail("01h0000001", "理解媒介")
+        assertEquals("理解媒介", detail.title)
+        assertTrue(detail.borrowTrend.isEmpty())
+
+        assertEquals("/bookInfo_01h0000001.html", server.takeRequest().path)
+        assertEquals("/bookBorrow.json?bookid=01h0000001", server.takeRequest().path)
     }
 
     @Test

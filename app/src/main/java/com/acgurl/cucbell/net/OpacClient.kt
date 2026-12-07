@@ -2,6 +2,7 @@ package com.acgurl.cucbell.net
 
 import com.acgurl.cucbell.parsing.OpacBookDetail
 import com.acgurl.cucbell.parsing.OpacBorrowPage
+import com.acgurl.cucbell.parsing.OpacBorrowTrendPoint
 import com.acgurl.cucbell.parsing.OpacNormalizer
 import com.acgurl.cucbell.parsing.OpacSearchResult
 import kotlinx.coroutines.sync.Mutex
@@ -118,7 +119,38 @@ class OpacClient(
         if (!html.contains("<html", ignoreCase = true) && !html.contains("<h3", ignoreCase = true)) {
             throw UpstreamException.UpstreamFailure("书目详情返回了无法解析的页面")
         }
-        return OpacNormalizer.parseDetail(cleanId, html, fallbackTitle)
+        val detail = OpacNormalizer.parseDetail(cleanId, html, fallbackTitle)
+        // 借阅趋势是补充信息：失败不拖垮详情，按空趋势降级（设计 §10 单源降级）
+        val trend = try {
+            borrowTrend(cleanId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        return detail.copy(borrowTrend = trend)
+    }
+
+    /** 年度借阅趋势（`/bookBorrow.json?bookid=...`，只读）。 */
+    suspend fun borrowTrend(recCtrlId: String): List<OpacBorrowTrendPoint> {
+        val cleanId = recCtrlId.trim()
+        require(cleanId.isNotEmpty()) { "缺少书目 ID" }
+        val encoded = URLEncoder.encode(cleanId, StandardCharsets.UTF_8.name())
+        val request = Request.Builder()
+            .url("$origin/bookBorrow.json?bookid=$encoded")
+            .get()
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Referer", "$origin/search-full-result1.html")
+            .build()
+        val obj = readJson(request, "借阅趋势")
+        val result = obj["result"] as? JsonObject
+        val code = result?.get("code").asIntOrNull() ?: -1
+        if (code != 0) {
+            val msg = result?.get("msg").asTextOrNull()?.takeIf { it.isNotEmpty() }
+                ?: "借阅趋势查询失败"
+            throw UpstreamException.UpstreamFailure(msg)
+        }
+        return OpacNormalizer.parseBorrowTrend(obj)
     }
 
     suspend fun borrowInfo(pageNo: Int = 1, pageSize: Int = 10): OpacBorrowPage {
