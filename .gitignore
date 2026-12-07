@@ -32,3 +32,6 @@ Thumbs.db
 
 # 本地竞赛材料与录屏（不入库）
 competition/
+
+# 本地验证日志
+build-verify.log

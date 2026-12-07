@@ -245,6 +245,7 @@ class CampusQrViewModel(application: Application) : AndroidViewModel(application
 
     private fun decodeQrBitmap(base64: String): Bitmap? = runCatching {
         val bytes = Base64.getDecoder().decode(base64)
+        // 保留 ARGB_8888：校园码可能带透明通道，降采样会破坏扫码识别率
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
 
@@ -260,7 +261,8 @@ class CampusQrViewModel(application: Application) : AndroidViewModel(application
 
     companion object {
         private const val DEFAULT_VALID_TIME_SEC = 15
-        private const val TICK_INTERVAL_MILLIS = 250L
+        // 界面只显示到秒，250ms 的节拍会造成 4 次/秒的整页重组
+        private const val TICK_INTERVAL_MILLIS = 1_000L
         private const val AUTO_REFRESH_LEAD_MILLIS = 1_500L
     }
 }

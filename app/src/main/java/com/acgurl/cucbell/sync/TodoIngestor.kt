@@ -64,6 +64,19 @@ object TodoIngestor {
         )
     }
 
+    /**
+     * 判断本地缓存与本次归一化结果的内容是否一致（忽略 [TodoEntity.lastSeenAt] 时间戳）。
+     * 一致时跳过全表删/插，避免每次同步都触发 Room 失效与提醒重排。
+     */
+    fun sameContent(existing: List<TodoEntity>, incoming: List<TodoEntity>): Boolean {
+        if (existing.size != incoming.size) return false
+        val byId = existing.associateBy { it.id }
+        return incoming.all { next ->
+            val prev = byId[next.id] ?: return@all false
+            prev.copy(lastSeenAt = next.lastSeenAt) == next
+        }
+    }
+
     fun groupTodos(
         todos: List<TodoEntity>,
         nowEpoch: Long = System.currentTimeMillis(),

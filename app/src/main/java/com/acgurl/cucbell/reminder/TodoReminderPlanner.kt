@@ -62,7 +62,8 @@ object TodoReminderPlanner {
 }
 
 /**
- * WorkManager 待办提醒调度器（设计 §6.6）：每次重排前先清理旧 tag 再注册新任务，天然去重。
+ * WorkManager 待办提醒调度器（设计 §6.6）：重排前先清理旧 tag 再注册新任务，天然去重；
+ * 计划内容与提醒档位未变化时按指纹跳过整轮取消/重建。
  */
 class TodoReminderScheduler(
     context: Context,
@@ -74,16 +75,33 @@ class TodoReminderScheduler(
     private val workManager = WorkManager.getInstance(appContext)
 
     suspend fun rescheduleAll(nowEpoch: Long = System.currentTimeMillis()): Int {
-        workManager.cancelAllWorkByTag(TodoReminderPlanner.WORK_TAG)
         val settings = settingsRepository.current()
         if (!settings.notificationsEnabled) {
+            workManager.cancelAllWorkByTag(TodoReminderPlanner.WORK_TAG)
             TodoLiveNotificationManager.cancelAll(appContext)
+            // 置空指纹：重新打开通知时必须完整重排一次（已置空则不重复写 DataStore）
+            if (settingsRepository.todoReminderFingerprint() != "") {
+                settingsRepository.setTodoReminderPlan("", 0L)
+            }
             AppLog.i("TodoReminder", "通知总开关已关闭，已清空全部待办提醒任务")
             return 0
         }
+
         val todos = todoDao.getAll()
         TodoLiveNotificationManager.pruneStale(appContext, todos.map { it.id }.toSet(), nowEpoch)
         val plans = TodoReminderPlanner.plan(todos, settings.todoReminderOffsets, nowEpoch)
+
+        // 内容与提醒档位都没变、且距上次重排不足 6 小时：跳过 WorkManager 全量取消/重建。
+        // 保留 6 小时窗口，覆盖 WorkManager 清理已完成任务、系统升级等边界情况。
+        val fingerprint = buildFingerprint(todos, settings.todoReminderOffsets)
+        val unchanged = fingerprint == settingsRepository.todoReminderFingerprint() &&
+            nowEpoch - settingsRepository.lastTodoReminderRescheduleAt() < RESCHEDULE_MIN_INTERVAL_MILLIS
+        if (unchanged) {
+            AppLog.i("TodoReminder", "待办提醒计划未变化，跳过重排（${plans.size} 条）")
+            return plans.size
+        }
+
+        workManager.cancelAllWorkByTag(TodoReminderPlanner.WORK_TAG)
         for (plan in plans) {
             val input = Data.Builder()
                 .putLong(TodoReminderWorker.KEY_TODO_ID, plan.todoId)
@@ -100,12 +118,26 @@ class TodoReminderScheduler(
                 request,
             )
         }
+        settingsRepository.setTodoReminderPlan(fingerprint, nowEpoch)
         AppLog.i("TodoReminder", "已重排待办提醒 ${plans.size} 条")
         return plans.size
     }
 
+    private fun buildFingerprint(todos: List<TodoEntity>, offsets: List<Int>): String =
+        buildString {
+            for (todo in todos) {
+                append(todo.id).append(':').append(todo.endAtEpoch).append(';')
+            }
+            append("|offsets=").append(offsets.joinToString(","))
+        }
+
     fun cancelAll() {
         workManager.cancelAllWorkByTag(TodoReminderPlanner.WORK_TAG)
         TodoLiveNotificationManager.cancelAll(appContext)
+    }
+
+    companion object {
+        /** 计划未变化时的最短重排间隔。 */
+        private const val RESCHEDULE_MIN_INTERVAL_MILLIS = 6L * 60L * 60L * 1000L
     }
 }

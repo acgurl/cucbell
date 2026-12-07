@@ -38,7 +38,9 @@ class BkjwClient(
 
     private val bkjwHost: String = runCatching { URI(origin).host }.getOrNull() ?: "bkjw.cuc.edu.cn"
     private val reloginMutex = Mutex()
+    private val roleMutex = Mutex()
     private val shellHtmlByApp = ConcurrentHashMap<String, String>()
+    private val roleReadyApps = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var authGeneration: Long = 0L
     @Volatile private var studentId: String? = null
     @Volatile private var currentTermCache: RawTermRow? = null
@@ -46,6 +48,7 @@ class BkjwClient(
     /** 清理全部会话与学期缓存（登出、切换账号或重新登录后必须调用）。 */
     fun clearSessionCache() {
         shellHtmlByApp.clear()
+        roleReadyApps.clear()
         studentId = null
         currentTermCache = null
     }
@@ -476,6 +479,7 @@ class BkjwClient(
                 }
                 extractStudentId(body)?.let { id -> studentId = id }
                 shellHtmlByApp[app] = body
+                roleReadyApps.clear()
                 authGeneration++
                 runCatching { store.flush() }
                 true
@@ -500,8 +504,20 @@ class BkjwClient(
         return false
     }
 
-    /** 403 角色初始化三连（引擎 selectAppRole）。SessionExpired 绝不吞掉。 */
+    /**
+     * 403 角色初始化三连（引擎 selectAppRole）。SessionExpired 绝不吞掉。
+     * 并行同步时多个请求可能同时收到 403：加锁 + 会话内已初始化集合，避免重复切角色。
+     */
     private suspend fun ensureAppRole(app: String) {
+        if (app in roleReadyApps) return
+        roleMutex.withLock {
+            if (app in roleReadyApps) return@withLock
+            initializeAppRole(app)
+            roleReadyApps.add(app)
+        }
+    }
+
+    private suspend fun initializeAppRole(app: String) {
         val html = fetchShell(app, forceRefresh = true)
         val appId = extractAppId(html) ?: return
         val authBase = "$origin/dtjwapp/sys/funauthapp/api"
@@ -552,22 +568,28 @@ class BkjwClient(
 
     /** 壳页正则提取学号（对齐引擎 extractStudentId 四模式；internal 供 JVM 单测）。 */
     internal fun extractStudentId(html: String): String? {
-        val patterns = listOf(
-            Regex("""["']?XH["']?\s*[:=]\s*["']?(\d{6,20})""", RegexOption.IGNORE_CASE),
-            Regex("""["']?(?:userId|studentId|studentNo|studentCode)["']?\s*[:=]\s*["']?(\d{6,20})""", RegexOption.IGNORE_CASE),
-            Regex("""学号[：:\s]*([0-9]{6,20})"""),
-            Regex("""\b(20\d{10})\b"""),
-        )
-        for (pattern in patterns) {
+        for (pattern in STUDENT_ID_PATTERNS) {
             pattern.find(html)?.let { return it.groupValues[1] }
         }
         return null
     }
 
     internal fun extractAppId(html: String): String? =
-        Regex("""APPID\s*:\s*["'](\d+)["']""").find(html)?.groupValues?.get(1)
+        APP_ID_REGEX.find(html)?.groupValues?.get(1)
 
     companion object {
+        // 解析热路径：每次同步都会执行，正则预编译避免重复构造
+        private val STUDENT_ID_PATTERNS = listOf(
+            Regex("""["']?XH["']?\s*[:=]\s*["']?(\d{6,20})""", RegexOption.IGNORE_CASE),
+            Regex(
+                """["']?(?:userId|studentId|studentNo|studentCode)["']?\s*[:=]\s*["']?(\d{6,20})""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex("""学号[：:\s]*([0-9]{6,20})"""),
+            Regex("""\b(20\d{10})\b"""),
+        )
+        private val APP_ID_REGEX = Regex("""APPID\s*:\s*["'](\d+)["']""")
+        private val TERM_CODE_REGEX = Regex("""^(\d{4})-(\d{4})-([12])$""")
         const val ORIGIN = "https://bkjw.cuc.edu.cn"
         const val SSO_ORIGIN = "https://sso.cuc.edu.cn"
         const val APP = "wdkb"
@@ -578,7 +600,7 @@ class BkjwClient(
         const val APP_PROFILE = "xjxxbg"
 
         fun splitTerm(termCode: String): Pair<String, String> {
-            val match = Regex("""^(\d{4})-(\d{4})-([12])$""").find(termCode)
+            val match = TERM_CODE_REGEX.find(termCode)
                 ?: throw UpstreamException.UpstreamFailure("学期代码格式应为 YYYY-YYYY-1 或 YYYY-YYYY-2")
             return match.groupValues[1] + "-" + match.groupValues[2] to match.groupValues[3]
         }

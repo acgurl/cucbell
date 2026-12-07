@@ -46,6 +46,7 @@ import com.acgurl.cucbell.parsing.NoticeColumn
 import com.acgurl.cucbell.parsing.NoticeDetail
 import com.acgurl.cucbell.parsing.NoticeItem
 import com.acgurl.cucbell.parsing.NoticePage
+import com.acgurl.cucbell.util.catchingNonCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -231,22 +232,27 @@ class CampusRepository(
 
                 val errors = coroutineScope {
                     val cardJob = if (hasSso) {
-                        async { runCatching { refreshCardInternal(includeBills = true) }.exceptionOrNull() }
+                        async {
+                            catchingNonCancellation { refreshCardInternal(includeBills = true) }
+                                .exceptionOrNull()
+                        }
                     } else {
                         null
                     }
                     val noticesJob = if (hasSso) {
-                        async { runCatching { refreshNoticesOverviewInternal() }.exceptionOrNull() }
+                        async {
+                            catchingNonCancellation { refreshNoticesOverviewInternal() }.exceptionOrNull()
+                        }
                     } else {
                         null
                     }
                     val inetJob = if (shouldRefreshInet) {
-                        async { runCatching { refreshInetInternal() }.exceptionOrNull() }
+                        async { catchingNonCancellation { refreshInetInternal() }.exceptionOrNull() }
                     } else {
                         null
                     }
                     val libraryJob = async {
-                        runCatching { refreshLibraryOverviewInternal() }.exceptionOrNull()
+                        catchingNonCancellation { refreshLibraryOverviewInternal() }.exceptionOrNull()
                     }
                     OverviewErrors(
                         card = cardJob?.await(),

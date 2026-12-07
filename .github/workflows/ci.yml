@@ -42,8 +42,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests & build debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - name: Run unit tests, debug & release APK (release verifies R8 rules)
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
       - name: Upload unit test report
         if: always()

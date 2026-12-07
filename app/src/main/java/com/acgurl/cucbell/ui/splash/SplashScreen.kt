@@ -22,7 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -91,7 +91,7 @@ fun BrandSplash(
     onExited: () -> Unit,
     viewModel: BootViewModel = viewModel(),
 ) {
-    val decision by viewModel.decision.collectAsState()
+    val decision by viewModel.decision.collectAsStateWithLifecycle()
     val rotor = remember { Animatable(0f) }
     val intro = remember { Animatable(0f) }
     val hint = remember { Animatable(0f) }

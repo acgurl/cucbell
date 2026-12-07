@@ -36,7 +36,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,11 +63,11 @@ fun LoginScreen(
     onLoggedIn: () -> Unit,
     viewModel: LoginViewModel = viewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val readyUrl by viewModel.readyUrl.collectAsState()
-    val isRenewMode by viewModel.isRenewMode.collectAsState()
-    val hop by viewModel.hop.collectAsState()
-    val reloadRequest by viewModel.reloadRequest.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val readyUrl by viewModel.readyUrl.collectAsStateWithLifecycle()
+    val isRenewMode by viewModel.isRenewMode.collectAsStateWithLifecycle()
+    val hop by viewModel.hop.collectAsStateWithLifecycle()
+    val reloadRequest by viewModel.reloadRequest.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }

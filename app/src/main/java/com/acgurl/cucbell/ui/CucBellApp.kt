@@ -147,6 +147,9 @@ private val MAIN_TABS = listOf(
     BottomTab(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 )
 
+/** 每次重组都 map 一遍列表太浪费，路由集合只算一次。 */
+private val MAIN_TAB_ROUTES = MAIN_TABS.map { it.route }.toSet()
+
 @Composable
 fun CucBellApp(
     deepLinkTab: String? = null,
@@ -163,7 +166,7 @@ fun CucBellApp(
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in MAIN_TABS.map { it.route }
+    val showBottomBar = currentRoute in MAIN_TAB_ROUTES
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

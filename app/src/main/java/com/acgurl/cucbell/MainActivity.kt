@@ -5,7 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         consumeIntentExtras(intent)
         enableEdgeToEdge()
         setContent {
-            val settings by AppGraph.settingsRepository.settings.collectAsState(initial = AppSettings())
+            val settings by AppGraph.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             CucBellTheme(dynamicColor = settings.dynamicColor) {
                 CucBellApp(
                     deepLinkTab = pendingNavTab.value,

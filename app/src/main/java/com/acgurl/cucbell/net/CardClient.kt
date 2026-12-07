@@ -35,6 +35,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.YearMonth
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
 
 /**
@@ -476,7 +477,7 @@ class CardClient(
         extractOpenid(page.url, page.html)?.let { collected.openid = it }
         extractIdserial(page.html)?.let { collected.idserial = it }
         extractPublicKey(page.html)?.let { collected.publicKey = it }
-        if (Regex("""id=["']tradetype["']""", RegexOption.IGNORE_CASE).containsMatchIn(page.html)) {
+        if (TRADETYPE_MARKER_REGEX.containsMatchIn(page.html)) {
             collected.typeOptions.putAll(extractTypeOptions(page.html))
         }
     }
@@ -493,17 +494,39 @@ class CardClient(
         private const val TX_FETCH_CONCURRENCY = 3
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
+        // 解析热路径（账单最多翻 60 页）用到的正则全部预编译/按参数名缓存
+        private val TRADETYPE_MARKER_REGEX =
+            Regex("""id=["']tradetype["']""", RegexOption.IGNORE_CASE)
+        private val TRADETYPE_SELECT_REGEX =
+            Regex("""<select[^>]*id=["']tradetype["'][^>]*>([\s\S]*?)</select>""", RegexOption.IGNORE_CASE)
+        private val OPTION_REGEX =
+            Regex("""<option[^>]*value=["']([^"']*)["'][^>]*>([\s\S]*?)</option>""", RegexOption.IGNORE_CASE)
+        private val TAG_REGEX = Regex("""<[^>]+>""")
+        private val WHITESPACE_REGEX = Regex("""\s+""")
+        private val TITLE_REGEX = Regex("""<title[^>]*>([\s\S]{0,160}?)</title>""", RegexOption.IGNORE_CASE)
+        private val LOGIN_TITLE_REGEX = Regex("""统一身份认证|用户登录|登录""")
+        private val PUBLIC_KEY_BLOCK_REGEX =
+            Regex("""-----BEGIN (?:RSA )?PUBLIC KEY-----[\s\S]*?-----END (?:RSA )?PUBLIC KEY-----""")
+        private val PUBLIC_KEY_ASSIGNED_REGEX =
+            Regex("""rasPublicKey['"]?\s*,\s*['"]([A-Za-z0-9+/=\s]{100,})['"]""", RegexOption.IGNORE_CASE)
+        private val PUBLIC_KEY_FIELD_REGEX =
+            Regex("""(?:publicKey|rasPublicKey)['"]?\s*[:=]\s*['"]([A-Za-z0-9+/=\s]{100,})['"]""", RegexOption.IGNORE_CASE)
+        private val PUBLIC_KEY_BODY_REGEX = Regex("""(MII[A-Za-z0-9+/=\s]{100,})""")
+        private val PARAM_PATTERN_CACHE = ConcurrentHashMap<String, List<Regex>>()
+
         internal fun extractParam(html: String?, name: String, plural: Boolean = false): String? {
             if (html.isNullOrEmpty()) return null
             val names = name + if (plural) "s?" else ""
-            val patterns = listOf(
-                Regex("""<input[^>]*id=["']$names["'][^>]*value=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-                Regex("""<input[^>]*value=["']([^"']+)["'][^>]*id=["']$names["']""", RegexOption.IGNORE_CASE),
-                Regex("""<input[^>]*name=["']$names["'][^>]*value=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-                Regex("""(?:[?&]|&amp;)$names=([^&#"'\s<>]+)""", RegexOption.IGNORE_CASE),
-                Regex("""["']$names["']\s*[:=]\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-                Regex("""\b$names\s*[:=]\s*["']?([A-Za-z0-9._%~-]+)""", RegexOption.IGNORE_CASE),
-            )
+            val patterns = PARAM_PATTERN_CACHE.computeIfAbsent(names) {
+                listOf(
+                    Regex("""<input[^>]*id=["']$names["'][^>]*value=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+                    Regex("""<input[^>]*value=["']([^"']+)["'][^>]*id=["']$names["']""", RegexOption.IGNORE_CASE),
+                    Regex("""<input[^>]*name=["']$names["'][^>]*value=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+                    Regex("""(?:[?&]|&amp;)$names=([^&#"'\s<>]+)""", RegexOption.IGNORE_CASE),
+                    Regex("""["']$names["']\s*[:=]\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+                    Regex("""\b$names\s*[:=]\s*["']?([A-Za-z0-9._%~-]+)""", RegexOption.IGNORE_CASE),
+                )
+            }
             for (re in patterns) {
                 val match = re.find(html) ?: continue
                 val raw = match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() } ?: continue
@@ -536,25 +559,22 @@ class CardClient(
         internal fun extractPublicKey(text: String?): String? {
             if (text.isNullOrBlank()) return null
             val normalized = text.replace("\\/", "/").replace("\\n", "\n")
-            Regex("""-----BEGIN (?:RSA )?PUBLIC KEY-----[\s\S]*?-----END (?:RSA )?PUBLIC KEY-----""")
-                .find(normalized)?.let { return it.value }
-            Regex("""rasPublicKey['"]?\s*,\s*['"]([A-Za-z0-9+/=\s]{100,})['"]""", RegexOption.IGNORE_CASE)
-                .find(normalized)?.let { return it.groupValues[1].replace(Regex("""\s+"""), "") }
-            Regex("""(?:publicKey|rasPublicKey)['"]?\s*[:=]\s*['"]([A-Za-z0-9+/=\s]{100,})['"]""", RegexOption.IGNORE_CASE)
-                .find(normalized)?.let { return it.groupValues[1].replace(Regex("""\s+"""), "") }
-            Regex("""(MII[A-Za-z0-9+/=\s]{100,})""")
-                .find(normalized)?.let { return it.groupValues[1].replace(Regex("""\s+"""), "") }
+            PUBLIC_KEY_BLOCK_REGEX.find(normalized)?.let { return it.value }
+            PUBLIC_KEY_ASSIGNED_REGEX.find(normalized)
+                ?.let { return it.groupValues[1].replace(WHITESPACE_REGEX, "") }
+            PUBLIC_KEY_FIELD_REGEX.find(normalized)
+                ?.let { return it.groupValues[1].replace(WHITESPACE_REGEX, "") }
+            PUBLIC_KEY_BODY_REGEX.find(normalized)
+                ?.let { return it.groupValues[1].replace(WHITESPACE_REGEX, "") }
             return null
         }
 
         internal fun extractTypeOptions(html: String?): Map<String, String> {
             if (html.isNullOrEmpty()) return emptyMap()
-            val select = Regex("""<select[^>]*id=["']tradetype["'][^>]*>([\s\S]*?)</select>""", RegexOption.IGNORE_CASE)
-                .find(html) ?: return emptyMap()
+            val select = TRADETYPE_SELECT_REGEX.find(html) ?: return emptyMap()
             val result = linkedMapOf<String, String>()
-            val optionRe = Regex("""<option[^>]*value=["']([^"']*)["'][^>]*>([\s\S]*?)</option>""", RegexOption.IGNORE_CASE)
-            for (match in optionRe.findAll(select.groupValues[1])) {
-                val label = match.groupValues[2].replace(Regex("""<[^>]+>"""), "").trim()
+            for (match in OPTION_REGEX.findAll(select.groupValues[1])) {
+                val label = match.groupValues[2].replace(TAG_REGEX, "").trim()
                 if (label.isNotEmpty()) {
                     result[label] = match.groupValues[1]
                 }
@@ -565,9 +585,8 @@ class CardClient(
         internal fun isCardLoginHtml(html: String?): Boolean {
             if (html.isNullOrEmpty()) return false
             if (LoginDetection.isLoginHtml(html)) return true
-            val titleMatch = Regex("""<title[^>]*>([\s\S]{0,160}?)</title>""", RegexOption.IGNORE_CASE).find(html)
-            val title = titleMatch?.groupValues?.get(1)?.trim().orEmpty()
-            return Regex("""统一身份认证|用户登录|登录""").containsMatchIn(title)
+            val title = TITLE_REGEX.find(html)?.groupValues?.get(1)?.trim().orEmpty()
+            return LOGIN_TITLE_REGEX.containsMatchIn(title)
         }
     }
 }

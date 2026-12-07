@@ -7,6 +7,10 @@
 -keepclasseswithmembers class com.acgurl.cucbell.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.acgurl.cucbell.**$$serializer { *; }
+-keepclassmembers class com.acgurl.cucbell.** {
+    *** Companion;
+}
 
 # Room & WorkManager
 -keep class * extends androidx.room.RoomDatabase

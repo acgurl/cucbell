@@ -66,6 +66,21 @@ class TodoIngestorTest {
     }
 
     @Test
+    fun `sameContent ignores lastSeenAt and detects real changes`() {
+        val items = listOf(TodoItem(id = 1L, title = "作业A", endTime = "2026-12-06T14:00:00Z"))
+        val first = TodoIngestor.ingest(items, nowEpoch = 100L)
+        val later = TodoIngestor.ingest(items, nowEpoch = 200L)
+        assertTrue(TodoIngestor.sameContent(first, later))
+
+        val renamed = TodoIngestor.ingest(
+            listOf(TodoItem(id = 1L, title = "作业B", endTime = "2026-12-06T14:00:00Z")),
+            nowEpoch = 300L,
+        )
+        assertFalse(TodoIngestor.sameContent(first, renamed))
+        assertFalse(TodoIngestor.sameContent(first, emptyList()))
+    }
+
+    @Test
     fun `groupTodos classifies overdue, today, tomorrow, this week, later, and no deadline`() {
         val zone = ZoneId.of("Asia/Shanghai")
         // 2026-12-03T10:00:00+08:00 (Thursday)

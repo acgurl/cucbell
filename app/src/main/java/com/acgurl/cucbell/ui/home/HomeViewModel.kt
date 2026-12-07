@@ -20,18 +20,25 @@ import com.acgurl.cucbell.sync.CampusRepository
 import com.acgurl.cucbell.ui.todos.TodoDetailLoadState
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import com.acgurl.cucbell.util.Dates
+import com.acgurl.cucbell.util.catchingNonCancellation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * 首页 ViewModel（设计 §8.1）：完全由 Room 响应式流驱动，离线开屏即可展示缓存。
@@ -92,19 +99,32 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val db = AppGraph.database
-    private val initialToday = LocalDate.now()
-    private val todayDateStr = Dates.format(initialToday)
-    private val tomorrowDateStr = Dates.format(initialToday.plusDays(1))
 
-    private val coreFlow = combine(
-        db.studentProfileDao().observeProfile(),
-        db.semesterDao().observeCurrent(),
-        db.classEventDao().observeInDateRange(todayDateStr, tomorrowDateStr),
-        db.todoDao().observeAll(),
-        db.alarmLedgerDao().observeAll(),
-    ) { profile, semester, rangeEvents, todos, ledger ->
-        CoreSnapshot(profile, semester, rangeEvents, todos, ledger)
+    /** 分钟级时钟：首页「当前课 / 下一节课」与跨零点日期滚动都由它驱动。 */
+    private val clockFlow = flow {
+        while (true) {
+            emit(LocalDateTime.now())
+            delay(CLOCK_TICK_MILLIS)
+        }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val coreFlow = clockFlow
+        .map { it.toLocalDate() }
+        .distinctUntilChanged()
+        .flatMapLatest { today ->
+            val todayDateStr = Dates.format(today)
+            val tomorrowDateStr = Dates.format(today.plusDays(1))
+            combine(
+                db.studentProfileDao().observeProfile(),
+                db.semesterDao().observeCurrent(),
+                db.classEventDao().observeInDateRange(todayDateStr, tomorrowDateStr),
+                db.todoDao().observeAll(),
+                db.alarmLedgerDao().observeAll(),
+            ) { profile, semester, rangeEvents, todos, ledger ->
+                CoreSnapshot(profile, semester, rangeEvents, todos, ledger)
+            }
+        }
 
     private val syncMetaFlow = combine(
         db.syncStateDao().observeAll(),
@@ -138,15 +158,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(coreFlow, syncMetaFlow, detailFlow) { core, meta, detail ->
+    val uiState: StateFlow<HomeUiState> = combine(
+        coreFlow,
+        syncMetaFlow,
+        detailFlow,
+        clockFlow,
+    ) { core, meta, detail, nowDateTime ->
         val stateMap = meta.stateMap
         val syncing = meta.syncing
         val statusMsg = meta.statusMsg
         val campusSnap = meta.campusSnap
         val academicSnap = meta.academicSnap
-        val nowEpoch = System.currentTimeMillis()
-        val nowTime = LocalTime.now()
-        val today = LocalDate.now()
+        val nowEpoch = nowDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val nowTime = nowDateTime.toLocalTime()
+        val today = nowDateTime.toLocalDate()
+        val todayDateStr = Dates.format(today)
+        val tomorrowDateStr = Dates.format(today.plusDays(1))
 
         val currentWeek = core.semester?.termStart?.let { Dates.parse(it) }
             ?.let { Dates.weekNumberOf(today, it) } ?: 0
@@ -225,11 +252,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             syncingState.value = true
             statusMessageState.value = null
-            runCatching {
+            catchingNonCancellation {
                 coroutineScope {
                     val mainSync = async { AppGraph.syncCoordinator.fullSync(activityContext) }
-                    val campusSync = async { runCatching { AppGraph.campusRepository.refreshOverview(force = true) } }
-                    val examsSync = async { runCatching { AppGraph.academicRepository.refreshExams() } }
+                    val campusSync = async {
+                        catchingNonCancellation { AppGraph.campusRepository.refreshOverview(force = true) }
+                    }
+                    val examsSync = async {
+                        catchingNonCancellation { AppGraph.academicRepository.refreshExams() }
+                    }
                     campusSync.await()
                     examsSync.await()
                     mainSync.await()
@@ -413,4 +444,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val todos: List<TodoEntity>,
         val ledger: List<AlarmLedgerEntity>,
     )
+
+    private companion object {
+        const val CLOCK_TICK_MILLIS = 60_000L
+    }
 }

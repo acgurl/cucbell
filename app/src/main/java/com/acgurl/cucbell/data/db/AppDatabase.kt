@@ -23,7 +23,7 @@ import androidx.room.withTransaction
         SyncStateEntity::class,
     ],
     version = 1,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
 

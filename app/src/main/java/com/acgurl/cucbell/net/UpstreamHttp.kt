@@ -1,7 +1,10 @@
 package com.acgurl.cucbell.net
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -24,15 +27,16 @@ object UpstreamHttp {
 
     const val ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
 
-    /** 业务客户端：走 CookieStore（唯一 CookieJar），跟随重定向。 */
-    fun newClient(cookieJar: CookieJar, followRedirects: Boolean = true): OkHttpClient =
+    /**
+     * 全 App 共用的基础客户端：只包含超时与请求头/重定向修正拦截器。
+     * 各业务客户端从它 `newBuilder()` 派生，共用同一个 Dispatcher 与连接池，
+     * 避免 4 个独立客户端各自维护空闲连接与线程池。
+     */
+    private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .cookieJar(cookieJar)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
-            .followRedirects(followRedirects)
-            .followSslRedirects(followRedirects)
             .addInterceptor { chain ->
                 val builder = chain.request().newBuilder()
                 if (chain.request().header("User-Agent") == null) {
@@ -48,6 +52,15 @@ object UpstreamHttp {
                 val resp = chain.proceed(req)
                 upgradeCleartextRedirectResponse(req, resp)
             }
+            .build()
+    }
+
+    /** 业务客户端：走指定 CookieJar，跟随重定向由调用方决定。 */
+    fun newClient(cookieJar: CookieJar, followRedirects: Boolean = true): OkHttpClient =
+        baseClient.newBuilder()
+            .cookieJar(cookieJar)
+            .followRedirects(followRedirects)
+            .followSslRedirects(followRedirects)
             .build()
 
     /** 将学校域（cuc.edu.cn / *.cuc.edu.cn）默认端口的明文 http:// 链接升级为 https://。 */
@@ -82,10 +95,31 @@ object UpstreamHttp {
         return response.newBuilder().header("Location", upgraded).build()
     }
 
-    /** 主线程安全：网络一律 IO 调度（android-native-dev 规范 §3.3）。 */
+    /**
+     * 主线程安全且可取消的请求：走 OkHttp 异步队列，不占用协程线程；
+     * 协程取消时立即 `call.cancel()`，避免切页/退出后请求仍在后台跑完。
+     */
     suspend fun execute(client: OkHttpClient, request: Request): Response =
-        withContext(Dispatchers.IO) {
-            client.newCall(request).execute()
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (continuation.isCancelled) return
+                        continuation.resumeWithException(e)
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        if (continuation.isCancelled) {
+                            // 协程已取消：丢弃响应，避免连接泄漏
+                            response.close()
+                        } else {
+                            continuation.resume(response)
+                        }
+                    }
+                },
+            )
         }
 }
 
@@ -120,6 +154,11 @@ object LoginDetection {
 
     private val SSO_HOST = "sso.cuc.edu.cn"
     private val CAS_LOGIN_URL_REGEX = Regex("""/authserver/login(?:\b|[?#])""", RegexOption.IGNORE_CASE)
+    private val LOGIN_FORM_REGEX =
+        Regex("""<form[^>]*action=["'][^"']*/authserver/login""", RegexOption.IGNORE_CASE)
+    private val PWD_SALT_REGEX = Regex("""id=["']pwdEncryptSalt["']""", RegexOption.IGNORE_CASE)
+    private val LOGIN_TITLE_REGEX =
+        Regex("""<title[^>]*>\s*(统一身份认证|登录)\s*</title>""", RegexOption.IGNORE_CASE)
 
     fun isSsoUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
@@ -135,9 +174,9 @@ object LoginDetection {
     /** 引擎 isLoginHtml 的三特征判定（登录表单 / 加密盐 / 登录标题）。 */
     fun isLoginHtml(html: String?): Boolean {
         if (html.isNullOrEmpty()) return false
-        if (Regex("""<form[^>]*action=["'][^"']*/authserver/login""", RegexOption.IGNORE_CASE).containsMatchIn(html)) return true
-        if (Regex("""id=["']pwdEncryptSalt["']""", RegexOption.IGNORE_CASE).containsMatchIn(html)) return true
-        return Regex("""<title[^>]*>\s*(统一身份认证|登录)\s*</title>""", RegexOption.IGNORE_CASE).containsMatchIn(html)
+        if (LOGIN_FORM_REGEX.containsMatchIn(html)) return true
+        if (PWD_SALT_REGEX.containsMatchIn(html)) return true
+        return LOGIN_TITLE_REGEX.containsMatchIn(html)
     }
 }
 

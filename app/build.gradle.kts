@@ -21,8 +21,8 @@ android {
         applicationId = "com.acgurl.cucbell"
         minSdk = 35
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.6.1"
+        versionCode = 15
+        versionName = "1.6.2"
     }
 
     buildFeatures {
@@ -47,8 +47,9 @@ android {
             isMinifyEnabled = false
         }
         release {
-            // M1 阶段保持不混淆，M5 打磨阶段再启用 R8（设计文档 §12 M5）
-            isMinifyEnabled = false
+            // R8 裁剪 + 资源压缩：体积与 dex 加载时间是当前最大优化项（设计文档 §12 M5）
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -67,13 +68,18 @@ android {
     }
 }
 
+// Room schema 导出：后续做表结构迁移时保留完整历史，避免升级崩溃
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     // Compose
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.animation)
-    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
     debugImplementation(libs.compose.ui.tooling)

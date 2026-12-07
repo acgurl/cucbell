@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -100,6 +101,20 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_OVERLAY_AUTO_WRITE] = enabled }
     }
 
+    /** 待办提醒计划指纹：内容未变化且距上次重排不久时，跳过 WorkManager 全量重排。 */
+    suspend fun todoReminderFingerprint(): String? =
+        dataStore.data.first()[KEY_TODO_REMINDER_FINGERPRINT]
+
+    suspend fun lastTodoReminderRescheduleAt(): Long =
+        dataStore.data.first()[KEY_TODO_REMINDER_RESCHEDULED_AT] ?: 0L
+
+    suspend fun setTodoReminderPlan(fingerprint: String, rescheduledAt: Long) {
+        dataStore.edit {
+            it[KEY_TODO_REMINDER_FINGERPRINT] = fingerprint
+            it[KEY_TODO_REMINDER_RESCHEDULED_AT] = rescheduledAt
+        }
+    }
+
     private fun Preferences.toAppSettings(): AppSettings {
         val rawOffsets = this[KEY_TODO_REMINDER_OFFSETS]
         val offsets = if (rawOffsets == null) {
@@ -136,5 +151,7 @@ class SettingsRepository(context: Context) {
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val KEY_OVERLAY_AUTO_WRITE = booleanPreferencesKey("overlay_auto_write")
+        private val KEY_TODO_REMINDER_FINGERPRINT = stringPreferencesKey("todo_reminder_fingerprint")
+        private val KEY_TODO_REMINDER_RESCHEDULED_AT = longPreferencesKey("todo_reminder_rescheduled_at")
     }
 }

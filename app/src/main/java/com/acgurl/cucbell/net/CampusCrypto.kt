@@ -27,6 +27,9 @@ object CampusCrypto {
     private const val AES_KEY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     private val secureRandom = SecureRandom()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val PEM_BEGIN_REGEX = Regex("-----BEGIN [^-]+-----")
+    private val PEM_END_REGEX = Regex("-----END [^-]+-----")
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
     data class SealedIdserial(
         val data: String,
@@ -72,9 +75,9 @@ object CampusCrypto {
 
         val isPkcs1Pem = normalized.contains("BEGIN RSA PUBLIC KEY", ignoreCase = true)
         val base64Body = normalized
-            .replace(Regex("-----BEGIN [^-]+-----"), "")
-            .replace(Regex("-----END [^-]+-----"), "")
-            .replace(Regex("\\s+"), "")
+            .replace(PEM_BEGIN_REGEX, "")
+            .replace(PEM_END_REGEX, "")
+            .replace(WHITESPACE_REGEX, "")
 
         require(base64Body.isNotEmpty()) { "RSA 公钥格式无效" }
         val der = Base64.getDecoder().decode(base64Body)

@@ -113,6 +113,8 @@ class AlarmLedgerManager(
             }
 
             val canWriteNow = writeToSystem && canLaunchAlarmIntentNow(activityContext)
+            // 对账结果先收集、最后一次批量落库，避免每条闹钟一个事务
+            val ledgerUpdates = mutableListOf<AlarmLedgerEntity>()
             var dismissedCount = 0
             for (entry in diff.toDismiss) {
                 val ok = if (canWriteNow) {
@@ -122,7 +124,7 @@ class AlarmLedgerManager(
                 } else {
                     false
                 }
-                alarmLedgerDao.updateStatus(entry.dedupKey, AlarmLedgerEntity.STATUS_DISMISSED)
+                ledgerUpdates.add(entry.copy(status = AlarmLedgerEntity.STATUS_DISMISSED))
                 if (ok) {
                     dismissedCount++
                 }
@@ -149,23 +151,31 @@ class AlarmLedgerManager(
                 } else {
                     false
                 }
-                val entity = AlarmLedgerEntity(
-                    dedupKey = plan.dedupKey,
-                    type = plan.type.wireValue,
-                    label = plan.label,
-                    triggerAtEpoch = targetEpoch,
-                    hour = plan.hour,
-                    minute = plan.minute,
-                    weekday = plan.weekday,
-                    writtenAt = if (ok) nowEpoch else null,
-                    status = if (ok) AlarmLedgerEntity.STATUS_WRITTEN else AlarmLedgerEntity.STATUS_PENDING,
+                ledgerUpdates.add(
+                    AlarmLedgerEntity(
+                        dedupKey = plan.dedupKey,
+                        type = plan.type.wireValue,
+                        label = plan.label,
+                        triggerAtEpoch = targetEpoch,
+                        hour = plan.hour,
+                        minute = plan.minute,
+                        weekday = plan.weekday,
+                        writtenAt = if (ok) nowEpoch else null,
+                        status = if (ok) {
+                            AlarmLedgerEntity.STATUS_WRITTEN
+                        } else {
+                            AlarmLedgerEntity.STATUS_PENDING
+                        },
+                    ),
                 )
-                alarmLedgerDao.upsert(entity)
                 if (ok) {
                     writtenNow++
                 } else if (!alreadyPendingSame) {
                     newlyPendingCount++
                 }
+            }
+            if (ledgerUpdates.isNotEmpty()) {
+                alarmLedgerDao.upsertAll(ledgerUpdates)
             }
 
             val totalPending = alarmLedgerDao.getByStatus(AlarmLedgerEntity.STATUS_PENDING).size
@@ -290,14 +300,17 @@ class AlarmLedgerManager(
         withContext(ioDispatcher) {
             mutex.withLock {
                 val all = alarmLedgerDao.getAll()
-                for (entry in all) {
-                    if (entry.type == AlarmLedgerEntity.TYPE_EXAM_ALARM) continue
+                val reset = all.mapNotNull { entry ->
+                    if (entry.type == AlarmLedgerEntity.TYPE_EXAM_ALARM) return@mapNotNull null
                     if (entry.status == AlarmLedgerEntity.STATUS_WRITTEN ||
                         entry.status == AlarmLedgerEntity.STATUS_DISMISSED
                     ) {
-                        alarmLedgerDao.updateStatus(entry.dedupKey, AlarmLedgerEntity.STATUS_PENDING)
+                        entry.copy(status = AlarmLedgerEntity.STATUS_PENDING)
+                    } else {
+                        null
                     }
                 }
+                if (reset.isNotEmpty()) alarmLedgerDao.upsertAll(reset)
             }
         }
         return reconcile(activityContext, writeToSystem = true)
@@ -342,8 +355,8 @@ class AlarmLedgerManager(
             } else {
                 true
             }
-            for (entry in active) {
-                alarmLedgerDao.updateStatus(entry.dedupKey, AlarmLedgerEntity.STATUS_DISMISSED)
+            if (active.isNotEmpty()) {
+                alarmLedgerDao.upsertAll(active.map { it.copy(status = AlarmLedgerEntity.STATUS_DISMISSED) })
             }
             ok
         }
