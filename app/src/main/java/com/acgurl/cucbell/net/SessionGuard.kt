@@ -1,5 +1,6 @@
 package com.acgurl.cucbell.net
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -26,7 +27,8 @@ class SessionGuard(
         val loginUrl = "$casLoginUrl?service=$SERVICE_BKJW"
         val request = Request.Builder().url(loginUrl).get().build()
         try {
-            probeClient.newCall(request).execute().use { response ->
+            // 走可取消的异步 execute：启动页对探测有时间上限，阻塞式 execute 无法被超时打断。
+            UpstreamHttp.execute(probeClient, request).use { response ->
                 val location = response.header("Location") ?: return@use ProbeResult.EXPIRED
                 val baseUri = runCatching { java.net.URI(loginUrl) }.getOrNull() ?: return@use ProbeResult.EXPIRED
                 val target = runCatching { baseUri.resolve(location) }.getOrNull() ?: return@use ProbeResult.EXPIRED
@@ -38,6 +40,8 @@ class SessionGuard(
                 }
                 if (hasTicket) ProbeResult.ALIVE else ProbeResult.EXPIRED
             }
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: IOException) {
             ProbeResult.NETWORK_ERROR
         } catch (_: Exception) {

@@ -10,6 +10,7 @@ import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.TodoUpload
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
 import com.acgurl.cucbell.sync.TodoIngestor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -188,6 +189,7 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     messageState.value = "打开附件失败：${error.message ?: "未知错误"}"
                 }
             openingUploadIdState.value = null
@@ -212,6 +214,7 @@ class TodosViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     if (selectedTodoIdState.value == todo.id) {
                         val expired = error is UpstreamException.SessionExpired
                         detailLoadState.value = TodoDetailLoadState.Error(

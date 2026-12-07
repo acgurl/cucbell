@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Cookie
@@ -172,6 +174,16 @@ class CookieStore(private val persistence: Persistence) : CookieJar {
             cookies.toList()
         }
         persistence.save(json.encodeToString(snapshot))
+    }
+
+    /**
+     * 取消安全的落盘：即使调用方正在取消（切页/任务被终止），也把已吸收的 Set-Cookie 写完。
+     * 普通 [flush] 在取消上下文中会立即抛 CancellationException，导致这次会话更新丢失。
+     */
+    suspend fun flushSafely() {
+        withContext(NonCancellable) {
+            runCatching { flush() }
+        }
     }
 
     // ---- OkHttp CookieJar（同步内存态；持久化由显式 flush 负责）----

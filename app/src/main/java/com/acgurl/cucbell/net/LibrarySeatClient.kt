@@ -350,7 +350,7 @@ class LibrarySeatClient(
             val newState = SeatAuthState(token = bizToken, hmacKeyPlain = finalHmacPlain)
             authState = newState
             authGeneration++
-            runCatching { cookieStore?.flush() }
+            cookieStore?.flushSafely()
             newState
         }
     }

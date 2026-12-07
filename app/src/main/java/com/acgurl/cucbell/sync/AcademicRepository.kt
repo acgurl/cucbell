@@ -115,7 +115,10 @@ class AcademicRepository(
                     val currentJob = async { bkjwClient.currentTerm(forceRefresh = false) }
                     val allJob = async {
                         runCatching { bkjwClient.allTerms().map(::normalizeTermRow) }
-                            .onFailure { if (it is UpstreamException.SessionExpired) throw it }
+                            .onFailure {
+                                if (it is CancellationException) throw it
+                                if (it is UpstreamException.SessionExpired) throw it
+                            }
                             .getOrDefault(emptyList())
                     }
                     normalizeTermRow(currentJob.await()) to allJob.await()
@@ -174,7 +177,7 @@ class AcademicRepository(
                 }
                 throw err
             } finally {
-                runCatching { cookieStore.flush() }
+                cookieStore.flushSafely()
             }
         }
 
@@ -203,7 +206,7 @@ class AcademicRepository(
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -219,7 +222,10 @@ class AcademicRepository(
                 ?: throw UpstreamException.UpstreamFailure("培养方案代码为空")
             val gradGradeCode = program.gradGradeCode?.trim().orEmpty()
             val termCode = runCatching { bkjwClient.currentTerm(forceRefresh = false).DM }
-                .onFailure { if (it is UpstreamException.SessionExpired) throw it }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    if (it is UpstreamException.SessionExpired) throw it
+                }
                 .getOrNull()
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
@@ -244,6 +250,7 @@ class AcademicRepository(
                             termCode = termCode,
                         )?.selectedCredits?.let { it.doubleOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull() }
                     }.onFailure {
+                        if (it is CancellationException) throw it
                         if (it is UpstreamException.SessionExpired) throw it
                     }.getOrNull()
                 }
@@ -263,6 +270,7 @@ class AcademicRepository(
                                 groupId = gid,
                             )?.selectedCredits?.let { it.doubleOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull() }
                         }.onFailure {
+                            if (it is CancellationException) throw it
                             if (it is UpstreamException.SessionExpired) throw it
                         }.getOrNull()
                         gid to sel
@@ -304,7 +312,7 @@ class AcademicRepository(
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -333,7 +341,7 @@ class AcademicRepository(
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -358,7 +366,7 @@ class AcademicRepository(
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 

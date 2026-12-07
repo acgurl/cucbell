@@ -226,7 +226,7 @@ com.acgurl.cucbell/
 
 ## 4. 登录与会话模块（M1）
 
-按 D3/D11/D12，v2.0 仅实现 WebView 登录通道；登录后 App 直接继承 WebView 种好的各域 Cookie。**本应用不保存账号密码，也不重放任何 CAS 协议**——票据交换是登录时 WebView 原生完成的，App 只搬结果。
+按 D3/D11/D12，v2.0 仅实现 WebView 登录通道；登录后 App 直接继承 WebView 种好的各域 Cookie。**本应用不保存统一认证账号密码，也不重放任何 CAS 协议**——票据交换是登录时 WebView 原生完成的，App 只搬结果。校园网自助平台是独立账号体系，其账密可选保存，使用 Android Keystore（AES-256-GCM）加密后写入独立 DataStore。
 
 ### 4.1 登录流程（v2.0：Cookie 全量继承）
 
@@ -282,7 +282,7 @@ com.acgurl.cucbell/
 
 ### 4.6 安全设计
 
-- **不保存账号密码**；三域 Cookie 仅存 App 私有沙箱内 CookieStore（DataStore 文件），卸载即清除；
+- **不保存统一认证账号密码**；校园网账密可选保存且经 Android Keystore 硬件加密；三域 Cookie 仅存 App 私有沙箱内 CookieStore（DataStore 文件），卸载即清除；
 - WebView 仅在登录/续期时使用，登录后清理其 Cookie；
 - 全程只读接口（对齐上游只读声明），不产生任何上游写操作；
 - 无任何第三方 SDK、无数据外发（见 §9）；上游请求全部由 App 内 OkHttp 发起，行为对齐引擎 `http.js`（Chrome UA + zh-CN）；

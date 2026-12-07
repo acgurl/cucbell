@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 启动判定（设计 §4.1 步骤 1 v2.0）：
@@ -36,7 +37,9 @@ class BootViewModel(application: Application) : AndroidViewModel(application) {
                 _decision.value = Decision.NeedLogin
                 return@launch
             }
-            val result = AppGraph.sessionGuard.probe()
+            // 启动页只等 2.5s：探测超时按网络异常处理，先进首页用缓存，避免弱网下转圈 20s。
+            val result = withTimeoutOrNull(PROBE_TIMEOUT_MILLIS) { AppGraph.sessionGuard.probe() }
+                ?: SessionGuard.ProbeResult.NETWORK_ERROR
             _decision.value = when (result) {
                 SessionGuard.ProbeResult.ALIVE,
                 SessionGuard.ProbeResult.NETWORK_ERROR,
@@ -44,5 +47,9 @@ class BootViewModel(application: Application) : AndroidViewModel(application) {
                 SessionGuard.ProbeResult.EXPIRED -> Decision.NeedLogin
             }
         }
+    }
+
+    companion object {
+        private const val PROBE_TIMEOUT_MILLIS = 2_500L
     }
 }

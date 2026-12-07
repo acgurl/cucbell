@@ -312,6 +312,7 @@ class CardClient(
                 runCatching { fetchPublicPage("/index") }
                     .onSuccess { page -> collected.publicKey = extractPublicKey(page.html) }
                     .onFailure { err ->
+                        if (err is CancellationException) throw err
                         if (err is UpstreamException.SessionExpired) throw err
                         if (lastError == null) lastError = err
                     }
@@ -322,7 +323,7 @@ class CardClient(
                     val openid = URLEncoder.encode(collected.openid, StandardCharsets.UTF_8.name())
                     val page = fetchPage("/ykt/query?code=5&openid=$openid")
                     collected.typeOptions.putAll(extractTypeOptions(page.html))
-                }
+                }.onFailure { if (it is CancellationException) throw it }
             }
 
             if (!collected.isComplete()) {
@@ -405,7 +406,7 @@ class CardClient(
                 }
             }
             authGeneration++
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 

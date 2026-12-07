@@ -157,7 +157,7 @@ class MessageClient(
             }
             sessionVerified = true
             loginGeneration++
-            runCatching { cookieStore?.flush() }
+            cookieStore?.flushSafely()
         }
     }
 

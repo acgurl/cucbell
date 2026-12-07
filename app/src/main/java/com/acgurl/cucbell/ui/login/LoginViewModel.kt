@@ -167,7 +167,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     cookieManager.getCookie("https://courses.cuc.edu.cn/user/index"),
                     "courses.cuc.edu.cn",
                 )
-                store.flush()
+                store.flushSafely()
             }
 
             val ssoOk = store.hasSsoToken()
@@ -206,7 +206,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 hopSent = false
                 store.clearDomain("bkjw.cuc.edu.cn")
                 store.clearDomain("sso.cuc.edu.cn")
-                store.flush()
+                store.flushSafely()
                 reloadSeq += 1
                 _reloadRequest.value = reloadSeq to CasEndpoints.CAS_LOGIN_URL
                 _uiState.value = UiState.Error("统一认证会话已过期，请重新输入账号密码登录")

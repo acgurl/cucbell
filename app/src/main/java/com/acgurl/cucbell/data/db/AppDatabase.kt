@@ -87,6 +87,8 @@ abstract class AppDatabase : RoomDatabase() {
             context.applicationContext,
             AppDatabase::class.java,
             "cucbell.db",
-        ).build()
+        )
+            .addMigrations(*Migrations.ALL)
+            .build()
     }
 }

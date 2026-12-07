@@ -36,7 +36,7 @@ class TodoDetailRepository(
                 cache[todo.id] = detail
                 detail
             } finally {
-                runCatching { cookieStore.flush() }
+                cookieStore.flushSafely()
             }
         }
 
@@ -45,7 +45,7 @@ class TodoDetailRepository(
         try {
             lmsClient.resolveUploadDownloadUrl(uploadId)
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 

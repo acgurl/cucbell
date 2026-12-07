@@ -128,36 +128,44 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+    /**
+     * 首页只消费校园概览中的少数字段；投影后 distinct，避免卡流水/公告栏目等变化
+     * 推动整页重算。
+     */
+    private val campusQuickFlow = AppGraph.campusRepository.snapshot
+        .map { snap ->
+            CampusRepository.CampusSnapshot(
+                cardAccount = snap.cardAccount,
+                inetLoggedIn = snap.inetLoggedIn,
+                inetHome = snap.inetHome,
+                latestNotices = snap.latestNotices,
+                noticesTotal = snap.noticesTotal,
+                libraryOverview = snap.libraryOverview,
+                classroomBuildings = snap.classroomBuildings,
+            )
+        }
+        .distinctUntilChanged()
+
+    private val academicQuickFlow = AppGraph.academicRepository.snapshot
+        .map { snap ->
+            AcademicRepository.AcademicSnapshot(
+                grades = snap.grades,
+                examSnapshot = snap.examSnapshot,
+            )
+        }
+        .distinctUntilChanged()
+
     private val syncMetaFlow = combine(
         db.syncStateDao().observeAll(),
         syncingState,
         statusMessageState,
         combine(
-            AppGraph.campusRepository.snapshot,
+            campusQuickFlow,
             AppGraph.campusRepository.inetCredentialState,
         ) { campusSnap, inetCredState -> campusSnap to inetCredState.hasCredentials },
-        AppGraph.academicRepository.snapshot,
+        academicQuickFlow,
     ) { states, syncing, statusMsg, (campusSnap, hasSavedInet), academicSnap ->
         SyncMetaSnapshot(states.associateBy { it.key }, syncing, statusMsg, campusSnap, hasSavedInet, academicSnap)
-    }
-
-    init {
-        viewModelScope.launch {
-            try {
-                AppGraph.campusRepository.ensureLoaded()
-                AppGraph.academicRepository.ensureLoaded()
-                coroutineScope {
-                    val campusJob = async { AppGraph.campusRepository.refreshOverviewIfStale() }
-                    val examsJob = async { AppGraph.academicRepository.refreshExamsIfStale() }
-                    campusJob.await()
-                    examsJob.await()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // 首屏自动刷新失败不应导致首页崩溃：Room 缓存与错误横幅仍可用
-            }
-        }
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -357,6 +365,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     statusMessageState.value = "打开附件失败：${error.message ?: "未知错误"}"
                 }
             openingUploadIdState.value = null
@@ -398,6 +407,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     if (selectedTodoIdState.value == todo.id) {
                         detailLoadState.value = TodoDetailLoadState.Error(
                             message = error.message ?: "加载待办详情失败",

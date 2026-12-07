@@ -143,7 +143,7 @@ suspend fun CampusRepository.loadLibrarySeatRecords(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 

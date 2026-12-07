@@ -52,7 +52,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.net.InetClient
-import com.acgurl.cucbell.net.UpstreamHttp
+import com.acgurl.cucbell.ui.components.CucWebViewPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,7 +91,7 @@ fun InetWebLoginScreen(
                 store.ensureLoaded()
                 store.importFromWebViewHeader(cm.getCookie("https://inet.cuc.edu.cn/home"), "inet.cuc.edu.cn")
                 store.importFromWebViewHeader(cm.getCookie("https://ng1.cuc.edu.cn/"), "ng1.cuc.edu.cn")
-                store.flush()
+                store.flushSafely()
                 runCatching {
                     cm.removeAllCookies(null)
                     cm.removeSessionCookies(null)
@@ -103,6 +104,7 @@ fun InetWebLoginScreen(
                     onLoggedIn()
                 }
                 .onFailure { err ->
+                    if (err is CancellationException) throw err
                     exportStarted = false
                     working = false
                     errorMessage = err.message ?: "未检测到校园网登录状态，请确认已进入首页后重试"
@@ -238,8 +240,7 @@ fun InetWebLoginScreen(
                                             ViewGroup.LayoutParams.MATCH_PARENT,
                                             ViewGroup.LayoutParams.MATCH_PARENT,
                                         )
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
+                                        CucWebViewPolicy.configure(this)
                                         val web = this
                                         CookieManager.getInstance().apply {
                                             setAcceptCookie(true)
@@ -255,16 +256,8 @@ fun InetWebLoginScreen(
                                                 view: WebView,
                                                 request: WebResourceRequest,
                                             ): Boolean {
-                                                if (request.isForMainFrame) {
-                                                    val upgraded = UpstreamHttp.upgradeCucCleartextUrl(
-                                                        request.url.toString(),
-                                                    )
-                                                    if (upgraded != null) {
-                                                        view.loadUrl(upgraded)
-                                                        return true
-                                                    }
-                                                }
-                                                return false
+                                                if (!request.isForMainFrame) return false
+                                                return CucWebViewPolicy.handleNavigation(view, request.url.toString())
                                             }
 
                                             override fun onPageFinished(view: WebView, url: String?) {

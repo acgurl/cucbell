@@ -234,7 +234,7 @@ class PortalClient(
                 ?: throw UpstreamException.SessionExpired("信息门户登录失败，请续期或重新登录")
             cachedUserAccount = after
             loginGeneration++
-            runCatching { cookieStore?.flush() }
+            cookieStore?.flushSafely()
             after
         }
     }
@@ -281,7 +281,7 @@ class PortalClient(
                 }
                 noticeSessionVerified = true
                 noticeLoginGeneration++
-                runCatching { cookieStore?.flush() }
+                cookieStore?.flushSafely()
             }
         }
     }

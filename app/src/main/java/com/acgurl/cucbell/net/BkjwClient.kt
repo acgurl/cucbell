@@ -354,7 +354,7 @@ class BkjwClient(
                 } catch (other: UpstreamException.UpstreamFailure) {
                     if (!sessionRetried && viaSsoRedirect) {
                         authGeneration++
-                        runCatching { cookieStore?.flush() }
+                        cookieStore?.flushSafely()
                         return@use 1
                     }
                     throw other
@@ -481,7 +481,7 @@ class BkjwClient(
                 shellHtmlByApp[app] = body
                 roleReadyApps.clear()
                 authGeneration++
-                runCatching { store.flush() }
+                store.flushSafely()
                 true
             }
         }

@@ -14,7 +14,7 @@
 本项目由个人开发维护，**与中国传媒大学及学校信息化部门无关**，未获其授权、认可或支持。
 
 - 仅用于同步与查询你本人有权访问的教务课表、畅课待办、校园码、校园卡、校园网及校园公告等只读数据；所有校园上游业务接口均不包含任何修改类写操作。
-- 统一身份认证通过系统 WebView 原生完成，应用**不保存账号密码**，仅在本地持久化会话 Cookie 与课程/待办/校园服务缓存。
+- 统一身份认证通过系统 WebView 原生完成，应用**不保存统一认证账号密码**，仅在本地持久化会话 Cookie 与课程/待办/校园服务缓存。校园网自助平台作为独立系统，可选保存其账密，使用 Android Keystore（AES-256-GCM）加密后写入应用私有 DataStore。
 - 请遵守学校信息系统管理规定与相关法律法规，不得用于批量采集、绕过权限或干扰服务等不当用途。
 
 ## 核心特性
@@ -99,7 +99,7 @@ Windows PowerShell 可使用 `.\gradlew.bat testDebugUnitTest --no-daemon` 与 `
 
 仓库在 `.github/workflows/` 下配置了两条自动化流水线：
 
-- **CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）**：在推送或 Pull Request 到 `main` 分支时自动执行隐私检查、JVM 单元测试与 `assembleDebug`，并上传 Debug APK 与测试报告。
+- **CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）**：在推送或 Pull Request 到 `main` 分支时自动执行隐私检查、`lintDebug`、JVM 单元测试、`assembleDebug` 与 `assembleRelease`（同时验证 R8 规则），并上传 Debug APK 与测试报告。
 - **CD（[.github/workflows/release.yml](.github/workflows/release.yml)）**：在推送 `v*` 标签（如 `v1.0.0`）或手动触发 `workflow_dispatch` 时，先运行单元测试，随后构建 Release APK、生成 `.sha256` 校验并自动发布到 GitHub Releases。
 
 若要在 Fork 或自建仓库的 CD 中启用正式 Release 签名，请在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中配置以下 Repository Secrets（未配置时 CD 会自动回退为 debug 签名并在文件名标明 `-debugsigned`）：
@@ -128,7 +128,8 @@ Windows PowerShell 可使用 `.\gradlew.bat testDebugUnitTest --no-daemon` 与 `
 │       │   ├── sync/         # 同步编排、Ingestor、CampusRepository 与 WorkManager 任务
 │       │   ├── ui/           # Compose 页面（登录/首页/课表/待办/校园服务/台账/设置）与 BellComponents
 │       │   └── util/         # 日期、日志与着陆页检测工具
-│       └── test/             # 31 个测试套件（207 项单元测试与脱敏后的原始/黄金夹具）
+│       ├── test/             # 32 个 JVM 测试套件（211 项单元测试与脱敏后的原始/黄金夹具）
+│       └── androidTest/      # Compose UI 与冷启动冒烟仪器测试
 ├── docs/                     # 系统设计文档与上游接口规范
 ├── gradle/                   # Gradle Wrapper 与 Version Catalog
 └── scripts/                  # 隐私与敏感文件检测脚本

@@ -150,7 +150,7 @@ suspend fun CampusRepository.refreshOverview(force: Boolean = true): CampusRepos
                     lastError = report.errorSummary,
                 )
             }
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
             report
         }
     }
@@ -173,7 +173,7 @@ suspend fun CampusRepository.refreshCard(includeBills: Boolean = true): CardAcco
         try {
             refreshCardInternal(includeBills)
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -234,7 +234,7 @@ suspend fun CampusRepository.loadCardTransactions(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 

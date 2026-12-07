@@ -102,6 +102,7 @@ import com.acgurl.cucbell.ui.ledger.LedgerScreen
 import com.acgurl.cucbell.ui.login.LoginScreen
 import com.acgurl.cucbell.ui.settings.SettingsScreen
 import com.acgurl.cucbell.ui.splash.BrandSplash
+import com.acgurl.cucbell.sync.refreshOverviewIfStale
 import com.acgurl.cucbell.ui.theme.BellMotion
 import com.acgurl.cucbell.ui.timetable.TimetableScreen
 import com.acgurl.cucbell.ui.todos.TodosScreen
@@ -221,7 +222,11 @@ fun CucBellApp(
     if (showBottomBar || currentRoute == Routes.LEDGER) {
         LifecycleResumeEffect(Unit) {
             val job = scope.launch {
+                // 冷启动削峰：先跑课表/待办同步，再补首页依赖的校园概览与考试；
+                // 各方法自带 stale 阈值，近期成功过就直接返回。
                 AppGraph.syncCoordinator.syncIfStale(context)
+                AppGraph.campusRepository.refreshOverviewIfStale()
+                AppGraph.academicRepository.refreshExamsIfStale()
             }
             onPauseOrDispose { job.cancel() }
         }

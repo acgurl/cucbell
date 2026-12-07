@@ -43,7 +43,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests, debug & release APK (release verifies R8 rules)
-        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon
 
       - name: Upload unit test report
         if: always()

@@ -20,7 +20,7 @@
     <string name="boot_checking">正在检查登录会话…</string>
     <string name="login_title">登录统一身份认证</string>
     <string name="login_renew_title">续期登录会话</string>
-    <string name="login_hint_remember_me">建议勾选「记住我」以延长免登录周期；应用不保存账号密码</string>
+    <string name="login_hint_remember_me">建议勾选「记住我」以延长免登录周期；应用不保存统一认证账号密码</string>
     <string name="login_manual_confirm">我已完成登录</string>
     <string name="login_reload">刷新页面</string>
 

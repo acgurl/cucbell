@@ -388,7 +388,7 @@ class InetClient(
             }
         }
 
-        cookieStore.flush()
+        cookieStore.flushSafely()
         return InetLoginOutcome.Success
     }
 
@@ -536,7 +536,7 @@ class InetClient(
                     return@withLock false
                 }
                 gatewayGeneration++
-                runCatching { cookieStore.flush() }
+                cookieStore.flushSafely()
                 true
             }
         }

@@ -3,6 +3,7 @@ package com.acgurl.cucbell.ui.login
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.ui.components.CucWebViewPolicy
 import com.acgurl.cucbell.util.LandingDetector
 
 /**
@@ -271,8 +273,7 @@ fun LoginScreen(
                                             ViewGroup.LayoutParams.MATCH_PARENT,
                                             ViewGroup.LayoutParams.MATCH_PARENT,
                                         )
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
+                                        CucWebViewPolicy.configure(this)
                                         val web = this
                                         CookieManager.getInstance().apply {
                                             setAcceptCookie(true)
@@ -328,6 +329,11 @@ fun LoginScreen(
 private class CucWebViewClient(
     private val onPageFinished: (String?) -> Unit,
 ) : WebViewClient() {
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (!request.isForMainFrame) return false
+        return CucWebViewPolicy.handleNavigation(view, request.url.toString())
+    }
 
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)

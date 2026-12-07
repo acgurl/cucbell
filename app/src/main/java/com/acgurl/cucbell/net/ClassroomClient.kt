@@ -86,7 +86,7 @@ class ClassroomClient(
                 }
                 sessionVerified = true
                 authGeneration++
-                runCatching { cookieStore?.flush() }
+                cookieStore?.flushSafely()
             }
         }
     }

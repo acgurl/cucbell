@@ -75,7 +75,7 @@ suspend fun CampusRepository.loadMessageApps(): List<MessageApp> = withContext(D
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -102,7 +102,7 @@ suspend fun CampusRepository.loadMessagePage(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -123,7 +123,7 @@ suspend fun CampusRepository.loadMessageDetail(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -153,7 +153,7 @@ suspend fun CampusRepository.loadClassroomBuildings(forceRefresh: Boolean = fals
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -169,7 +169,7 @@ suspend fun CampusRepository.loadClassroomCalendar(buildingId: String, date: Str
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -200,7 +200,7 @@ suspend fun CampusRepository.loadCampusQrCode(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 

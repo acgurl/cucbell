@@ -110,7 +110,7 @@ class LmsClient(
                 }
                 sessionVerified = true
                 authGeneration++
-                runCatching { cookieStore?.flush() }
+                cookieStore?.flushSafely()
                 true
             }
         }
@@ -246,6 +246,7 @@ class LmsClient(
             val exam = runCatching {
                 courseExams(courseId).exams.orEmpty().firstOrNull { it.id == todoId }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 if (err is UpstreamException.SessionExpired || err is UpstreamException.Transport) {
                     throw err
                 }
@@ -261,6 +262,7 @@ class LmsClient(
             val fallback = runCatching {
                 courseActivities(courseId).activities.orEmpty().firstOrNull { it.id == todoId }
             }.onFailure { inner ->
+                if (inner is CancellationException) throw inner
                 if (inner is UpstreamException.SessionExpired || inner is UpstreamException.Transport) {
                     throw inner
                 }

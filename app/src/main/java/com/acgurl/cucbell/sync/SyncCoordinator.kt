@@ -31,7 +31,6 @@ import com.acgurl.cucbell.util.AppLog
 import com.acgurl.cucbell.util.catchingNonCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -279,7 +278,7 @@ class SyncCoordinator(
                 return@withLock report
             } finally {
                 // 即使本次同步被取消，也要把已吸收的 Cookie 落盘
-                withContext(NonCancellable) { runCatching { cookieStore.flush() } }
+                cookieStore.flushSafely()
             }
         }
     }

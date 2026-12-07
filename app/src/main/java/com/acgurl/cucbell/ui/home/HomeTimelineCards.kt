@@ -152,14 +152,19 @@ internal fun TimelineCourseRow(
         else -> MaterialTheme.colorScheme.secondary
     }
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    // 正在上课：时间轴圆点向外扩散一圈光环
-    val pulse = rememberInfiniteTransition(label = "timelinePulse")
-    val pulseProgress by pulse.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = BellMotion.Emphasized)),
-        label = "pulse",
-    )
+    // 只有正在上课的行才需要脉冲；否则当天每一行都会常驻一个 60fps 无限动画
+    val pulseProgress = if (isOngoing) {
+        val pulse = rememberInfiniteTransition(label = "timelinePulse")
+        val progress by pulse.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1800, easing = BellMotion.Emphasized)),
+            label = "pulse",
+        )
+        progress
+    } else {
+        0f
+    }
 
     Row(
         modifier = Modifier

@@ -116,7 +116,12 @@ object AppGraph {
             }
             val businessClient = UpstreamHttp.newClient(cookieStore, followRedirects = true)
             val noSaveRedirectClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = true)
+            // 启动探测单独收紧超时：启动页最多等 2.5s，弱网时不至于被默认 20s 拖住。
             val probeClient = UpstreamHttp.newClient(readOnlyCookieJar, followRedirects = false)
+                .newBuilder()
+                .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
             val publicClient = UpstreamHttp.newClient(CookieJar.NO_COOKIES, followRedirects = true)
 
             bkjwClient = BkjwClient(businessClient, cookieStore = cookieStore)

@@ -111,7 +111,7 @@ class LmsCourseRepository(
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -135,7 +135,7 @@ class LmsCourseRepository(
             }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 

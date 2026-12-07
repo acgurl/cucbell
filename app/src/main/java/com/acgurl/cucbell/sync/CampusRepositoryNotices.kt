@@ -69,7 +69,7 @@ suspend fun CampusRepository.refreshNoticesOverview(): NoticePage = withContext(
     try {
         refreshNoticesOverviewInternal()
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -77,7 +77,10 @@ suspend fun CampusRepository.refreshNoticesOverview(): NoticePage = withContext(
 internal suspend fun CampusRepository.refreshNoticesOverviewInternal(): NoticePage {
     return try {
         val columns = runCatching { portalClient.noticeColumns() }
-            .onFailure { if (it is UpstreamException.SessionExpired) throw it }
+            .onFailure {
+                if (it is CancellationException) throw it
+                if (it is UpstreamException.SessionExpired) throw it
+            }
             .getOrNull()
         val page = portalClient.notices(columnId = null, page = 1, pageSize = 15)
         val now = System.currentTimeMillis()
@@ -114,7 +117,7 @@ suspend fun CampusRepository.loadNoticePage(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -132,7 +135,7 @@ suspend fun CampusRepository.loadNoticeColumns(): List<NoticeColumn> = withConte
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -158,7 +161,7 @@ suspend fun CampusRepository.loadNoticeDetail(
         }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 

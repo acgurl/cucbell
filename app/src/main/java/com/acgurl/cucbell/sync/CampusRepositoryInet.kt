@@ -69,7 +69,7 @@ suspend fun CampusRepository.refreshInet(): InetHomeData = withContext(Dispatche
     try {
         refreshInetInternal(allowAutoLogin = true)
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -108,7 +108,7 @@ private suspend fun <T> CampusRepository.executeInetWithAutoRefresh(
                 when (outcome) {
                     is InetClient.AutoLoginResult.Success -> {
                         inetAuthGeneration++
-                        runCatching { cookieStore.flush() }
+                        cookieStore.flushSafely()
                     }
                     is InetClient.AutoLoginResult.CaptchaRequired -> {
                         updateSnapshot { it.copy(inetLoggedIn = false) }
@@ -150,6 +150,7 @@ internal suspend fun CampusRepository.refreshInetInternal(allowAutoLogin: Boolea
         val home = inetClient.home()
         val center = runCatching { inetClient.center() }
             .onFailure {
+                if (it is CancellationException) throw it
                 if (it is UpstreamException.SessionExpired || it is UpstreamException.InetAuthRequired) {
                     throw it
                 }
@@ -157,6 +158,7 @@ internal suspend fun CampusRepository.refreshInetInternal(allowAutoLogin: Boolea
             .getOrNull()
         val packages = runCatching { inetClient.packages() }
             .onFailure {
+                if (it is CancellationException) throw it
                 if (it is UpstreamException.SessionExpired || it is UpstreamException.InetAuthRequired) {
                     throw it
                 }
@@ -186,7 +188,7 @@ suspend fun CampusRepository.startInetLoginChallenge(): InetClient.InetLoginChal
             updateSnapshot { it.copy(casNeedsRenew = true) }
             throw err
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -220,7 +222,7 @@ suspend fun CampusRepository.submitInetCredentials(
         }
         outcome
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -251,7 +253,7 @@ suspend fun CampusRepository.submitInetSms(
             updateSnapshot { it.copy(inetLoggedIn = true) }
         }
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -273,7 +275,7 @@ suspend fun CampusRepository.submitInetQuickReauth(
         )
         if (outcome is InetClient.InetLoginOutcome.Success) {
             inetAuthGeneration++
-            cookieStore.flush()
+            cookieStore.flushSafely()
             updateSnapshot { it.copy(inetLoggedIn = true) }
         }
         outcome
@@ -281,7 +283,7 @@ suspend fun CampusRepository.submitInetQuickReauth(
         updateSnapshot { it.copy(casNeedsRenew = true) }
         throw err
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -293,7 +295,7 @@ suspend fun CampusRepository.onInetWebLoginSuccess(): InetHomeData = withContext
         inetAuthGeneration++
         refreshInetInternal(allowAutoLogin = false)
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -301,7 +303,7 @@ suspend fun CampusRepository.onInetWebLoginSuccess(): InetHomeData = withContext
 suspend fun CampusRepository.logoutInet() = withContext(Dispatchers.IO) {
     cookieStore.ensureLoaded()
     cookieStore.clearDomain(CampusRepository.INET_HOST)
-    cookieStore.flush()
+    cookieStore.flushSafely()
     inetCredentialStore.clear()
     inetAuthGeneration++
     updateSnapshot { current ->
@@ -325,7 +327,7 @@ suspend fun CampusRepository.loadInetDetailLogs(page: Int = 1, pageSize: Int = 1
                 inetClient.detailLogs(page = page, pageSize = pageSize)
             }
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -342,7 +344,7 @@ suspend fun CampusRepository.loadInetPayLogs(
             inetClient.payLogs(page = page, pageSize = pageSize, recordType = recordType)
         }
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -356,7 +358,7 @@ suspend fun CampusRepository.loadInetAuthLogs(page: Int = 1, pageSize: Int = 15)
                 inetClient.authLogs(page = page, pageSize = pageSize)
             }
         } finally {
-            runCatching { cookieStore.flush() }
+            cookieStore.flushSafely()
         }
     }
 
@@ -369,7 +371,7 @@ suspend fun CampusRepository.loadInetMacAuth(): InetMacAuthData = withContext(Di
             inetClient.macAuth()
         }
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 
@@ -382,7 +384,7 @@ suspend fun CampusRepository.loadInetSuspension(): InetSuspensionData = withCont
             inetClient.suspension()
         }
     } finally {
-        runCatching { cookieStore.flush() }
+        cookieStore.flushSafely()
     }
 }
 

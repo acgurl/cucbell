@@ -1,5 +1,8 @@
 package com.acgurl.cucbell.net
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
@@ -64,6 +67,32 @@ class CookieStoreTest {
         store.importFromWebViewHeader(null, "sso.cuc.edu.cn")
         store.importFromWebViewHeader("", "sso.cuc.edu.cn")
         assertEquals(0, store.cookieCount())
+    }
+
+    @Test
+    fun `flushSafely finishes persistence even when caller is cancelled`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val persistence = object : CookieStore.Persistence {
+            var saved: String? = null
+            override suspend fun load(): String? = saved
+            override suspend fun save(json: String) {
+                started.complete(Unit)
+                release.await()
+                saved = json
+            }
+        }
+        val store = CookieStore(persistence)
+        store.importFromWebViewHeader("CASTGC=ST-abc", "sso.cuc.edu.cn")
+
+        val job = launch { store.flushSafely() }
+        started.await()
+        job.cancel()
+        release.complete(Unit)
+        job.join()
+
+        assertTrue(persistence.saved.orEmpty().contains("CASTGC"))
+        assertTrue(persistence.saved.orEmpty().contains("ST-abc"))
     }
 
     // ---------- hasDomainCookies ----------
