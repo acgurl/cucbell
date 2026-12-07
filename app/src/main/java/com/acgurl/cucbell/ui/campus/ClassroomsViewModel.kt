@@ -1,5 +1,7 @@
 package com.acgurl.cucbell.ui.campus
 
+import com.acgurl.cucbell.sync.*
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope

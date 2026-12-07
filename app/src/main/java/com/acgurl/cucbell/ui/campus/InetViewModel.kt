@@ -1,5 +1,7 @@
 package com.acgurl.cucbell.ui.campus
 
+import com.acgurl.cucbell.sync.*
+
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -25,13 +27,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class InetTab(val label: String) {
-    OVERVIEW("概览"),
-    DETAIL_LOGS("上网明细"),
-    AUTH_LOGS("认证日志"),
-    PAY_LOGS("缴费记录"),
-}
-
 /**
  * 校园网流量查询 ViewModel：
  * - 未登录态：拉取 CSRF / RSA 公钥 / 图形验证码，支持账密 + 记住密码 + 按需验证码/短信验证登录；
@@ -39,140 +34,26 @@ enum class InetTab(val label: String) {
  */
 class InetViewModel(application: Application) : AndroidViewModel(application) {
 
-    data class QuickReauthState(
-        val challenge: InetClient.InetLoginChallenge,
-        val savedUsername: String,
-        val captchaBitmap: Bitmap?,
-        val loadingCaptcha: Boolean = false,
-        val submitting: Boolean = false,
-        val errorMessage: String? = null,
-    )
+    internal val repo = AppGraph.campusRepository
+    internal val profileDao = AppGraph.database.studentProfileDao()
 
-    data class InetUiState(
-        val loggedIn: Boolean = false,
-        val hasSavedCredentials: Boolean = false,
-        val savedUsername: String? = null,
-        val defaultUsername: String = "",
-        val home: InetHomeData? = null,
-        val center: InetCenterData? = null,
-        val packages: InetPackagesSummary? = null,
-        val updatedAt: Long? = null,
-        val activeTab: InetTab = InetTab.OVERVIEW,
-        val detailLogs: List<InetDetailLogItem> = emptyList(),
-        val detailPage: Int = 1,
-        val detailTotalPages: Int = 0,
-        val detailTotal: Int = 0,
-        val payLogs: List<InetPayLogItem> = emptyList(),
-        val payPage: Int = 1,
-        val payTotalPages: Int = 0,
-        val payTotal: Int = 0,
-        val authLogs: List<InetAuthLogItem> = emptyList(),
-        val authPage: Int = 1,
-        val authTotalPages: Int = 0,
-        val authTotal: Int = 0,
-        val macAuth: InetMacAuthData? = null,
-        val suspension: InetSuspensionData? = null,
-        val loadingAccount: Boolean = false,
-        val refreshing: Boolean = false,
-        val loadingLogs: Boolean = false,
-        val loadingMoreLogs: Boolean = false,
-        val loadingChallenge: Boolean = false,
-        val submittingLogin: Boolean = false,
-        val challengeCaptchaRequired: Boolean = true,
-        val forceFullLogin: Boolean = false,
-        val captchaBitmap: Bitmap? = null,
-        val smsRequired: InetClient.InetLoginOutcome.SmsRequired? = null,
-        val quickReauth: QuickReauthState? = null,
-        val errorMessage: String? = null,
-        val casNeedsRenew: Boolean = false,
-    )
+    internal val activeTabState = MutableStateFlow(InetTab.OVERVIEW)
+    internal val detailSnapState = MutableStateFlow(DetailLogSnapshot())
+    internal val paySnapState = MutableStateFlow(PayLogSnapshot())
+    internal val authSnapState = MutableStateFlow(AuthLogSnapshot())
+    internal val accountPagesState = MutableStateFlow(AccountPagesSnapshot())
+    internal val loadingFlagsState = MutableStateFlow(LoadingFlags())
+    internal val loginState = MutableStateFlow(LoginRuntimeState())
+    internal val quickReauthState = MutableStateFlow<QuickReauthState?>(null)
+    internal val forceFullLoginState = MutableStateFlow(false)
+    internal val errorState = MutableStateFlow<Pair<String?, Boolean>>(null to false)
 
-    private sealed interface PendingInetAction {
-        data object RefreshAll : PendingInetAction
-        data class LoadDetailLogs(val page: Int, val append: Boolean) : PendingInetAction
-        data class LoadPayLogs(val page: Int, val append: Boolean) : PendingInetAction
-        data class LoadAuthLogs(val page: Int, val append: Boolean) : PendingInetAction
-        data object LoadAccountPages : PendingInetAction
-    }
-
-    private val repo = AppGraph.campusRepository
-    private val profileDao = AppGraph.database.studentProfileDao()
-
-    private val activeTabState = MutableStateFlow(InetTab.OVERVIEW)
-    private val detailSnapState = MutableStateFlow(DetailLogSnapshot())
-    private val paySnapState = MutableStateFlow(PayLogSnapshot())
-    private val authSnapState = MutableStateFlow(AuthLogSnapshot())
-    private val accountPagesState = MutableStateFlow(AccountPagesSnapshot())
-    private val loadingFlagsState = MutableStateFlow(LoadingFlags())
-    private val loginState = MutableStateFlow(LoginRuntimeState())
-    private val quickReauthState = MutableStateFlow<QuickReauthState?>(null)
-    private val forceFullLoginState = MutableStateFlow(false)
-    private val errorState = MutableStateFlow<Pair<String?, Boolean>>(null to false)
-
-    private var currentChallenge: InetClient.InetLoginChallenge? = null
-    private var pendingAction: PendingInetAction? = null
-    private var pendingSmsPassword: String? = null
-    private var pendingSmsRemember: Boolean = false
-    private var pendingSmsFromQuickReauth: Boolean = false
-    private var logsJob: Job? = null
-
-    private data class DetailLogSnapshot(
-        val items: List<InetDetailLogItem> = emptyList(),
-        val page: Int = 1,
-        val totalPages: Int = 0,
-        val total: Int = 0,
-    )
-
-    private data class PayLogSnapshot(
-        val items: List<InetPayLogItem> = emptyList(),
-        val page: Int = 1,
-        val totalPages: Int = 0,
-        val total: Int = 0,
-    )
-
-    private data class AuthLogSnapshot(
-        val items: List<InetAuthLogItem> = emptyList(),
-        val page: Int = 1,
-        val totalPages: Int = 0,
-        val total: Int = 0,
-    )
-
-    private data class AccountPagesSnapshot(
-        val macAuth: InetMacAuthData? = null,
-        val suspension: InetSuspensionData? = null,
-        val loading: Boolean = false,
-    )
-
-    private data class LoadingFlags(
-        val refreshing: Boolean = false,
-        val loadingLogs: Boolean = false,
-        val loadingMoreLogs: Boolean = false,
-    )
-
-    private data class LoginRuntimeState(
-        val loadingChallenge: Boolean = false,
-        val submittingLogin: Boolean = false,
-        val challengeCaptchaRequired: Boolean = true,
-        val captchaBitmap: Bitmap? = null,
-        val smsRequired: InetClient.InetLoginOutcome.SmsRequired? = null,
-    )
-
-    private data class LogsCombined(
-        val tab: InetTab,
-        val detail: DetailLogSnapshot,
-        val pay: PayLogSnapshot,
-        val auth: AuthLogSnapshot,
-        val accountPages: AccountPagesSnapshot,
-        val flags: LoadingFlags,
-    )
-
-    private data class AuthUiBundle(
-        val credSaved: com.acgurl.cucbell.net.InetCredentialStore.SavedState,
-        val login: LoginRuntimeState,
-        val quickReauth: QuickReauthState?,
-        val forceFullLogin: Boolean,
-        val err: Pair<String?, Boolean>,
-    )
+    internal var currentChallenge: InetClient.InetLoginChallenge? = null
+    internal var pendingAction: PendingInetAction? = null
+    internal var pendingSmsPassword: String? = null
+    internal var pendingSmsRemember: Boolean = false
+    internal var pendingSmsFromQuickReauth: Boolean = false
+    internal var logsJob: Job? = null
 
     // kotlinx.coroutines 的 combine 最多 5 路，所以把 6 个状态拆成两层
     private val logPagesFlow = combine(
@@ -638,180 +519,5 @@ class InetViewModel(application: Application) : AndroidViewModel(application) {
         forceFullLoginState.value = false
         quickReauthState.value = null
         errorState.value = null to false
-    }
-
-    private fun loadDetailLogs(page: Int, append: Boolean) {
-        logsJob?.cancel()
-        logsJob = viewModelScope.launch {
-            loadingFlagsState.value = if (append) {
-                loadingFlagsState.value.copy(loadingMoreLogs = true)
-            } else {
-                loadingFlagsState.value.copy(loadingLogs = true)
-            }
-            runCatching { repo.loadInetDetailLogs(page = page, pageSize = 15) }
-                .onSuccess { res ->
-                    val merged = if (append) detailSnapState.value.items + res.items else res.items
-                    detailSnapState.value = DetailLogSnapshot(
-                        items = merged,
-                        page = res.page,
-                        totalPages = res.totalPages,
-                        total = res.total,
-                    )
-                }
-                .onFailure { err ->
-                    handleInetFailure(err, PendingInetAction.LoadDetailLogs(page, append))
-                }
-            loadingFlagsState.value = loadingFlagsState.value.copy(loadingLogs = false, loadingMoreLogs = false)
-        }
-    }
-
-    private fun loadPayLogs(page: Int, append: Boolean) {
-        logsJob?.cancel()
-        logsJob = viewModelScope.launch {
-            loadingFlagsState.value = if (append) {
-                loadingFlagsState.value.copy(loadingMoreLogs = true)
-            } else {
-                loadingFlagsState.value.copy(loadingLogs = true)
-            }
-            runCatching { repo.loadInetPayLogs(page = page, pageSize = 15) }
-                .onSuccess { res ->
-                    val merged = if (append) paySnapState.value.items + res.items else res.items
-                    paySnapState.value = PayLogSnapshot(
-                        items = merged,
-                        page = res.page,
-                        totalPages = res.totalPages,
-                        total = res.total,
-                    )
-                }
-                .onFailure { err ->
-                    handleInetFailure(err, PendingInetAction.LoadPayLogs(page, append))
-                }
-            loadingFlagsState.value = loadingFlagsState.value.copy(loadingLogs = false, loadingMoreLogs = false)
-        }
-    }
-
-    private fun loadAuthLogs(page: Int, append: Boolean) {
-        logsJob?.cancel()
-        logsJob = viewModelScope.launch {
-            loadingFlagsState.value = if (append) {
-                loadingFlagsState.value.copy(loadingMoreLogs = true)
-            } else {
-                loadingFlagsState.value.copy(loadingLogs = true)
-            }
-            runCatching { repo.loadInetAuthLogs(page = page, pageSize = 15) }
-                .onSuccess { res ->
-                    val merged = if (append) authSnapState.value.items + res.items else res.items
-                    authSnapState.value = AuthLogSnapshot(
-                        items = merged,
-                        page = res.page,
-                        totalPages = res.totalPages,
-                        total = res.total,
-                    )
-                }
-                .onFailure { err ->
-                    handleInetFailure(err, PendingInetAction.LoadAuthLogs(page, append))
-                }
-            loadingFlagsState.value = loadingFlagsState.value.copy(loadingLogs = false, loadingMoreLogs = false)
-        }
-    }
-
-    /** 无感知认证与报停两个只读页面；各自失败互不影响，失败原因直接提示。 */
-    private fun loadAccountPages() {
-        if (accountPagesState.value.loading) return
-        viewModelScope.launch {
-            accountPagesState.value = accountPagesState.value.copy(loading = true)
-            val macAuth = runCatching { repo.loadInetMacAuth() }
-            val suspension = runCatching { repo.loadInetSuspension() }
-            val firstErr = macAuth.exceptionOrNull() ?: suspension.exceptionOrNull()
-            if (firstErr is UpstreamException.InetAuthRequired ||
-                firstErr is UpstreamException.InetReauthRequired ||
-                firstErr is UpstreamException.InetAutoLoginFailed ||
-                firstErr is UpstreamException.SessionExpired
-            ) {
-                accountPagesState.value = accountPagesState.value.copy(loading = false)
-                handleInetFailure(firstErr, PendingInetAction.LoadAccountPages)
-                return@launch
-            }
-            accountPagesState.value = AccountPagesSnapshot(
-                macAuth = macAuth.getOrNull(),
-                suspension = suspension.getOrNull(),
-                loading = false,
-            )
-            val errMsg = listOfNotNull(
-                macAuth.exceptionOrNull()?.let { "无感知认证：" + (it.message ?: "加载失败") },
-                suspension.exceptionOrNull()?.let { "报停状态：" + (it.message ?: "加载失败") },
-            )
-            if (errMsg.isNotEmpty()) {
-                errorState.value = errMsg.joinToString("；") to false
-            }
-        }
-    }
-
-    private fun retryPendingActionOrRefresh() {
-        val action = pendingAction ?: PendingInetAction.RefreshAll
-        pendingAction = null
-        when (action) {
-            PendingInetAction.RefreshAll -> refreshAll()
-            is PendingInetAction.LoadDetailLogs -> loadDetailLogs(action.page, action.append)
-            is PendingInetAction.LoadPayLogs -> loadPayLogs(action.page, action.append)
-            is PendingInetAction.LoadAuthLogs -> loadAuthLogs(action.page, action.append)
-            PendingInetAction.LoadAccountPages -> loadAccountPages()
-        }
-    }
-
-    private fun handleInetFailure(err: Throwable, retryAction: PendingInetAction) {
-        when (err) {
-            is UpstreamException.InetReauthRequired -> {
-                pendingAction = retryAction
-                val sms = err.smsPending
-                if (sms != null) {
-                    currentChallenge = err.challenge
-                    clearPendingSmsSecrets()
-                    pendingSmsFromQuickReauth = true
-                    quickReauthState.value = null
-                    loginState.value = loginState.value.copy(
-                        submittingLogin = false,
-                        smsRequired = sms,
-                    )
-                } else {
-                    quickReauthState.value = QuickReauthState(
-                        challenge = err.challenge,
-                        savedUsername = err.savedUsername,
-                        captchaBitmap = decodeCaptchaOrNull(err.challenge.captchaBytes),
-                    )
-                }
-            }
-            is UpstreamException.InetAutoLoginFailed -> {
-                pendingAction = null
-                quickReauthState.value = null
-                forceFullLoginState.value = true
-                errorState.value = "${err.message ?: "自动续期失败"}（如已修改密码请重新登录）" to false
-                startLoginChallenge()
-            }
-            is UpstreamException.InetAuthRequired -> {
-                pendingAction = null
-                quickReauthState.value = null
-                forceFullLoginState.value = true
-                errorState.value = (err.message ?: "校园网会话已过期，请重新登录") to false
-                startLoginChallenge()
-            }
-            is UpstreamException.SessionExpired -> {
-                errorState.value = (err.message ?: "统一认证已过期，请续期") to true
-            }
-            else -> {
-                errorState.value = (err.message ?: "校园网请求失败") to false
-            }
-        }
-    }
-
-    private fun clearPendingSmsSecrets() {
-        pendingSmsPassword = null
-        pendingSmsRemember = false
-        pendingSmsFromQuickReauth = false
-    }
-
-    private fun decodeCaptchaOrNull(bytes: ByteArray): Bitmap? {
-        if (bytes.isEmpty()) return null
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 }

@@ -1,5 +1,7 @@
 package com.acgurl.cucbell.ui.campus
 
+import com.acgurl.cucbell.sync.*
+
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
