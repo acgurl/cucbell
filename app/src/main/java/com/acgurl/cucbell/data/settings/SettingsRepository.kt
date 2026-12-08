@@ -35,6 +35,8 @@ data class AppSettings(
     val todoReminderOffsets: List<Int> = listOf(24, 1),
     val todoLiveUpdatesEnabled: Boolean = true,
     val todoAlarmGrade: Boolean = false,
+    val courseReminderEnabled: Boolean = true,
+    val courseReminderLeadMinutes: Int = 10,
     val syncIntervalHours: Int = 6,
     val notificationsEnabled: Boolean = true,
     val syncWifiOnly: Boolean = false,
@@ -89,6 +91,14 @@ class SettingsRepository(context: Context) {
 
     suspend fun setTodoLiveUpdatesEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_TODO_LIVE_UPDATES_ENABLED] = enabled }
+    }
+
+    suspend fun setCourseReminderEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_COURSE_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setCourseReminderLeadMinutes(minutes: Int) {
+        dataStore.edit { it[KEY_COURSE_REMINDER_LEAD_MINUTES] = minutes.coerceIn(5, 30) }
     }
 
     suspend fun setSyncIntervalHours(hours: Int) {
@@ -167,6 +177,9 @@ class SettingsRepository(context: Context) {
             todoReminderOffsets = offsets,
             todoLiveUpdatesEnabled = this[KEY_TODO_LIVE_UPDATES_ENABLED] ?: true,
             todoAlarmGrade = this[KEY_TODO_ALARM_GRADE] ?: false,
+            courseReminderEnabled = this[KEY_COURSE_REMINDER_ENABLED] ?: true,
+            courseReminderLeadMinutes = this[KEY_COURSE_REMINDER_LEAD_MINUTES]
+                ?.coerceIn(5, 30) ?: 10,
             syncIntervalHours = this[KEY_SYNC_INTERVAL_HOURS]?.takeIf { it in listOf(3, 6, 12) } ?: 6,
             notificationsEnabled = this[KEY_NOTIFICATIONS_ENABLED] ?: true,
             syncWifiOnly = this[KEY_SYNC_WIFI_ONLY] ?: false,
@@ -189,6 +202,8 @@ class SettingsRepository(context: Context) {
         private val KEY_TODO_REMINDER_OFFSETS = stringPreferencesKey("todo_reminder_offsets")
         private val KEY_TODO_LIVE_UPDATES_ENABLED = booleanPreferencesKey("todo_live_updates_enabled")
         private val KEY_TODO_ALARM_GRADE = booleanPreferencesKey("todo_alarm_grade")
+        private val KEY_COURSE_REMINDER_ENABLED = booleanPreferencesKey("course_reminder_enabled")
+        private val KEY_COURSE_REMINDER_LEAD_MINUTES = intPreferencesKey("course_reminder_lead_minutes")
         private val KEY_SYNC_INTERVAL_HOURS = intPreferencesKey("sync_interval_hours")
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         private val KEY_SYNC_WIFI_ONLY = booleanPreferencesKey("sync_wifi_only")

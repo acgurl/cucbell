@@ -96,6 +96,9 @@ interface ClassEventDao {
     )
     suspend fun getInDateRange(fromDate: String, toDate: String): List<ClassEventEntity>
 
+    @Query("SELECT * FROM class_events WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): ClassEventEntity?
+
     @Query(
         "SELECT * FROM class_events WHERE xnxqdm = :termCode AND weekNo = :weekNo " +
             "ORDER BY weekday ASC, startPeriod ASC",

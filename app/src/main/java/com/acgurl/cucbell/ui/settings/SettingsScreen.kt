@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
@@ -95,6 +96,7 @@ private val LEAD_OPTIONS = listOf(15, 30, 45, 60, 90)
 private val WINDOW_OPTIONS = listOf(7, 14)
 private val REMINDER_OFFSET_OPTIONS = listOf(48, 24, 12, 1)
 private val SYNC_INTERVAL_OPTIONS = listOf(3, 6, 12)
+private val COURSE_LEAD_OPTIONS = listOf(5, 10, 15, 20, 30)
 
 /**
  * 设置页（视觉层级重构版）：
@@ -417,10 +419,93 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 校园提醒
+            // 3. 课程实况提醒
+            item(key = "course_reminder_section", contentType = "settings_group") {
+                Column(
+                    modifier = Modifier.bellEntrance(index = 2, key = "settings_course"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BellSectionHeader(
+                        title = stringResource(R.string.settings_course_reminder_title),
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                    )
+                    BellCard {
+                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                            SwitchSettingRow(
+                                icon = Icons.Default.Schedule,
+                                title = stringResource(R.string.settings_course_reminder_switch),
+                                subtitle = if (settings.courseReminderEnabled) {
+                                    stringResource(
+                                        R.string.settings_course_reminder_subtitle,
+                                        settings.courseReminderLeadMinutes,
+                                    )
+                                } else {
+                                    stringResource(R.string.settings_course_reminder_off_subtitle)
+                                },
+                                checked = settings.courseReminderEnabled,
+                                onCheckedChange = viewModel::setCourseReminderEnabled,
+                            )
+                            if (settings.courseReminderEnabled) {
+                                SettingDivider()
+                                ChipSelectorSetting(
+                                    title = stringResource(R.string.settings_course_reminder_lead_title),
+                                    summary = stringResource(
+                                        R.string.settings_course_reminder_lead_summary,
+                                        settings.courseReminderLeadMinutes,
+                                    ),
+                                ) {
+                                    for (minutes in COURSE_LEAD_OPTIONS) {
+                                        FilterChip(
+                                            selected = settings.courseReminderLeadMinutes == minutes,
+                                            onClick = { viewModel.setCourseReminderLeadMinutes(minutes) },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.settings_course_reminder_lead_option,
+                                                        minutes,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                                if (notificationGranted) {
+                                    TextButton(onClick = { viewModel.sendCourseLivePreview(context) }) {
+                                        Text(stringResource(R.string.settings_course_reminder_preview))
+                                    }
+                                }
+                                if (state.liveUpdateSupported && !state.liveUpdatePromotedAllowed) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_course_reminder_promotion_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                TodoLiveNotificationManager.openLiveUpdateSettings(context)
+                                            },
+                                        ) {
+                                            Text(stringResource(R.string.ui_settings_027))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. 校园提醒
             item(key = "campus_reminder_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 2, key = "settings_campus_reminders"),
+                    modifier = Modifier.bellEntrance(index = 3, key = "settings_campus_reminders"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(
@@ -489,10 +574,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. 同步与外观
+            // 5. 同步与外观
             item(key = "sync_appearance_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 3, key = "settings_sync"),
+                    modifier = Modifier.bellEntrance(index = 4, key = "settings_sync"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(title = stringResource(R.string.ui_settings_031))
@@ -540,10 +625,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. 隐私与关于
+            // 6. 隐私与关于
             item(key = "privacy_about_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 4, key = "settings_privacy"),
+                    modifier = Modifier.bellEntrance(index = 5, key = "settings_privacy"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(title = stringResource(R.string.ui_settings_036))
@@ -702,7 +787,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .bellEntrance(index = 5, key = "settings_logout"),
+                        .bellEntrance(index = 6, key = "settings_logout"),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,

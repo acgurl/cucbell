@@ -28,6 +28,7 @@ import com.acgurl.cucbell.net.SessionGuard
 import com.acgurl.cucbell.net.UpstreamHttp
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
 import com.acgurl.cucbell.reminder.CampusReminderScheduler
+import com.acgurl.cucbell.reminder.CourseReminderScheduler
 import com.acgurl.cucbell.reminder.ReminderPersistence
 import com.acgurl.cucbell.reminder.SystemAlarmWriter
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
@@ -115,6 +116,8 @@ object AppGraph {
     lateinit var reminderPersistence: ReminderPersistence
         private set
     lateinit var campusReminderScheduler: CampusReminderScheduler
+        private set
+    lateinit var courseReminderScheduler: CourseReminderScheduler
         private set
     lateinit var updateClient: UpdateClient
         private set
@@ -213,6 +216,11 @@ object AppGraph {
                 todoDao = database.todoDao(),
                 settingsRepository = settingsRepository,
             )
+            courseReminderScheduler = CourseReminderScheduler(
+                context = appContext,
+                settingsRepository = settingsRepository,
+                classEventDao = database.classEventDao(),
+            )
             syncCoordinator = SyncCoordinator(
                 cookieStore = cookieStore,
                 bkjwClient = bkjwClient,
@@ -220,6 +228,7 @@ object AppGraph {
                 database = database,
                 alarmLedgerManager = alarmLedgerManager,
                 todoReminderScheduler = todoReminderScheduler,
+                courseReminderScheduler = courseReminderScheduler,
             )
             syncScheduler = SyncScheduler(
                 context = appContext,

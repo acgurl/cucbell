@@ -22,6 +22,7 @@ class BellApplication : Application() {
         registerNotificationChannels()
         appScope.launch {
             AppGraph.syncScheduler.ensureScheduled(forceUpdate = false)
+            runCatching { AppGraph.courseReminderScheduler.reconcile() }
         }
     }
 
@@ -41,6 +42,16 @@ class BellApplication : Application() {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = getString(R.string.channel_todo_live_updates_desc)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_COURSE_LIVE_UPDATES,
+                getString(R.string.channel_course_live_updates),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = getString(R.string.channel_course_live_updates_desc)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
         )
@@ -92,6 +103,7 @@ class BellApplication : Application() {
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
         const val CHANNEL_TODO_LIVE_UPDATES = "todo_live_updates"
+        const val CHANNEL_COURSE_LIVE_UPDATES = "course_live_updates"
         const val CHANNEL_BACKGROUND_SYNC = "background_sync"
         const val CHANNEL_TIMETABLE = "timetable_updates"
         const val CHANNEL_EXAM = "exam_reminders"

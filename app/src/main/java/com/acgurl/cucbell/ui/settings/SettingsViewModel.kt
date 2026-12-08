@@ -15,7 +15,10 @@ import com.acgurl.cucbell.BuildConfig
 import com.acgurl.cucbell.data.settings.AlarmMode
 import com.acgurl.cucbell.data.settings.AppSettings
 import com.acgurl.cucbell.net.UpstreamException
+import com.acgurl.cucbell.data.db.ClassEventEntity
+import com.acgurl.cucbell.reminder.CourseLiveNotificationManager
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
+import com.acgurl.cucbell.util.Dates
 import com.acgurl.cucbell.update.AppRelease
 import com.acgurl.cucbell.update.UpdateInstaller
 import kotlinx.coroutines.CancellationException
@@ -32,6 +35,7 @@ import kotlinx.coroutines.withContext
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.ui.appString
 import java.io.File
+import java.time.LocalDateTime
 
 /** 应用内更新状态机：检查 → 发现新版本 → 下载 → 调起系统安装。 */
 sealed interface UpdateUiState {
@@ -249,6 +253,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             AppGraph.settingsRepository.setNotificationsEnabled(enabled)
             AppGraph.todoReminderScheduler.rescheduleAll()
+            AppGraph.courseReminderScheduler.reconcile()
         }
     }
 
@@ -332,6 +337,56 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setCourseReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setCourseReminderEnabled(enabled)
+            if (enabled) {
+                AppGraph.courseReminderScheduler.reconcile()
+            } else {
+                AppGraph.courseReminderScheduler.cancelAll()
+            }
+        }
+    }
+
+    fun setCourseReminderLeadMinutes(minutes: Int) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setCourseReminderLeadMinutes(minutes)
+            AppGraph.courseReminderScheduler.reconcile()
+        }
+    }
+
+    fun sendCourseLivePreview(context: Context) {
+        val start = LocalDateTime.now().plusMinutes(10)
+        val end = start.plusMinutes(45)
+        val preview = ClassEventEntity(
+            id = -1L,
+            teachingClassId = "preview",
+            xnxqdm = "preview",
+            courseName = "课程实况预览",
+            displayName = "课程实况预览",
+            date = Dates.format(start.toLocalDate()),
+            startTime = Dates.formatTime(start.toLocalTime()),
+            endTime = Dates.formatTime(end.toLocalTime()),
+            startPeriod = 1,
+            endPeriod = 1,
+            room = "预览教室",
+            teacher = null,
+            weekNo = 0,
+            weekday = start.dayOfWeek.value,
+            isAdjusted = false,
+        )
+        val result = CourseLiveNotificationManager.postLead(
+            context = context,
+            event = preview,
+            leadMinutes = 10,
+        )
+        messageState.value = if (result.posted) {
+            appString(R.string.settings_course_reminder_preview_sent)
+        } else {
+            appString(R.string.settings_course_reminder_preview_failed)
+        }
+    }
+
     fun sendLiveUpdatePreview(context: Context) {
         val result = TodoLiveNotificationManager.postPreview(context, liveUpdatesEnabled = true)
         messageState.value = when {
@@ -363,6 +418,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             runCatching { AppGraph.alarmLedgerManager.dismissAllCuc(activityContext) }
             AppGraph.todoReminderScheduler.cancelAll()
             AppGraph.campusReminderScheduler.cancelAll()
+            AppGraph.courseReminderScheduler.cancelAll()
             AppGraph.reminderPersistence.clear()
             AppGraph.syncScheduler.cancelPeriodic()
             AppGraph.bkjwClient.clearSessionCache()

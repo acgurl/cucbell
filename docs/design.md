@@ -491,6 +491,14 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - 同步可观测性：连续 3 次网络型同步失败在 `background_sync` 静默渠道提醒一次（之后每 12 次一次），成功即清零；会话失效仍走原有续期横幅。
 - 周课表回到当前周时自动滚动到当前节次附近；今日列另有每分钟刷新的时间线。
 
+### 6.8 课程实况提醒（v1.17.0）
+
+- 输入是 `class_events` 中未来 3 天已展开的课程事件；同步完成、App 启动、设置变更与登出时由 `CourseReminderScheduler` 重排。
+- 每节课拆成三段 WorkManager 单次任务：课前（`start - lead`）、上课中（`start`）、下课（`end`），统一 tag `course_live`；重排时先按 tag 清空再整批写入，天然去重。
+- 课前 5–30 分钟投递 Android 16 Promoted Ongoing（`ProgressStyle` + `setOngoing` + `setRequestPromotedOngoing`）实况卡，由系统 `setWhen` 倒计时到上课；上课中复用同一通知 ID，标题切换为「正在上课」并倒计时到下课；下课 Worker 取消。
+- 不写系统时钟闹钟；不受 22:00–08:00 校园免打扰约束，否则早八课的 07:50 提醒会被吞掉。设置页可单独开关并调整提前量。
+- Worker 到点回查 Room：课程已删除、时间已过或提醒已关闭时不发；课表变更/学期切换后走同一重排。
+
 ---
 
 ## 7. 数据层设计
@@ -520,6 +528,8 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | `alarm_mode` | `rolling` | `rolling`（策略 A）/ `weekly`（策略 B） |
 | `todo_reminder_offsets` | `[24, 1]`（小时） | 提醒档位 |
 | `todo_alarm_grade` | `false` | 重要待办闹钟级提醒开关 |
+| `course_reminder_enabled` | `true` | 课前课程实况提醒开关 |
+| `course_reminder_lead_minutes` | `10` | 课前提前量（5/10/15/20/30 分钟） |
 | `sync_interval_hours` | `6` | 同步频率（3/6/12） |
 | `notifications_enabled` | `true` | 通知总开关 |
 | `sync_wifi_only` | `false` | 后台同步仅在非计费网络运行 |
@@ -561,6 +571,7 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 |---|---|---|
 | `reminders` | DEFAULT（有声） | 待办截止提醒 |
 | `todo_live_updates` | HIGH | 待办/考试实况小窗倒计时 |
+| `course_live_updates` | HIGH | 课前倒计时与上课中的课程实况小窗 |
 | `timetable_updates` | DEFAULT | 课表变更、新学期同步 |
 | `exam_reminders` | HIGH | 考前 1 天 / 开考前 1 小时 |
 | `library_reminders` | DEFAULT | 借阅到期 |

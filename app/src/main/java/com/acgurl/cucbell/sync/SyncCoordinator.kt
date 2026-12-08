@@ -27,6 +27,7 @@ import com.acgurl.cucbell.parsing.normalizeTermRow
 import com.acgurl.cucbell.parsing.normalizeTodos
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
 import com.acgurl.cucbell.reminder.CampusReminderPlanner
+import com.acgurl.cucbell.reminder.CourseReminderScheduler
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
 import com.acgurl.cucbell.util.AppLog
 import com.acgurl.cucbell.util.catchingNonCancellation
@@ -54,6 +55,7 @@ class SyncCoordinator(
     private val database: AppDatabase,
     private val alarmLedgerManager: AlarmLedgerManager,
     private val todoReminderScheduler: TodoReminderScheduler,
+    private val courseReminderScheduler: CourseReminderScheduler,
 ) {
 
     data class SyncReport(
@@ -275,6 +277,7 @@ class SyncCoordinator(
 
                 val summary = alarmLedgerManager.reconcile(writeToSystem = false)
                 todoReminderScheduler.rescheduleAll(now)
+                courseReminderScheduler.reconcile()
 
                 val report = SyncReport(
                     timetableOk = timetableOk,

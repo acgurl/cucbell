@@ -254,6 +254,9 @@ class AlarmLedgerManagerTest {
         override suspend fun getInDateRange(fromDate: String, toDate: String): List<ClassEventEntity> =
             events.filter { it.date in fromDate..toDate }
 
+        override suspend fun getById(id: Long): ClassEventEntity? =
+            events.firstOrNull { it.id == id }
+
         override fun observeByTermAndWeek(termCode: String, weekNo: Int): Flow<List<ClassEventEntity>> = emptyFlow()
         override suspend fun getAllForTerm(termCode: String): List<ClassEventEntity> =
             events.filter { it.xnxqdm == termCode }

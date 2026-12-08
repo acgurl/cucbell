@@ -7,6 +7,8 @@
     <string name="channel_reminders">待办提醒</string>
     <string name="channel_todo_live_updates">待办实况提醒</string>
     <string name="channel_todo_live_updates_desc">以系统原生灵动岛/实况小窗弹出待办截止倒计时</string>
+    <string name="channel_course_live_updates">课程实况提醒</string>
+    <string name="channel_course_live_updates_desc">课前倒计时与上课中的灵动岛/实况小窗</string>
     <string name="channel_background_sync">同步后台</string>
     <string name="channel_timetable">课表变更</string>
     <string name="channel_timetable_desc">调课、停课、补课与新学期课表更新</string>
@@ -123,6 +125,17 @@
     <string name="timetable_share_subject">轻传课表</string>
     <string name="timetable_share_empty">当前学期还没有可导出的课程</string>
     <string name="timetable_share_failed">课表导出失败</string>
+    <string name="settings_course_reminder_title">课程提醒</string>
+    <string name="settings_course_reminder_switch">课前实况提醒</string>
+    <string name="settings_course_reminder_subtitle">课表同步后自动排程，课前 %1$d 分钟开始实况倒计时</string>
+    <string name="settings_course_reminder_off_subtitle">已关闭；不会自动排课前提醒</string>
+    <string name="settings_course_reminder_lead_title">提前量</string>
+    <string name="settings_course_reminder_lead_summary">课前 %1$d 分钟开始倒计时</string>
+    <string name="settings_course_reminder_lead_option">%1$d 分</string>
+    <string name="settings_course_reminder_preview">预览课程实况</string>
+    <string name="settings_course_reminder_preview_sent">已投递课程实况预览</string>
+    <string name="settings_course_reminder_preview_failed">投递失败：请检查通知权限与实况通知设置</string>
+    <string name="settings_course_reminder_promotion_hint">系统尚未允许实况提醒，课程提醒会降级为高优先级通知。</string>
     <string name="settings_campus_reminders_title">校园提醒</string>
     <string name="settings_timetable_change_title">课表变更提醒</string>
     <string name="settings_timetable_change_subtitle">调课、停课、补课与新学期更新时通知</string>
