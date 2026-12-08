@@ -92,6 +92,11 @@
     <string name="timetable_share">分享课表 (.ics)</string>
     <string name="widget_name">轻传今日</string>
     <string name="widget_title">轻传 · 今天</string>
+    <string name="widget_description">今日课程、下一节与待办计数</string>
+    <string name="widget_preview_week">12月8日 周二 · 第14周</string>
+    <string name="widget_preview_class">大学英语</string>
+    <string name="widget_preview_meta">13:30–15:10 · 一教306</string>
+    <string name="widget_preview_todos">待办 4 项</string>
     <string name="widget_ongoing">正在上课</string>
     <string name="widget_next">下一节</string>
     <string name="widget_day_done">今天的课已结束</string>
