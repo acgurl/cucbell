@@ -14,6 +14,8 @@ import com.acgurl.cucbell.parsing.LibraryOverview
 import com.acgurl.cucbell.parsing.LibrarySeatBreach
 import com.acgurl.cucbell.parsing.LibrarySeatRecord
 import com.acgurl.cucbell.parsing.LibrarySeatRecords
+import com.acgurl.cucbell.parsing.LibrarySpaceAvailability
+import com.acgurl.cucbell.parsing.LibrarySpaceRecords
 import com.acgurl.cucbell.ui.todos.openExternalUrl
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -46,6 +48,26 @@ sealed interface SeatRecordsLoadState {
     data class Error(val message: String) : SeatRecordsLoadState
 }
 
+/** 座位预约页内的「座位 / 空间」二级切换。 */
+enum class SeatBoardTab {
+    SEAT,
+    SPACE,
+}
+
+sealed interface SpaceRecordsLoadState {
+    data object Idle : SpaceRecordsLoadState
+    data object Loading : SpaceRecordsLoadState
+    data class Loaded(val records: LibrarySpaceRecords) : SpaceRecordsLoadState
+    data class Error(val message: String) : SpaceRecordsLoadState
+}
+
+sealed interface SpaceAvailabilityLoadState {
+    data object Idle : SpaceAvailabilityLoadState
+    data object Loading : SpaceAvailabilityLoadState
+    data class Loaded(val availability: LibrarySpaceAvailability) : SpaceAvailabilityLoadState
+    data class Error(val message: String) : SpaceAvailabilityLoadState
+}
+
 /**
  * 智慧图书馆 ViewModel（实时在馆人数/空座/室温 + 馆内资讯 + 数据库导航 + 我的座位预约）。
  */
@@ -68,6 +90,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val detailLoadState: DatabaseDetailLoadState = DatabaseDetailLoadState.Loading,
         val seatRecordsState: SeatRecordsLoadState = SeatRecordsLoadState.Idle,
         val loadingMoreSeatRecords: Boolean = false,
+        val seatBoardTab: SeatBoardTab = SeatBoardTab.SEAT,
+        val spaceRecordsState: SpaceRecordsLoadState = SpaceRecordsLoadState.Idle,
+        val spaceAvailabilityState: SpaceAvailabilityLoadState = SpaceAvailabilityLoadState.Idle,
         val statusMessage: String? = null,
     )
 
@@ -84,6 +109,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val detailLoadState = MutableStateFlow<DatabaseDetailLoadState>(DatabaseDetailLoadState.Loading)
     private val seatRecordsState = MutableStateFlow<SeatRecordsLoadState>(SeatRecordsLoadState.Idle)
     private val loadingMoreSeatRecordsState = MutableStateFlow(false)
+    private val seatBoardTabState = MutableStateFlow(SeatBoardTab.SEAT)
+    private val spaceRecordsState = MutableStateFlow<SpaceRecordsLoadState>(SpaceRecordsLoadState.Idle)
+    private val spaceAvailabilityState = MutableStateFlow<SpaceAvailabilityLoadState>(SpaceAvailabilityLoadState.Idle)
     private val statusMessageState = MutableStateFlow<String?>(null)
 
     private val repo = AppGraph.campusRepository
@@ -136,14 +164,30 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         CoreSlice(tab, refreshing, news)
     }
 
+    private data class SeatBoardSlice(
+        val tab: SeatBoardTab,
+        val records: SeatRecordsLoadState,
+        val loadingMore: Boolean,
+        val spaceRecords: SpaceRecordsLoadState,
+        val spaceAvailability: SpaceAvailabilityLoadState,
+    )
+
+    private val seatBoardFlow = combine(
+        seatBoardTabState,
+        seatRecordsState,
+        loadingMoreSeatRecordsState,
+        spaceRecordsState,
+        spaceAvailabilityState,
+    ) { tab, records, loadingMore, spaceRecords, spaceAvailability ->
+        SeatBoardSlice(tab, records, loadingMore, spaceRecords, spaceAvailability)
+    }
+
     val uiState: StateFlow<LibraryUiState> = combine(
         repo.snapshot,
         coreFlow,
-        combine(dbFlow, seatRecordsState, loadingMoreSeatRecordsState) { d, seat, seatLoadingMore ->
-            Triple(d, seat, seatLoadingMore)
-        },
+        combine(dbFlow, seatBoardFlow) { d, seat -> Pair(d, seat) },
         statusMessageState,
-    ) { snap, core, (db, seatState, seatLoadingMore), statusMsg ->
+    ) { snap, core, (db, seat), statusMsg ->
         val q = db.query.trim()
         val filtered = if (q.isEmpty()) {
             db.databases
@@ -169,8 +213,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             filteredDatabases = filtered,
             selectedDatabase = db.selected,
             detailLoadState = db.detailState,
-            seatRecordsState = seatState,
-            loadingMoreSeatRecords = seatLoadingMore,
+            seatRecordsState = seat.records,
+            loadingMoreSeatRecords = seat.loadingMore,
+            seatBoardTab = seat.tab,
+            spaceRecordsState = seat.spaceRecords,
+            spaceAvailabilityState = seat.spaceAvailability,
             statusMessage = statusMsg,
         )
     }.stateIn(
@@ -191,11 +238,23 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (tab == LibraryTab.DATABASES && !databasesLoadedState.value) {
             loadDatabases()
         }
-        if (tab == LibraryTab.SEATS &&
-            seatRecordsState.value is SeatRecordsLoadState.Idle &&
+        if (tab == LibraryTab.SEATS && seatRecordsState.value is SeatRecordsLoadState.Idle &&
             !loadingMoreSeatRecordsState.value
         ) {
             loadSeatRecords()
+        }
+    }
+
+    /** 切换「座位 / 空间」二级视图；首次进入空间视图时按需加载记录与余量。 */
+    fun selectSeatBoard(tab: SeatBoardTab) {
+        seatBoardTabState.value = tab
+        if (tab == SeatBoardTab.SPACE) {
+            if (spaceRecordsState.value is SpaceRecordsLoadState.Idle) {
+                loadSpaceRecords()
+            }
+            if (spaceAvailabilityState.value is SpaceAvailabilityLoadState.Idle) {
+                loadSpaceAvailability()
+            }
         }
     }
 
@@ -217,11 +276,23 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     null
                 }
-                val seatJob = if (
-                    activeTabState.value == LibraryTab.SEATS ||
+                val onSeatTab = activeTabState.value == LibraryTab.SEATS
+                val board = seatBoardTabState.value
+                val loadSeat = (onSeatTab && board == SeatBoardTab.SEAT) ||
                     seatRecordsState.value is SeatRecordsLoadState.Loaded
-                ) {
+                val seatJob = if (loadSeat) {
                     async { runCatching { repo.loadLibrarySeatRecords(page = 1, pageSize = SEAT_PAGE_SIZE) } }
+                } else {
+                    null
+                }
+                val loadSpace = onSeatTab && board == SeatBoardTab.SPACE
+                val spaceRecordsJob = if (loadSpace) {
+                    async { runCatching { repo.loadLibrarySpaceRecords(page = 1, pageSize = SPACE_PAGE_SIZE) } }
+                } else {
+                    null
+                }
+                val spaceAvailabilityJob = if (loadSpace) {
+                    async { runCatching { repo.loadLibrarySpaceAvailability() } }
                 } else {
                     null
                 }
@@ -251,6 +322,32 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     ?.onFailure { err ->
                         seatRecordsState.value = SeatRecordsLoadState.Error(
                             err.message ?: appString(R.string.ui_library_041),
+                        )
+                    }
+                spaceRecordsJob?.await()
+                    ?.onSuccess { records ->
+                        spaceRecordsState.value = if (records == null) {
+                            SpaceRecordsLoadState.Error(appString(R.string.ui_library_062))
+                        } else {
+                            SpaceRecordsLoadState.Loaded(records)
+                        }
+                    }
+                    ?.onFailure { err ->
+                        spaceRecordsState.value = SpaceRecordsLoadState.Error(
+                            err.message ?: appString(R.string.ui_library_063),
+                        )
+                    }
+                spaceAvailabilityJob?.await()
+                    ?.onSuccess { availability ->
+                        spaceAvailabilityState.value = if (availability == null) {
+                            SpaceAvailabilityLoadState.Error(appString(R.string.ui_library_062))
+                        } else {
+                            SpaceAvailabilityLoadState.Loaded(availability)
+                        }
+                    }
+                    ?.onFailure { err ->
+                        spaceAvailabilityState.value = SpaceAvailabilityLoadState.Error(
+                            err.message ?: appString(R.string.ui_library_064),
                         )
                     }
             }
@@ -410,6 +507,46 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         record.id ?: listOf(record.date, record.timeRange, record.seatLabel, record.reason)
             .joinToString("|")
 
+    private fun loadSpaceRecords() {
+        if (spaceRecordsState.value is SpaceRecordsLoadState.Loading) return
+        viewModelScope.launch {
+            spaceRecordsState.value = SpaceRecordsLoadState.Loading
+            runCatching { repo.loadLibrarySpaceRecords(page = 1, pageSize = SPACE_PAGE_SIZE) }
+                .onSuccess { records ->
+                    spaceRecordsState.value = if (records == null) {
+                        SpaceRecordsLoadState.Error(appString(R.string.ui_library_062))
+                    } else {
+                        SpaceRecordsLoadState.Loaded(records)
+                    }
+                }
+                .onFailure { err ->
+                    spaceRecordsState.value = SpaceRecordsLoadState.Error(
+                        err.message ?: appString(R.string.ui_library_063),
+                    )
+                }
+        }
+    }
+
+    private fun loadSpaceAvailability() {
+        if (spaceAvailabilityState.value is SpaceAvailabilityLoadState.Loading) return
+        viewModelScope.launch {
+            spaceAvailabilityState.value = SpaceAvailabilityLoadState.Loading
+            runCatching { repo.loadLibrarySpaceAvailability() }
+                .onSuccess { availability ->
+                    spaceAvailabilityState.value = if (availability == null) {
+                        SpaceAvailabilityLoadState.Error(appString(R.string.ui_library_062))
+                    } else {
+                        SpaceAvailabilityLoadState.Loaded(availability)
+                    }
+                }
+                .onFailure { err ->
+                    spaceAvailabilityState.value = SpaceAvailabilityLoadState.Error(
+                        err.message ?: appString(R.string.ui_library_064),
+                    )
+                }
+        }
+    }
+
     fun openUrl(url: String?, context: Context) {
         val clean = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (!openExternalUrl(context, clean)) {
@@ -423,5 +560,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         const val SEAT_PAGE_SIZE = 10
+        const val SPACE_PAGE_SIZE = 10
     }
 }

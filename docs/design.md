@@ -672,6 +672,7 @@ App 直接调用上游接口（协议/归一化按 cuc_api 参照实现翻译，
 | 畅课待办 | `GET courses.cuc.edu.cn/api/todos` | `lms.js todos` |
 | 融合门户行政待办（只读分区，不进提醒） | `POST i.cuc.edu.cn/execCardMethod/{cardWid}/CUS_CARD_CUC_TODOTASK`（主卡 + 列表卡） | `portal.js execCard` / `normalizePortalAdminTodo` |
 | 书目年度借阅趋势 | `GET lib.cuc.edu.cn/bookBorrow.json?bookid=…` | `library-opac.js borrowTrend` |
+| 图书馆空间预约（可预约空间 + 本人记录） | `GET rc.cuc.edu.cn/spa/static/api/book/getVenueList\|getRoomTypeList\|getOpenDateList`、`POST …/book/getRoomList` 与 `…/user/*` | `library-space.js` |
 
 二期扩展（考试提醒、成绩、图书馆、校园卡、消息中心等）：上游接口与参照实现均在手，App 侧增加客户端方法 + 归一化 + UI 即可，无引擎可依赖也无需重建。
 

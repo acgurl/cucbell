@@ -14,6 +14,7 @@ import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LibrarySeatClient
+import com.acgurl.cucbell.net.LibrarySpaceClient
 import com.acgurl.cucbell.net.MessageClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
@@ -39,6 +40,8 @@ import com.acgurl.cucbell.parsing.LibraryDatabaseDetail
 import com.acgurl.cucbell.parsing.LibraryNewsPage
 import com.acgurl.cucbell.parsing.LibraryOverview
 import com.acgurl.cucbell.parsing.LibrarySeatRecords
+import com.acgurl.cucbell.parsing.LibrarySpaceAvailability
+import com.acgurl.cucbell.parsing.LibrarySpaceRecords
 import com.acgurl.cucbell.parsing.MessageApp
 import com.acgurl.cucbell.parsing.MessageDetail
 import com.acgurl.cucbell.parsing.MessagePage
@@ -137,6 +140,52 @@ suspend fun CampusRepository.loadLibrarySeatRecords(
     if (!cookieStore.hasSsoToken()) return@withContext null
     try {
         seatClient.records(page = page, pageSize = pageSize)
+    } catch (err: Throwable) {
+        if (err is UpstreamException.SessionExpired) {
+            updateSnapshot { it.copy(casNeedsRenew = true) }
+        }
+        throw err
+    } finally {
+        cookieStore.flushSafely()
+    }
+}
+
+/**
+ * 加载本人在空间预约系统里的记录（预约 / 违约 / 黑名单）。
+ * 未登录统一认证时返回 null，由调用方决定是否提示。
+ */
+suspend fun CampusRepository.loadLibrarySpaceRecords(
+    page: Int = 1,
+    pageSize: Int = 10,
+): LibrarySpaceRecords? = withContext(Dispatchers.IO) {
+    val spaceClient = librarySpaceClient ?: return@withContext null
+    ensureLoaded()
+    cookieStore.ensureLoaded()
+    if (!cookieStore.hasSsoToken()) return@withContext null
+    try {
+        spaceClient.records(page = page, pageSize = pageSize)
+    } catch (err: Throwable) {
+        if (err is UpstreamException.SessionExpired) {
+            updateSnapshot { it.copy(casNeedsRenew = true) }
+        }
+        throw err
+    } finally {
+        cookieStore.flushSafely()
+    }
+}
+
+/**
+ * 加载图书馆（默认）某日的可预约空间；未登录统一认证时返回 null。
+ */
+suspend fun CampusRepository.loadLibrarySpaceAvailability(
+    date: String? = null,
+): LibrarySpaceAvailability? = withContext(Dispatchers.IO) {
+    val spaceClient = librarySpaceClient ?: return@withContext null
+    ensureLoaded()
+    cookieStore.ensureLoaded()
+    if (!cookieStore.hasSsoToken()) return@withContext null
+    try {
+        spaceClient.availability(date = date)
     } catch (err: Throwable) {
         if (err is UpstreamException.SessionExpired) {
             updateSnapshot { it.copy(casNeedsRenew = true) }

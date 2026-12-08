@@ -499,6 +499,31 @@
     <string name="ui_library_044">加载数据库详情失败</string>
     <string name="ui_library_045">加载更多座位预约记录失败：%1$s</string>
     <string name="ui_library_046">未找到可用的浏览器打开链接</string>
+    <string name="ui_library_047">座位</string>
+    <string name="ui_library_048">空间</string>
+    <string name="ui_library_049">今日可预约空间</string>
+    <string name="ui_library_050">今日可预约空间（共 %1$s 间）</string>
+    <string name="ui_library_051">当前没有可预约的空间，换个日期或稍后再试</string>
+    <string name="ui_library_052">可约 %1$s</string>
+    <string name="ui_library_053">容量 %1$s 人</string>
+    <string name="ui_library_054">我的空间预约</string>
+    <string name="ui_library_055">我的空间预约（共 %1$s 条）</string>
+    <string name="ui_library_056">暂无空间预约记录，预约空间后会显示在这里</string>
+    <string name="ui_library_057">空间违约记录</string>
+    <string name="ui_library_058">空间违约记录（共 %1$s 条）</string>
+    <string name="ui_library_059">暂无空间违约记录，保持住</string>
+    <string name="ui_library_060">黑名单记录</string>
+    <string name="ui_library_061">暂无黑名单记录</string>
+    <string name="ui_library_062">空间预约记录需要先登录统一身份认证</string>
+    <string name="ui_library_063">加载空间预约记录失败</string>
+    <string name="ui_library_064">加载空间可预约信息失败</string>
+    <string name="ui_library_065">签到 %1$s</string>
+    <string name="ui_library_066">参与人 %1$s</string>
+    <string name="ui_library_067">禁用至 %1$s</string>
+    <string name="ui_library_068">未设置解除时间</string>
+    <string name="ui_library_069">空间余量未知</string>
+    <string name="ui_library_070">黑名单记录（共 %1$s 条）</string>
+    <string name="ui_library_071">未命名空间</string>
 
     <!-- opac -->
     <string name="ui_opac_001">馆藏</string>

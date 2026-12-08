@@ -14,6 +14,7 @@ import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LibrarySeatClient
+import com.acgurl.cucbell.net.LibrarySpaceClient
 import com.acgurl.cucbell.net.MessageClient
 import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.UpstreamException
@@ -78,6 +79,7 @@ class CampusRepository(
     internal val libraryClient: LibraryClient,
     internal val classroomClient: ClassroomClient,
     internal val librarySeatClient: LibrarySeatClient? = null,
+    internal val librarySpaceClient: LibrarySpaceClient? = null,
     internal val messageClient: MessageClient? = null,
 ) {
 

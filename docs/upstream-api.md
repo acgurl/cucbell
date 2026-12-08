@@ -453,6 +453,7 @@
 
 - **Base URL**：`https://rc.cuc.edu.cn/spa`
 - **源码参考**：[library-space.js](../src/library-space.js)、[normalize/library.js](../src/normalize/library.js)
+- **Android 源码**：[LibrarySpaceClient.kt](../app/src/main/java/com/acgurl/cucbell/net/LibrarySpaceClient.kt)、[LibraryNormalizer.kt](../app/src/main/java/com/acgurl/cucbell/parsing/LibraryNormalizer.kt)
 
 ### 7.1 认证与通用规范
 

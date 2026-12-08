@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -251,7 +252,26 @@ fun LibraryScreen(
                         onClearStatus = opacViewModel::clearStatusMessage,
                     )
                 } else {
-                    when (val seatState = state.seatRecordsState) {
+                    item(key = "seat_board_tabs") {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            val boards = listOf(
+                                SeatBoardTab.SEAT to stringResource(R.string.ui_library_047),
+                                SeatBoardTab.SPACE to stringResource(R.string.ui_library_048),
+                            )
+                            boards.forEachIndexed { index, (board, label) ->
+                                SegmentedButton(
+                                    selected = state.seatBoardTab == board,
+                                    onClick = { viewModel.selectSeatBoard(board) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = boards.size),
+                                ) {
+                                    Text(text = label, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    if (state.seatBoardTab == SeatBoardTab.SPACE) {
+                        spaceItems(state = state)
+                    } else when (val seatState = state.seatRecordsState) {
                         is SeatRecordsLoadState.Idle -> item(key = "seat_loading") {
                             Box(
                                 modifier = Modifier
@@ -473,6 +493,74 @@ internal fun RatioProgressBlock(
                 .clip(RoundedCornerShape(999.dp)),
             trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
         )
+    }
+}
+
+/** 座位页「空间」二级视图：可预约空间 + 我的空间预约 / 违约 / 黑名单。 */
+private fun LazyListScope.spaceItems(state: LibraryViewModel.LibraryUiState) {
+    when (val spaceState = state.spaceRecordsState) {
+        is SpaceRecordsLoadState.Idle, is SpaceRecordsLoadState.Loading -> item(key = "space_loading") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+
+        is SpaceRecordsLoadState.Error -> item(key = "space_error") {
+            BellCard {
+                BellEmptyState(
+                    icon = Icons.Default.EventSeat,
+                    title = stringResource(R.string.ui_library_063),
+                    subtitle = spaceState.message,
+                )
+            }
+        }
+
+        is SpaceRecordsLoadState.Loaded -> {
+            when (val availability = state.spaceAvailabilityState) {
+                is SpaceAvailabilityLoadState.Loaded -> item(key = "space_availability") {
+                    SpaceAvailabilityCard(availability = availability.availability, errorText = null)
+                }
+
+                is SpaceAvailabilityLoadState.Error -> item(key = "space_availability") {
+                    SpaceAvailabilityCard(availability = null, errorText = availability.message)
+                }
+
+                else -> Unit
+            }
+            item(key = "space_reservations") {
+                SpaceReservationCard(page = spaceState.records.reservations)
+            }
+            item(key = "space_breach") {
+                SpaceBreachCard(page = spaceState.records.breach)
+            }
+            item(key = "space_blacklist") {
+                SpaceBlacklistCard(page = spaceState.records.blacklist)
+            }
+            if (spaceState.records.sectionErrors.isNotEmpty()) {
+                item(key = "space_section_errors") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.ui_library_013,
+                                spaceState.records.sectionErrors.joinToString("；"),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

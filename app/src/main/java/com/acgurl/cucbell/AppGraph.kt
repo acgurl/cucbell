@@ -19,6 +19,7 @@ import com.acgurl.cucbell.net.InetClient
 import com.acgurl.cucbell.net.InetCredentialStore
 import com.acgurl.cucbell.net.LibraryClient
 import com.acgurl.cucbell.net.LibrarySeatClient
+import com.acgurl.cucbell.net.LibrarySpaceClient
 import com.acgurl.cucbell.net.LmsClient
 import com.acgurl.cucbell.net.MessageClient
 import com.acgurl.cucbell.net.OpacClient
@@ -76,6 +77,8 @@ object AppGraph {
     lateinit var libraryClient: LibraryClient
         private set
     lateinit var librarySeatClient: LibrarySeatClient
+        private set
+    lateinit var librarySpaceClient: LibrarySpaceClient
         private set
     lateinit var opacClient: OpacClient
         private set
@@ -154,6 +157,7 @@ object AppGraph {
             identityQrCodeClient = IdentityQrCodeClient(businessClient)
             libraryClient = LibraryClient(publicClient)
             librarySeatClient = LibrarySeatClient(businessClient, cookieStore = cookieStore)
+            librarySpaceClient = LibrarySpaceClient(businessClient, cookieStore = cookieStore)
             opacClient = OpacClient(businessClient, cookieStore = cookieStore)
             classroomClient = ClassroomClient(businessClient, cookieStore = cookieStore)
             activityClient = ActivityClient(businessClient, cookieStore = cookieStore)
@@ -170,6 +174,7 @@ object AppGraph {
                 libraryClient = libraryClient,
                 classroomClient = classroomClient,
                 librarySeatClient = librarySeatClient,
+                librarySpaceClient = librarySpaceClient,
                 messageClient = messageClient,
             )
             academicRepository = AcademicRepository(

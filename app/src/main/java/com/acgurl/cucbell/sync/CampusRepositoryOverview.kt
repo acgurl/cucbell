@@ -98,6 +98,7 @@ suspend fun CampusRepository.refreshOverview(force: Boolean = true): CampusRepos
                 identityQrCodeClient.clearSessionCache()
                 classroomClient.clearSessionCache()
                 librarySeatClient?.clearSessionCache()
+                librarySpaceClient?.clearSessionCache()
             }
 
             val shouldRefreshInet = hasSso && (

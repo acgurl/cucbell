@@ -320,6 +320,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             AppGraph.identityQrCodeClient.clearSessionCache()
             AppGraph.classroomClient.clearSessionCache()
             AppGraph.librarySeatClient.clearSessionCache()
+            AppGraph.librarySpaceClient.clearSessionCache()
             AppGraph.activityClient.clearSessionCache()
             AppGraph.todoDetailRepository.clearCache()
             AppGraph.campusRepository.clearAll()
