@@ -487,7 +487,7 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - 校园卡/校园网：余额 <20 元、剩余流量 <10% 时提醒，分别 3/7 天冷却；22:00–08:00 免打扰。
 - 所有提醒均为系统通知，不写系统时钟；设置页分渠道逐项开关，支持仅 Wi-Fi 同步。
 - 课表 ICS：`TimetableIcs` 把整学期 `ClassEventEntity` 转 UTC `.ics`，经 FileProvider 分享；周课表今日列绘制当前时间线。
-- 桌面小组件：`CucBellWidgetProvider` 用 RemoteViews 展示今日/下一节与待办计数，点击深链课表/待办。
+- 桌面小组件：`CucBellWidgetProvider` 用 RemoteViews 展示今日/下一节与待办计数，点击深链课表/待办；今日课程结束后自动切换显示明日第一节课程。
 - 同步可观测性：连续 3 次网络型同步失败在 `background_sync` 静默渠道提醒一次（之后每 12 次一次），成功即清零；会话失效仍走原有续期横幅。
 - 周课表回到当前周时自动滚动到当前节次附近；今日列另有每分钟刷新的时间线。
 

@@ -63,8 +63,11 @@ class CucBellWidgetProvider : AppWidgetProvider() {
             val now = LocalTime.now()
             val nowMinutes = now.hour * 60 + now.minute
             val nowEpoch = System.currentTimeMillis()
+            val tomorrow = today.plusDays(1)
             val events = AppGraph.database.classEventDao()
                 .getInDateRange(Dates.format(today), Dates.format(today))
+            val tomorrowEvents = AppGraph.database.classEventDao()
+                .getInDateRange(Dates.format(tomorrow), Dates.format(tomorrow))
             val semester = AppGraph.database.semesterDao().getCurrent()
             val week = semester?.termStart?.let { raw ->
                 Dates.parse(raw)?.let { Dates.weekNumberOf(today, it) }
@@ -73,23 +76,19 @@ class CucBellWidgetProvider : AppWidgetProvider() {
             val activeTodos = todos.count { it.endAtEpoch == null || it.endAtEpoch > nowEpoch }
             val overdueTodos = todos.count { it.endAtEpoch != null && it.endAtEpoch <= nowEpoch }
 
-            val current = events.firstOrNull { event ->
-                val start = minutesOf(event.startTime) ?: return@firstOrNull false
-                val end = minutesOf(event.endTime) ?: return@firstOrNull false
-                nowMinutes >= start && nowMinutes < end
-            }
-            val next = events.firstOrNull { event ->
-                (minutesOf(event.startTime) ?: Int.MAX_VALUE) > nowMinutes
-            }
-            val focus = current ?: next
+            val focus = WidgetCourseState.resolve(events, tomorrowEvents, nowMinutes)
             val focusLabel = when {
-                current != null -> context.getString(R.string.widget_ongoing)
-                next != null -> context.getString(R.string.widget_next)
-                events.isNotEmpty() -> context.getString(R.string.widget_day_done)
-                else -> context.getString(R.string.widget_no_class)
+                focus.event == null -> if (events.isNotEmpty()) {
+                    context.getString(R.string.widget_day_done)
+                } else {
+                    context.getString(R.string.widget_no_class)
+                }
+                focus.isCurrent -> context.getString(R.string.widget_ongoing)
+                focus.isTomorrow -> context.getString(R.string.widget_tomorrow)
+                else -> context.getString(R.string.widget_next)
             }
-            val classText = focus?.displayName ?: focusLabel
-            val metaText = focus?.let { event ->
+            val classText = focus.event?.displayName ?: focusLabel
+            val metaText = focus.event?.let { event ->
                 val start = event.startTime.take(5)
                 val end = event.endTime.take(5)
                 val room = event.room?.takeIf { it.isNotBlank() }
@@ -143,11 +142,6 @@ class CucBellWidgetProvider : AppWidgetProvider() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-
-        private fun minutesOf(time: String): Int? =
-            runCatching { LocalTime.parse(time) }
-                .getOrNull()
-                ?.let { it.hour * 60 + it.minute }
 
         private const val REQUEST_TIMETABLE = 6101
         private const val REQUEST_TODOS = 6102
