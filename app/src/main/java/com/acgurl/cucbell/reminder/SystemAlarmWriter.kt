@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.AlarmClock
-import android.provider.Settings
 import com.acgurl.cucbell.util.AppLog
 import java.util.Calendar
 
@@ -16,7 +15,6 @@ import java.util.Calendar
  */
 interface AlarmWriter {
     fun isSystemClockAvailable(): Boolean
-    fun canWriteInBackground(): Boolean
     fun writeAlarm(plan: AlarmPlan, activityContext: Context? = null): Boolean
     fun dismissAlarm(label: String, activityContext: Context? = null): Boolean
     fun openSystemAlarms(activityContext: Context): Boolean
@@ -36,8 +34,6 @@ class SystemAlarmWriter(context: Context) : AlarmWriter {
         val intent = Intent(AlarmClock.ACTION_SET_ALARM)
         return appContext.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
     }
-
-    override fun canWriteInBackground(): Boolean = Settings.canDrawOverlays(appContext)
 
     override fun writeAlarm(plan: AlarmPlan, activityContext: Context?): Boolean {
         if (!isSystemClockAvailable()) {

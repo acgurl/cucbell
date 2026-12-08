@@ -189,8 +189,7 @@ class AlarmLedgerManagerTest {
         var dismissAllCalled = false
 
         override fun isSystemClockAvailable(): Boolean = systemClockAvailable
-        override fun canWriteInBackground(): Boolean = false
-
+        
         override fun writeAlarm(plan: AlarmPlan, activityContext: Context?): Boolean {
             writtenPlans.add(plan)
             return true

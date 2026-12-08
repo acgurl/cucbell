@@ -46,7 +46,6 @@ data class AppSettings(
     val inetTrafficAlertEnabled: Boolean = true,
     val quietHoursEnabled: Boolean = true,
     val dynamicColor: Boolean = true,
-    val overlayAutoWrite: Boolean = false,
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_settings")
@@ -137,10 +136,6 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled }
     }
 
-    suspend fun setOverlayAutoWrite(enabled: Boolean) {
-        dataStore.edit { it[KEY_OVERLAY_AUTO_WRITE] = enabled }
-    }
-
     /** 待办提醒计划指纹：内容未变化且距上次重排不久时，跳过 WorkManager 全量重排。 */
     suspend fun todoReminderFingerprint(): String? =
         dataStore.data.first()[KEY_TODO_REMINDER_FINGERPRINT]
@@ -183,7 +178,6 @@ class SettingsRepository(context: Context) {
             inetTrafficAlertEnabled = this[KEY_INET_TRAFFIC_ALERT_ENABLED] ?: true,
             quietHoursEnabled = this[KEY_QUIET_HOURS_ENABLED] ?: true,
             dynamicColor = this[KEY_DYNAMIC_COLOR] ?: true,
-            overlayAutoWrite = this[KEY_OVERLAY_AUTO_WRITE] ?: false,
         )
     }
 
@@ -206,7 +200,6 @@ class SettingsRepository(context: Context) {
         private val KEY_INET_TRAFFIC_ALERT_ENABLED = booleanPreferencesKey("inet_traffic_alert_enabled")
         private val KEY_QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        private val KEY_OVERLAY_AUTO_WRITE = booleanPreferencesKey("overlay_auto_write")
         private val KEY_TODO_REMINDER_FINGERPRINT = stringPreferencesKey("todo_reminder_fingerprint")
         private val KEY_TODO_REMINDER_RESCHEDULED_AT = longPreferencesKey("todo_reminder_rescheduled_at")
     }

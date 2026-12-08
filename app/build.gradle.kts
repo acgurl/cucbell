@@ -21,8 +21,8 @@ android {
         applicationId = "com.acgurl.cucbell"
         minSdk = 35
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.13.0"
+        versionCode = 28
+        versionName = "1.14.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

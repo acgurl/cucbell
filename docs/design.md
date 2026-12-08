@@ -451,10 +451,9 @@ Intent(AlarmClock.ACTION_DISMISS_ALARM).apply {
 
 | 模式 | 行为 | 说明 |
 |---|---|---|
-| **默认（安全模式）** | 同步在后台发现「待写入闹钟」时不强行跳转，写入 `pending` 状态入台账；App 回到前台时由生命周期钩子**自动补写**，并在首页显示横幅「N 条闹钟待写入」 | 无需特殊权限，永不静默失败 |
-| **增强（自动模式，可选开启）** | 设置页引导用户授予「显示在其他应用上层」（`SYSTEM_ALERT_WINDOW`，特殊权限，一次授予）；授予后后台同步直接写入 | 授予该权限属于官方 BAL 豁免路径；各 OEM 实际豁免情况列入 §11 真机矩阵验证 |
+| **唯一模式：手动写入** | 同步在后台发现「待写入闹钟」时不强行跳转，只写入 `pending` 状态入台账；用户点击首页横幅或台账页「写入待建闹钟」后才真正写入 | 不申请 `SYSTEM_ALERT_WINDOW`，不自动写系统时钟；符合产品规则「早八闹钟只在用户主动点击时创建」 |
 
-> 用户日常打开 App（查看课表/待办）即可触发补写；开启自动模式后实现完全无人值守。两种模式都不影响已写入闹钟的响铃可靠性。
+> 后台同步只负责计算与对账，不会静默创建系统闹钟；已写入闹钟的响铃可靠性不受同步时机影响。
 
 ### 6.5 闹钟台账与差量算法（`AlarmLedger`）
 
@@ -479,6 +478,16 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - Worker 到点执行：回查 Room 中该待办仍存在且未过期才发通知（防已撤销/已完成误报）；
 - 通知：渠道 `reminders`（`IMPORTANCE_DEFAULT`），标题「待办还有 {X} 小时截止」，内容含课程名与标题，点击经 PendingIntent 深链到 App 待办页；
 - 可选项「重要待办闹钟级提醒」：对用户标记重要的待办，额外在截止前 1h 写入一次性系统闹钟（走 §6.3 同一写入器，type=TODO_ALARM，受同一台账管理）。默认关闭。
+
+### 6.7 校园主动提醒与桌面小组件（v1.11–v1.14）
+
+- 后台 `SyncWorker` 在教务/畅课同步后追加校园心跳：公告概览、消息未读数、考试缓存、借阅页；首次只建立基线，之后只提醒新增内容，避免历史数据一次性轰炸。
+- 课表变更：同步时对 `ClassEventEntity` 计算 SHA-256 指纹（课程/日期/节次/地点/调课标记），与 `sync_state.timetable_fingerprint` 比较；变化或学期切换发 `timetable_updates` 通知，静默时段顺延到次日 08:00。
+- 考试与借阅：`CampusReminderPlanner` 计算时点，`CampusReminderWorker` 由 WorkManager 单次任务投递；考试前一天 20:00 与开考前 1h，借阅到期前 3/1/0 天 09:00；去重 key 存 `ReminderState.postedReminderKeys`。
+- 校园卡/校园网：余额 <20 元、剩余流量 <10% 时提醒，分别 3/7 天冷却；22:00–08:00 免打扰。
+- 所有提醒均为系统通知，不写系统时钟；设置页分渠道逐项开关，支持仅 Wi-Fi 同步。
+- 课表 ICS：`TimetableIcs` 把整学期 `ClassEventEntity` 转 UTC `.ics`，经 FileProvider 分享；周课表今日列绘制当前时间线。
+- 桌面小组件：`CucBellWidgetProvider` 用 RemoteViews 展示今日/下一节与待办计数，点击深链课表/待办。
 
 ---
 
@@ -511,8 +520,15 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | `todo_alarm_grade` | `false` | 重要待办闹钟级提醒开关 |
 | `sync_interval_hours` | `6` | 同步频率（3/6/12） |
 | `notifications_enabled` | `true` | 通知总开关 |
+| `sync_wifi_only` | `false` | 后台同步仅在非计费网络运行 |
+| `timetable_change_enabled` | `true` | 课表变更/新学期通知 |
+| `exam_reminders_enabled` | `true` | 考前 1 天 / 1 小时通知 |
+| `library_due_reminders_enabled` | `true` | 借阅到期前 3/1/0 天通知 |
+| `campus_notices_enabled` | `true` | 公告与消息新增通知 |
+| `card_low_balance_enabled` | `true` | 校园卡低余额提醒（阈值 20 元） |
+| `inet_traffic_alert_enabled` | `true` | 校园网流量不足提醒（阈值 10%） |
+| `quiet_hours_enabled` | `true` | 22:00–08:00 校园动态免打扰 |
 | `dynamic_color` | `true` | M3 动态取色 |
-| `overlay_auto_write` | `false` | 自动模式（SAW）写入开关 |
 
 ---
 
@@ -520,7 +536,7 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 
 ### 8.1 页面清单与导航
 
-底部导航 4 项（符合 M3「≤5」约束）：**首页 / 课表 / 待办 / 设置**；台账从首页卡片进入。
+底部导航固定 5 项：**首页 / 课表 / 待办 / 校园 / 设置**；台账、公告、图书馆、消息、考试等二级页从首页卡片或校园页进入，不新增第 6 个 Tab。
 
 | 页面 | 内容要点 |
 |---|---|
@@ -542,6 +558,11 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | 渠道 | 重要级 | 用途 |
 |---|---|---|
 | `reminders` | DEFAULT（有声） | 待办截止提醒 |
+| `todo_live_updates` | HIGH | 待办/考试实况小窗倒计时 |
+| `timetable_updates` | DEFAULT | 课表变更、新学期同步 |
+| `exam_reminders` | HIGH | 考前 1 天 / 开考前 1 小时 |
+| `library_reminders` | DEFAULT | 借阅到期 |
+| `campus_updates` | DEFAULT | 公告、消息、校园卡、校园网 |
 | `background_sync` | LOW（静默） | 同步结果/失败提示、待写入闹钟提醒 |
 
 ### 8.4 Android 15/16 强制行为适配
@@ -555,17 +576,17 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 
 ## 9. 权限与隐私
 
-### 9.1 权限清单（仅 3 项）
+### 9.1 权限清单（5 项）
 
 | 权限 | 类型 | 用途 |
 |---|---|---|
 | `INTERNET` | normal | 访问学校上游接口 |
-| `POST_NOTIFICATIONS` | dangerous（运行时，登录成功后场景化申请） | 待办提醒通知 |
-| `com.android.alarm.permission.SET_ALARM` | normal（自动授予） | 写入/清理系统时钟闹钟 |
+| `POST_NOTIFICATIONS` | dangerous（运行时，登录成功后场景化申请） | 待办、考试、借阅与校园提醒 |
+| `POST_PROMOTED_NOTIFICATIONS` | normal | Android 16 实况小窗提升 |
+| `com.android.alarm.permission.SET_ALARM` | normal（自动授予） | 用户手动写入/清理系统时钟闹钟 |
+| `REQUEST_INSTALL_PACKAGES` | special（用户授权） | 应用内更新安装 APK |
 
-可选增强：`SYSTEM_ALERT_WINDOW`（特殊权限，仅用户在设置页主动开启「自动模式」时引导授予，用途见 §6.4）。
-
-**明确不申请**：`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`、`RECEIVE_BOOT_COMPLETED`（系统闹钟与 WorkManager 自带重启恢复）、前台服务、电池优化豁免。
+**明确不申请**：`SYSTEM_ALERT_WINDOW`（已移除，后台不自动写闹钟）、`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`、`RECEIVE_BOOT_COMPLETED`（系统闹钟与 WorkManager 自带重启恢复）、前台服务、电池优化豁免。
 
 ### 9.2 隐私声明（设置页内呈现）
 
@@ -602,7 +623,9 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - `TodoIngestor`：`endTime` UTC → 本地时区转换、过期分组、按 id 去重（fixture 用实测 `/api/todos` 样本）；
 - `TodoReminderPlanner`：档位计算、已过档位跳过；
 - **Golden test（§5.5）**：Kotlin 归一化器吃本机导出的上游原始响应，输出与引擎 CLI `--json` 真实输出逐字段比对（教师字段除外，有意差异）；
-- **协议分支测试**：MockWebServer 回放 403 三连（壳页→getAppConfig→changeAppRole）、401/`loginURL`、登录 HTML、`code != 0` 序列，验证 BkjwClient/LmsClient 判定与引擎 `bkjw.js`/`lms.js` 一致。
+- **协议分支测试**：MockWebServer 回放 403 三连（壳页→getAppConfig→changeAppRole）、401/`loginURL`、登录 HTML、`code != 0` 序列，验证 BkjwClient/LmsClient 判定与引擎 `bkjw.js`/`lms.js` 一致；
+- **提醒规划**：`CampusReminderPlanner` 覆盖夜间边界、汇文多种日期格式、借阅 3/1/0 天、考试前一天/开考前 1h、课表指纹稳定性；
+- **导出与成绩**：`TimetableIcs` 覆盖 UTC 时间换算、调课标记、非法时间跳过与 RFC 5545 转义；借阅排序覆盖逾期优先；挂科统计覆盖明确未通过与低于 60 分。
 
 ### 11.2 Robolectric
 

@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
@@ -33,6 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -98,6 +101,7 @@ fun TodosScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedFilter by rememberSaveable { mutableStateOf(TodoFilter.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val allTodos = remember(state.groups) { state.groups.values.flatten() }
     val overdueCount = state.groups[TodoIngestor.TodoGroup.OVERDUE]?.size ?: 0
@@ -107,14 +111,26 @@ fun TodosScreen(
     val showAdminSection = adminTodos.isNotEmpty() &&
         (state.totalCount == 0 || selectedFilter == TodoFilter.ALL || selectedFilter == TodoFilter.ACTIVE)
 
-    val filteredGroups = remember(state.groups, selectedFilter) {
-        when (selectedFilter) {
+    val filteredGroups = remember(state.groups, selectedFilter, query) {
+        val base = when (selectedFilter) {
             TodoFilter.ALL -> state.groups
             TodoFilter.ACTIVE -> state.groups.filterKeys { it != TodoIngestor.TodoGroup.OVERDUE }
             TodoFilter.IMPORTANT -> state.groups
                 .mapValues { (_, list) -> list.filter { it.isImportant } }
                 .filterValues { it.isNotEmpty() }
             TodoFilter.OVERDUE -> state.groups.filterKeys { it == TodoIngestor.TodoGroup.OVERDUE }
+        }
+        val keyword = query.trim()
+        if (keyword.isEmpty()) {
+            base
+        } else {
+            base.mapValues { (_, list) ->
+                list.filter { todo ->
+                    todo.title.contains(keyword, ignoreCase = true) ||
+                        todo.courseName?.contains(keyword, ignoreCase = true) == true ||
+                        todo.courseCode?.contains(keyword, ignoreCase = true) == true
+                }
+            }.filterValues { it.isNotEmpty() }
         }
     }
 
@@ -216,6 +232,30 @@ fun TodosScreen(
                     }
 
                     if (state.totalCount > 0) {
+                        item(key = "todos_search", contentType = "search") {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = { Text(stringResource(R.string.todos_search_placeholder)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) {
+                                        IconButton(onClick = { query = "" }) {
+                                            Icon(
+                                                Icons.Default.Clear,
+                                                contentDescription = stringResource(R.string.todos_search_clear),
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
                         item(key = "filter_chips", contentType = "filter") {
                             LazyRow(
                                 modifier = Modifier.bellEntrance(index = 0, key = "todos_filters"),
@@ -250,9 +290,17 @@ fun TodosScreen(
                         if (filteredGroups.isEmpty()) {
                             item(key = "filtered_empty", contentType = "empty") {
                                 BellEmptyState(
-                                    icon = Icons.Default.FilterList,
-                                    title = stringResource(R.string.ui_todos_003),
-                                    subtitle = stringResource(R.string.ui_todos_004),
+                                    icon = if (query.isBlank()) Icons.Default.FilterList else Icons.Default.Search,
+                                    title = if (query.isBlank()) {
+                                        stringResource(R.string.ui_todos_003)
+                                    } else {
+                                        stringResource(R.string.todos_search_empty)
+                                    },
+                                    subtitle = if (query.isBlank()) {
+                                        stringResource(R.string.ui_todos_004)
+                                    } else {
+                                        stringResource(R.string.todos_search_empty_subtitle)
+                                    },
                                 )
                             }
                         } else {

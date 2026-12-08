@@ -99,6 +99,10 @@
     <string name="widget_rest">好好休息</string>
     <string name="widget_todo_summary">待办 %1$d 项</string>
     <string name="widget_todo_summary_overdue">待办 %1$d 项 · 逾期 %2$d 项</string>
+    <string name="todos_search_placeholder">搜索待办标题、课程名或课程号</string>
+    <string name="todos_search_clear">清除搜索</string>
+    <string name="todos_search_empty">没有匹配的待办</string>
+    <string name="todos_search_empty_subtitle">换个关键词试试，或点右侧清除搜索</string>
     <string name="academic_gpa_trend_title">学期 GPA 趋势</string>
     <string name="academic_gpa_trend_subtitle">按学期查看 GPA 变化（最多 8 个学期）</string>
     <string name="academic_failed_count">挂科 %1$d 门</string>
