@@ -191,4 +191,16 @@ class AcademicNormalizerTest {
         assertEquals(listOf(1, 2, 3, 4), unscheduled!!.weeks)
         assertEquals(listOf("张老师", "李老师"), unscheduled.teachers)
     }
+
+    @Test
+    fun `failed course count treats explicit fail and sub-60 scores as failures`() {
+        val grades = listOf(
+            GradeItem(termCode = "2026-2027-1", courseName = "通过", numericScore = 85.0, isPassed = true),
+            GradeItem(termCode = "2026-2027-1", courseName = "明确挂科", isPassed = false),
+            GradeItem(termCode = "2026-2027-1", courseName = "59 分", numericScore = 59.5),
+            GradeItem(termCode = "2026-2027-1", courseName = "60 分", numericScore = 60.0),
+            GradeItem(termCode = "2026-2027-1", courseName = "无成绩"),
+        )
+        assertEquals(2, AcademicNormalizer.countFailedCourses(grades))
+    }
 }

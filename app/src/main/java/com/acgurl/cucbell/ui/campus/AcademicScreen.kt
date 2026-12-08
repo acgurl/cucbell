@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,8 +58,10 @@ import com.acgurl.cucbell.ui.components.BellDetailTopBar
 import com.acgurl.cucbell.ui.components.BellStatusBanner
 import com.acgurl.cucbell.parsing.AcademicGroupProgress
 import com.acgurl.cucbell.parsing.AcademicProgress
+import com.acgurl.cucbell.parsing.AcademicNormalizer
 import com.acgurl.cucbell.parsing.GpaSummary
 import com.acgurl.cucbell.parsing.GradeItem
+import com.acgurl.cucbell.parsing.TermGradeGroup
 import com.acgurl.cucbell.parsing.ProgramCourse
 import com.acgurl.cucbell.parsing.StudentStatus
 import com.acgurl.cucbell.ui.components.BellCard
@@ -149,6 +154,14 @@ fun AcademicScreen(
                 }
 
                 if (state.activeTab == AcademicTab.GRADES) {
+                    val failedCount = AcademicNormalizer.countFailedCourses(
+                        state.allTermGroups.flatMap { it.grades },
+                    )
+                    if (state.allTermGroups.size > 1) {
+                        item(key = "gpa_trend") {
+                            GpaTrendCard(groups = state.allTermGroups, failedCount = failedCount)
+                        }
+                    }
                     item(key = "gpa_hero") {
                         GpaHeroCard(
                             summary = if (state.selectedTerm != null || state.searchQuery.isNotBlank()) {
@@ -283,6 +296,89 @@ fun AcademicScreen(
             loadState = state.groupCoursesState,
             onDismiss = viewModel::closeGroupCourses,
         )
+    }
+}
+
+@Composable
+private fun GpaTrendCard(groups: List<TermGradeGroup>, failedCount: Int) {
+    BellCard {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.School,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.academic_gpa_trend_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.academic_gpa_trend_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (failedCount > 0) {
+                    BellPill(
+                        text = stringResource(R.string.academic_failed_count, failedCount),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+
+            groups.sortedBy { it.termCode }.takeLast(8).forEach { group ->
+                val gpa = group.summary.gpa ?: return@forEach
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = group.termCode,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(92.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((gpa / 5.0).toFloat().coerceIn(0.02f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                    Text(
+                        text = "%.2f".format(Locale.US, gpa),
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(44.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

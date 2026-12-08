@@ -16,6 +16,7 @@ import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.util.AppLog
 import com.acgurl.cucbell.util.catchingNonCancellation
+import com.acgurl.cucbell.widget.CucBellWidgetProvider
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -49,6 +50,9 @@ class SyncWorker(
                 AppGraph.campusReminderScheduler.refreshAndNotify()
             }
         }
+
+        // 数据刷新后同步桌面小组件（即使没有添加也只是一次空查询）。
+        CucBellWidgetProvider.refreshAll(applicationContext)
 
         if (settings.notificationsEnabled) {
             if (report.needsRenew) {

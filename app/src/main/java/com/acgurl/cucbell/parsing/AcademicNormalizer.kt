@@ -381,7 +381,11 @@ object AcademicNormalizer {
         return status.takeIf { hasAny }
     }
 
-    fun computeGpaSummary(grades: List<GradeItem>): GpaSummary {
+    /** 挂科门数：明确未通过，或百分制低于 60；无成绩/无判定的课程不计入。 */
+fun countFailedCourses(grades: List<GradeItem>): Int =
+    grades.count { it.isPassed == false || (it.numericScore != null && it.numericScore < 60.0) }
+
+fun computeGpaSummary(grades: List<GradeItem>): GpaSummary {
         val valid = grades.filter { it.isValid != false }
         var totalCredits = 0.0
         var earnedCredits = 0.0

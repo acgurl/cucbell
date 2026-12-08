@@ -277,6 +277,7 @@ fun CucBellApp(
                 AppGraph.academicRepository.refreshExamsIfStale()
                 // 建立公告/消息基线，并把考试与借阅提醒排到本地 WorkManager。
                 catchingNonCancellation { AppGraph.campusReminderScheduler.refreshAndNotify() }
+                com.acgurl.cucbell.widget.CucBellWidgetProvider.refreshAll(context)
             }
             onPauseOrDispose { job.cancel() }
         }

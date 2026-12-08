@@ -64,6 +64,18 @@
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
 
+        <!-- 桌面小组件：今日课程 + 下一节 + 待办计数（每 30 分钟刷新） -->
+        <receiver
+            android:name=".widget.CucBellWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/cucbell_widget_info" />
+        </receiver>
+
         <!-- 课表 ICS 分享：仅暴露 cache/exports 目录，读取权限一次性授予 -->
         <provider
             android:name="androidx.core.content.FileProvider"
