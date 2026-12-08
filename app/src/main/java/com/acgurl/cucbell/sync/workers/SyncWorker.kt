@@ -15,6 +15,8 @@ import com.acgurl.cucbell.BellApplication
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.util.AppLog
+import com.acgurl.cucbell.util.catchingNonCancellation
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 周期后台同步 Worker（设计 §5.3 / §6.4 / §8.3）。
@@ -37,6 +39,16 @@ class SyncWorker(
 
         val report = AppGraph.syncCoordinator.fullSync(activityContext = null)
         val settings = AppGraph.settingsRepository.current()
+
+        // 课表变更 / 新学期：由本地提醒调度器按免打扰时段投递。
+        catchingNonCancellation { AppGraph.campusReminderScheduler.handleSyncReport(report) }
+
+        // 校园心跳：公告、消息、低余额、流量、考试与借阅提醒。
+        catchingNonCancellation {
+            withTimeoutOrNull(4L * 60_000L) {
+                AppGraph.campusReminderScheduler.refreshAndNotify()
+            }
+        }
 
         if (settings.notificationsEnabled) {
             if (report.needsRenew) {

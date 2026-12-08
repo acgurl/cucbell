@@ -69,8 +69,14 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_NAV_TAB = "extra_nav_tab"
         const val EXTRA_TODO_ID = "extra_todo_id"
         const val TAB_TODOS = "todos"
+        const val TAB_TIMETABLE = "timetable"
         const val TAB_CAMPUS_QR = "campus_qr"
         const val TAB_EXAMS = "exams"
+        const val TAB_CAMPUS_NOTICES = "campus_notices"
+        const val TAB_CAMPUS_LIBRARY = "campus_library"
+        const val TAB_CAMPUS_MESSAGES = "campus_messages"
+        const val TAB_CAMPUS_CARD = "campus_card"
+        const val TAB_CAMPUS_NET = "campus_net"
         const val ACTION_OPEN_CAMPUS_QR = "com.acgurl.cucbell.ACTION_OPEN_CAMPUS_QR"
     }
 }

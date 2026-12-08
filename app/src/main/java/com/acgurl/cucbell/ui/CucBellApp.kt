@@ -111,6 +111,7 @@ import com.acgurl.cucbell.ui.login.LoginScreen
 import com.acgurl.cucbell.ui.settings.SettingsScreen
 import com.acgurl.cucbell.ui.splash.BrandSplash
 import com.acgurl.cucbell.sync.refreshOverviewIfStale
+import com.acgurl.cucbell.util.catchingNonCancellation
 import com.acgurl.cucbell.ui.theme.BellMotion
 import com.acgurl.cucbell.ui.timetable.TimetableScreen
 import com.acgurl.cucbell.ui.todos.TodosScreen
@@ -215,6 +216,40 @@ fun CucBellApp(
                     navController.navigateToTab(Routes.TODOS)
                     onConsumeDeepLink()
                 }
+                MainActivity.TAB_TIMETABLE -> {
+                    navController.navigateToTab(Routes.TIMETABLE)
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_CAMPUS_NOTICES -> {
+                    if (currentRoute != Routes.CAMPUS_NOTICES) {
+                        navController.navigate(Routes.CAMPUS_NOTICES) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_CAMPUS_LIBRARY -> {
+                    if (currentRoute != Routes.CAMPUS_LIBRARY) {
+                        navController.navigate(Routes.CAMPUS_LIBRARY) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_CAMPUS_MESSAGES -> {
+                    if (currentRoute != Routes.CAMPUS_MESSAGES) {
+                        navController.navigate(Routes.CAMPUS_MESSAGES) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_CAMPUS_CARD -> {
+                    if (currentRoute != Routes.CAMPUS_CARD) {
+                        navController.navigate(Routes.CAMPUS_CARD) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
+                MainActivity.TAB_CAMPUS_NET -> {
+                    if (currentRoute != Routes.CAMPUS_NET) {
+                        navController.navigate(Routes.CAMPUS_NET) { launchSingleTop = true }
+                    }
+                    onConsumeDeepLink()
+                }
                 MainActivity.TAB_CAMPUS_QR -> {
                     if (currentRoute != Routes.CAMPUS_QR) {
                         navController.navigate(Routes.CAMPUS_QR) { launchSingleTop = true }
@@ -240,6 +275,8 @@ fun CucBellApp(
                 AppGraph.syncCoordinator.syncIfStale(context)
                 AppGraph.campusRepository.refreshOverviewIfStale()
                 AppGraph.academicRepository.refreshExamsIfStale()
+                // 建立公告/消息基线，并把考试与借阅提醒排到本地 WorkManager。
+                catchingNonCancellation { AppGraph.campusReminderScheduler.refreshAndNotify() }
             }
             onPauseOrDispose { job.cancel() }
         }

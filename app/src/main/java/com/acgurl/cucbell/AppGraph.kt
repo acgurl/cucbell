@@ -27,6 +27,8 @@ import com.acgurl.cucbell.net.PortalClient
 import com.acgurl.cucbell.net.SessionGuard
 import com.acgurl.cucbell.net.UpstreamHttp
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
+import com.acgurl.cucbell.reminder.CampusReminderScheduler
+import com.acgurl.cucbell.reminder.ReminderPersistence
 import com.acgurl.cucbell.reminder.SystemAlarmWriter
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
 import com.acgurl.cucbell.sync.AcademicRepository
@@ -109,6 +111,10 @@ object AppGraph {
     lateinit var syncCoordinator: SyncCoordinator
         private set
     lateinit var syncScheduler: SyncScheduler
+        private set
+    lateinit var reminderPersistence: ReminderPersistence
+        private set
+    lateinit var campusReminderScheduler: CampusReminderScheduler
         private set
     lateinit var updateClient: UpdateClient
         private set
@@ -218,6 +224,17 @@ object AppGraph {
             syncScheduler = SyncScheduler(
                 context = appContext,
                 settingsRepository = settingsRepository,
+            )
+            reminderPersistence = ReminderPersistence(appContext)
+            campusReminderScheduler = CampusReminderScheduler(
+                context = appContext,
+                settingsRepository = settingsRepository,
+                campusRepository = campusRepository,
+                academicRepository = academicRepository,
+                messageClient = messageClient,
+                opacClient = opacClient,
+                cookieStore = cookieStore,
+                persistence = reminderPersistence,
             )
             updateClient = UpdateClient(publicClient)
             updateDownloader = UpdateDownloader(publicClient)

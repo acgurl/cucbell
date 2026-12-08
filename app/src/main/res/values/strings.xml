@@ -8,6 +8,14 @@
     <string name="channel_todo_live_updates">待办实况提醒</string>
     <string name="channel_todo_live_updates_desc">以系统原生灵动岛/实况小窗弹出待办截止倒计时</string>
     <string name="channel_background_sync">同步后台</string>
+    <string name="channel_timetable">课表变更</string>
+    <string name="channel_timetable_desc">调课、停课、补课与新学期课表更新</string>
+    <string name="channel_exam">考试提醒</string>
+    <string name="channel_exam_desc">考前与考试当天提醒</string>
+    <string name="channel_library">图书馆提醒</string>
+    <string name="channel_library_desc">借阅到期与逾期提醒</string>
+    <string name="channel_campus">校园动态</string>
+    <string name="channel_campus_desc">校园公告、消息、校园卡与校园网提醒</string>
 
     <!-- 导航栏（5 项 ≤ 5） -->
     <string name="nav_home">首页</string>
@@ -81,6 +89,23 @@
 
     <!-- 设置页（M5） -->
     <string name="settings_title">设置</string>
+    <string name="settings_campus_reminders_title">校园提醒</string>
+    <string name="settings_timetable_change_title">课表变更提醒</string>
+    <string name="settings_timetable_change_subtitle">调课、停课、补课与新学期更新时通知</string>
+    <string name="settings_exam_reminder_title">考试提醒</string>
+    <string name="settings_exam_reminder_subtitle">考前 1 天与开考前 1 小时通知</string>
+    <string name="settings_library_reminder_title">借阅到期提醒</string>
+    <string name="settings_library_reminder_subtitle">到期前 3 天、前 1 天与当天通知</string>
+    <string name="settings_campus_notices_title">校园公告与消息</string>
+    <string name="settings_campus_notices_subtitle">公告、消息中心有新内容时通知</string>
+    <string name="settings_card_balance_title">校园卡低余额</string>
+    <string name="settings_card_balance_subtitle">余额低于 20 元时提醒，3 天内不重复</string>
+    <string name="settings_inet_traffic_title">校园网流量不足</string>
+    <string name="settings_inet_traffic_subtitle">剩余流量低于 10% 时提醒</string>
+    <string name="settings_quiet_hours_title">夜间免打扰</string>
+    <string name="settings_quiet_hours_subtitle">22:00–08:00 不推送校园动态与余额提醒</string>
+    <string name="settings_sync_wifi_only_title">仅 Wi-Fi 同步</string>
+    <string name="settings_sync_wifi_only_subtitle">后台同步仅在非计费网络下运行</string>
     <string name="settings_logout">退出登录</string>
     <string name="settings_privacy_title">隐私与数据说明</string>
 

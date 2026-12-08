@@ -26,6 +26,7 @@ import com.acgurl.cucbell.parsing.normalizeTermConfig
 import com.acgurl.cucbell.parsing.normalizeTermRow
 import com.acgurl.cucbell.parsing.normalizeTodos
 import com.acgurl.cucbell.reminder.AlarmLedgerManager
+import com.acgurl.cucbell.reminder.CampusReminderPlanner
 import com.acgurl.cucbell.reminder.TodoReminderScheduler
 import com.acgurl.cucbell.util.AppLog
 import com.acgurl.cucbell.util.catchingNonCancellation
@@ -61,6 +62,7 @@ class SyncCoordinator(
         val bkjwError: Throwable? = null,
         val lmsError: Throwable? = null,
         val termSwitched: Boolean = false,
+        val timetableChanged: Boolean = false,
         val pendingAlarms: Int = 0,
         val newlyPendingAlarms: Int = 0,
         val syncedAtMillis: Long = System.currentTimeMillis(),
@@ -95,6 +97,7 @@ class SyncCoordinator(
             var bkjwError: Throwable? = null
             var lmsError: Throwable? = null
             var termSwitched = false
+            var timetableChanged = false
 
             try {
                 // ---- 1. 教务同步（独立 try/catch，绝不阻塞畅课） ----
@@ -183,6 +186,13 @@ class SyncCoordinator(
                     val adjustmentEntities = TimetableIngestor.toAdjustmentEntities(termCode, adjustments)
                     val profileEntity = TimetableIngestor.toProfileEntity(studentProfile)
 
+                    val timetableFingerprint = CampusReminderPlanner.timetableFingerprint(eventEntities)
+                    val previousFingerprint = syncStateDao
+                        .get(SyncStateEntity.KEY_TIMETABLE_FINGERPRINT)?.value
+                        ?.takeIf { it.isNotBlank() }
+                    timetableChanged = previousFingerprint != null &&
+                        previousFingerprint != timetableFingerprint
+
                     database.replaceTimetableData(
                         termCode = termCode,
                         semester = semesterEntity,
@@ -197,6 +207,13 @@ class SyncCoordinator(
                     )
                     syncStateDao.upsert(
                         SyncStateEntity(SyncStateEntity.KEY_LAST_TERM_CODE, termCode, now),
+                    )
+                    syncStateDao.upsert(
+                        SyncStateEntity(
+                            SyncStateEntity.KEY_TIMETABLE_FINGERPRINT,
+                            timetableFingerprint,
+                            now,
+                        ),
                     )
                     syncStateDao.upsert(
                         SyncStateEntity(
@@ -265,6 +282,7 @@ class SyncCoordinator(
                     bkjwError = bkjwError,
                     lmsError = lmsError,
                     termSwitched = termSwitched,
+                    timetableChanged = timetableChanged,
                     pendingAlarms = summary.pendingCount,
                     newlyPendingAlarms = summary.newlyPendingCount,
                     syncedAtMillis = now,

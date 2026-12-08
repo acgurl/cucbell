@@ -37,6 +37,14 @@ data class AppSettings(
     val todoAlarmGrade: Boolean = false,
     val syncIntervalHours: Int = 6,
     val notificationsEnabled: Boolean = true,
+    val syncWifiOnly: Boolean = false,
+    val timetableChangeEnabled: Boolean = true,
+    val examRemindersEnabled: Boolean = true,
+    val libraryDueRemindersEnabled: Boolean = true,
+    val campusNoticesEnabled: Boolean = true,
+    val cardLowBalanceEnabled: Boolean = true,
+    val inetTrafficAlertEnabled: Boolean = true,
+    val quietHoursEnabled: Boolean = true,
     val dynamicColor: Boolean = true,
     val overlayAutoWrite: Boolean = false,
 )
@@ -93,6 +101,38 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_NOTIFICATIONS_ENABLED] = enabled }
     }
 
+    suspend fun setSyncWifiOnly(enabled: Boolean) {
+        dataStore.edit { it[KEY_SYNC_WIFI_ONLY] = enabled }
+    }
+
+    suspend fun setTimetableChangeEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_TIMETABLE_CHANGE_ENABLED] = enabled }
+    }
+
+    suspend fun setExamRemindersEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_EXAM_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setLibraryDueRemindersEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_LIBRARY_DUE_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setCampusNoticesEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_CAMPUS_NOTICES_ENABLED] = enabled }
+    }
+
+    suspend fun setCardLowBalanceEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_CARD_LOW_BALANCE_ENABLED] = enabled }
+    }
+
+    suspend fun setInetTrafficAlertEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_INET_TRAFFIC_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_QUIET_HOURS_ENABLED] = enabled }
+    }
+
     suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled }
     }
@@ -134,6 +174,14 @@ class SettingsRepository(context: Context) {
             todoAlarmGrade = this[KEY_TODO_ALARM_GRADE] ?: false,
             syncIntervalHours = this[KEY_SYNC_INTERVAL_HOURS]?.takeIf { it in listOf(3, 6, 12) } ?: 6,
             notificationsEnabled = this[KEY_NOTIFICATIONS_ENABLED] ?: true,
+            syncWifiOnly = this[KEY_SYNC_WIFI_ONLY] ?: false,
+            timetableChangeEnabled = this[KEY_TIMETABLE_CHANGE_ENABLED] ?: true,
+            examRemindersEnabled = this[KEY_EXAM_REMINDERS_ENABLED] ?: true,
+            libraryDueRemindersEnabled = this[KEY_LIBRARY_DUE_REMINDERS_ENABLED] ?: true,
+            campusNoticesEnabled = this[KEY_CAMPUS_NOTICES_ENABLED] ?: true,
+            cardLowBalanceEnabled = this[KEY_CARD_LOW_BALANCE_ENABLED] ?: true,
+            inetTrafficAlertEnabled = this[KEY_INET_TRAFFIC_ALERT_ENABLED] ?: true,
+            quietHoursEnabled = this[KEY_QUIET_HOURS_ENABLED] ?: true,
             dynamicColor = this[KEY_DYNAMIC_COLOR] ?: true,
             overlayAutoWrite = this[KEY_OVERLAY_AUTO_WRITE] ?: false,
         )
@@ -149,6 +197,14 @@ class SettingsRepository(context: Context) {
         private val KEY_TODO_ALARM_GRADE = booleanPreferencesKey("todo_alarm_grade")
         private val KEY_SYNC_INTERVAL_HOURS = intPreferencesKey("sync_interval_hours")
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        private val KEY_SYNC_WIFI_ONLY = booleanPreferencesKey("sync_wifi_only")
+        private val KEY_TIMETABLE_CHANGE_ENABLED = booleanPreferencesKey("timetable_change_enabled")
+        private val KEY_EXAM_REMINDERS_ENABLED = booleanPreferencesKey("exam_reminders_enabled")
+        private val KEY_LIBRARY_DUE_REMINDERS_ENABLED = booleanPreferencesKey("library_due_reminders_enabled")
+        private val KEY_CAMPUS_NOTICES_ENABLED = booleanPreferencesKey("campus_notices_enabled")
+        private val KEY_CARD_LOW_BALANCE_ENABLED = booleanPreferencesKey("card_low_balance_enabled")
+        private val KEY_INET_TRAFFIC_ALERT_ENABLED = booleanPreferencesKey("inet_traffic_alert_enabled")
+        private val KEY_QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val KEY_OVERLAY_AUTO_WRITE = booleanPreferencesKey("overlay_auto_write")
         private val KEY_TODO_REMINDER_FINGERPRINT = stringPreferencesKey("todo_reminder_fingerprint")

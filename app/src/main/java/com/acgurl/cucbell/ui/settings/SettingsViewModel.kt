@@ -252,6 +252,57 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setSyncWifiOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setSyncWifiOnly(enabled)
+            AppGraph.syncScheduler.ensureScheduled(forceUpdate = true)
+        }
+    }
+
+    fun setTimetableChangeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setTimetableChangeEnabled(enabled)
+        }
+    }
+
+    fun setExamRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setExamRemindersEnabled(enabled)
+            if (!enabled) AppGraph.campusReminderScheduler.cancelExamReminders()
+        }
+    }
+
+    fun setLibraryDueRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setLibraryDueRemindersEnabled(enabled)
+            if (!enabled) AppGraph.campusReminderScheduler.cancelLibraryReminders()
+        }
+    }
+
+    fun setCampusNoticesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setCampusNoticesEnabled(enabled)
+        }
+    }
+
+    fun setCardLowBalanceEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setCardLowBalanceEnabled(enabled)
+        }
+    }
+
+    fun setInetTrafficAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setInetTrafficAlertEnabled(enabled)
+        }
+    }
+
+    fun setQuietHoursEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setQuietHoursEnabled(enabled)
+        }
+    }
+
     fun toggleReminderOffset(hours: Int) {
         viewModelScope.launch {
             val current = AppGraph.settingsRepository.current().todoReminderOffsets.toMutableList()
@@ -311,6 +362,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching { AppGraph.alarmLedgerManager.dismissAllCuc(activityContext) }
             AppGraph.todoReminderScheduler.cancelAll()
+            AppGraph.campusReminderScheduler.cancelAll()
+            AppGraph.reminderPersistence.clear()
             AppGraph.syncScheduler.cancelPeriodic()
             AppGraph.bkjwClient.clearSessionCache()
             AppGraph.lmsClient.clearSessionCache()

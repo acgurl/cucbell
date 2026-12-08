@@ -22,9 +22,11 @@ class SyncScheduler(
     private val workManager = WorkManager.getInstance(context.applicationContext)
 
     suspend fun ensureScheduled(forceUpdate: Boolean = false) {
-        val intervalHours = settingsRepository.current().syncIntervalHours.toLong().coerceIn(3L, 12L)
+        val settings = settingsRepository.current()
+        val intervalHours = settings.syncIntervalHours.toLong().coerceIn(3L, 12L)
+        val networkType = if (settings.syncWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(networkType)
             .build()
         val request = PeriodicWorkRequestBuilder<SyncWorker>(intervalHours, TimeUnit.HOURS)
             .setConstraints(constraints)

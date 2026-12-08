@@ -51,11 +51,51 @@ class BellApplication : Application() {
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_TIMETABLE,
+                getString(R.string.channel_timetable),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.channel_timetable_desc)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_EXAM,
+                getString(R.string.channel_exam),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = getString(R.string.channel_exam_desc)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_LIBRARY,
+                getString(R.string.channel_library),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.channel_library_desc)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_CAMPUS,
+                getString(R.string.channel_campus),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.channel_campus_desc)
+            },
+        )
     }
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
         const val CHANNEL_TODO_LIVE_UPDATES = "todo_live_updates"
         const val CHANNEL_BACKGROUND_SYNC = "background_sync"
+        const val CHANNEL_TIMETABLE = "timetable_updates"
+        const val CHANNEL_EXAM = "exam_reminders"
+        const val CHANNEL_LIBRARY = "library_reminders"
+        const val CHANNEL_CAMPUS = "campus_updates"
     }
 }

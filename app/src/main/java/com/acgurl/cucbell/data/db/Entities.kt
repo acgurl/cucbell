@@ -166,5 +166,6 @@ data class SyncStateEntity(
         const val KEY_NEEDS_RENEW = "needs_renew"
         const val KEY_LAST_ERROR = "last_error"
         const val KEY_UNSCHEDULED_COURSES_JSON = "unscheduled_courses_json"
+        const val KEY_TIMETABLE_FINGERPRINT = "timetable_fingerprint"
     }
 }

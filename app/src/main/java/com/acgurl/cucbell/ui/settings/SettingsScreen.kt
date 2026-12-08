@@ -26,14 +26,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -410,10 +417,82 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 同步与外观
+            // 3. 校园提醒
+            item(key = "campus_reminder_section", contentType = "settings_group") {
+                Column(
+                    modifier = Modifier.bellEntrance(index = 2, key = "settings_campus_reminders"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BellSectionHeader(
+                        title = stringResource(R.string.settings_campus_reminders_title),
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                    )
+                    BellCard {
+                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                            SwitchSettingRow(
+                                icon = Icons.AutoMirrored.Filled.EventNote,
+                                title = stringResource(R.string.settings_timetable_change_title),
+                                subtitle = stringResource(R.string.settings_timetable_change_subtitle),
+                                checked = settings.timetableChangeEnabled,
+                                onCheckedChange = viewModel::setTimetableChangeEnabled,
+                            )
+                            SettingDivider()
+                            SwitchSettingRow(
+                                icon = Icons.Default.Alarm,
+                                title = stringResource(R.string.settings_exam_reminder_title),
+                                subtitle = stringResource(R.string.settings_exam_reminder_subtitle),
+                                checked = settings.examRemindersEnabled,
+                                onCheckedChange = viewModel::setExamRemindersEnabled,
+                            )
+                            SettingDivider()
+                            SwitchSettingRow(
+                                icon = Icons.AutoMirrored.Filled.MenuBook,
+                                title = stringResource(R.string.settings_library_reminder_title),
+                                subtitle = stringResource(R.string.settings_library_reminder_subtitle),
+                                checked = settings.libraryDueRemindersEnabled,
+                                onCheckedChange = viewModel::setLibraryDueRemindersEnabled,
+                            )
+                            SettingDivider()
+                            SwitchSettingRow(
+                                icon = Icons.Default.Campaign,
+                                title = stringResource(R.string.settings_campus_notices_title),
+                                subtitle = stringResource(R.string.settings_campus_notices_subtitle),
+                                checked = settings.campusNoticesEnabled,
+                                onCheckedChange = viewModel::setCampusNoticesEnabled,
+                            )
+                            SettingDivider()
+                            SwitchSettingRow(
+                                icon = Icons.Default.CreditCard,
+                                title = stringResource(R.string.settings_card_balance_title),
+                                subtitle = stringResource(R.string.settings_card_balance_subtitle),
+                                checked = settings.cardLowBalanceEnabled,
+                                onCheckedChange = viewModel::setCardLowBalanceEnabled,
+                            )
+                            SettingDivider()
+                            SwitchSettingRow(
+                                icon = Icons.Default.Wifi,
+                                title = stringResource(R.string.settings_inet_traffic_title),
+                                subtitle = stringResource(R.string.settings_inet_traffic_subtitle),
+                                checked = settings.inetTrafficAlertEnabled,
+                                onCheckedChange = viewModel::setInetTrafficAlertEnabled,
+                            )
+                            SettingDivider()
+                            SwitchSettingRow(
+                                icon = Icons.Default.Bedtime,
+                                title = stringResource(R.string.settings_quiet_hours_title),
+                                subtitle = stringResource(R.string.settings_quiet_hours_subtitle),
+                                checked = settings.quietHoursEnabled,
+                                onCheckedChange = viewModel::setQuietHoursEnabled,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. 同步与外观
             item(key = "sync_appearance_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 2, key = "settings_sync"),
+                    modifier = Modifier.bellEntrance(index = 3, key = "settings_sync"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(title = stringResource(R.string.ui_settings_031))
@@ -440,6 +519,16 @@ fun SettingsScreen(
                             SettingDivider()
 
                             SwitchSettingRow(
+                                icon = Icons.Default.Sync,
+                                title = stringResource(R.string.settings_sync_wifi_only_title),
+                                subtitle = stringResource(R.string.settings_sync_wifi_only_subtitle),
+                                checked = settings.syncWifiOnly,
+                                onCheckedChange = viewModel::setSyncWifiOnly,
+                            )
+
+                            SettingDivider()
+
+                            SwitchSettingRow(
                                 icon = Icons.Default.Palette,
                                 title = stringResource(R.string.ui_settings_034),
                                 subtitle = stringResource(R.string.ui_settings_035),
@@ -454,7 +543,7 @@ fun SettingsScreen(
             // 4. 隐私与关于
             item(key = "privacy_about_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 3, key = "settings_privacy"),
+                    modifier = Modifier.bellEntrance(index = 4, key = "settings_privacy"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(title = stringResource(R.string.ui_settings_036))
@@ -613,7 +702,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .bellEntrance(index = 4, key = "settings_logout"),
+                        .bellEntrance(index = 5, key = "settings_logout"),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,
