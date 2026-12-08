@@ -97,4 +97,26 @@ class WidgetCourseStateTest {
         assertFalse(focus.isCurrent)
         assertFalse(focus.isTomorrow)
     }
+
+    @Test
+    fun `resolve uses tomorrow when today has no class at all`() {
+        val tomorrowOnly = event(id = 2, date = "2026-12-09", startTime = "09:00", endTime = "10:00")
+
+        val focus = WidgetCourseState.resolve(
+            today = emptyList(),
+            tomorrow = listOf(tomorrowOnly),
+            nowMinutes = 8 * 60,
+        )
+
+        assertSame(tomorrowOnly, focus.event)
+        assertTrue(focus.isTomorrow)
+    }
+
+    @Test
+    fun `focus calculation ignores events with malformed times`() {
+        val malformed = event(id = 2, startTime = "bad", endTime = "also-bad")
+        val valid = event(id = 3, startTime = "10:00", endTime = "11:00")
+
+        assertSame(valid, WidgetCourseState.todayFocus(listOf(malformed, valid), 8 * 60))
+    }
 }

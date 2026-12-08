@@ -69,9 +69,6 @@ class CucBellWidgetProvider : AppWidgetProvider() {
             val tomorrowEvents = AppGraph.database.classEventDao()
                 .getInDateRange(Dates.format(tomorrow), Dates.format(tomorrow))
             val semester = AppGraph.database.semesterDao().getCurrent()
-            val week = semester?.termStart?.let { raw ->
-                Dates.parse(raw)?.let { Dates.weekNumberOf(today, it) }
-            }?.takeIf { it > 0 }
             val todos = AppGraph.database.todoDao().getAll()
             val activeTodos = todos.count { it.endAtEpoch == null || it.endAtEpoch > nowEpoch }
             val overdueTodos = todos.count { it.endAtEpoch != null && it.endAtEpoch <= nowEpoch }
@@ -95,11 +92,15 @@ class CucBellWidgetProvider : AppWidgetProvider() {
                 if (room != null) "$start–$end · $room" else "$start–$end"
             } ?: context.getString(R.string.widget_rest)
 
+            val displayDate = if (focus.isTomorrow) tomorrow else today
+            val displayWeek = semester?.termStart?.let { raw ->
+                Dates.parse(raw)?.let { Dates.weekNumberOf(displayDate, it) }
+            }?.takeIf { it > 0 }
             val weekday = context.resources.getStringArray(R.array.weekday_cn_full)
-                .getOrNull(today.dayOfWeek.value - 1).orEmpty()
+                .getOrNull(displayDate.dayOfWeek.value - 1).orEmpty()
             val weekText = buildString {
-                append("${today.monthValue}月${today.dayOfMonth}日 $weekday")
-                if (week != null) append(" · 第${week}周")
+                append("${displayDate.monthValue}月${displayDate.dayOfMonth}日 $weekday")
+                if (displayWeek != null) append(" · 第${displayWeek}周")
             }
             val todoText = if (overdueTodos > 0) {
                 context.getString(R.string.widget_todo_summary_overdue, activeTodos, overdueTodos)
