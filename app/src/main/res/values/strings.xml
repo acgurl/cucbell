@@ -179,6 +179,8 @@
     <string name="fallback_alarm_title">早八课程闹钟提醒</string>
     <string name="notify_renew_title">CUC 会话需要续期</string>
     <string name="notify_renew_body">点击打开轻传完成无感续期或重登</string>
+    <string name="notify_sync_failure_title">已连续 %1$d 次同步失败</string>
+    <string name="notify_sync_failure_body">请检查网络或会话状态；点击打开轻传查看同步详情</string>
     <string name="notify_pending_alarm_title">有 %1$d 条早八闹钟待创建</string>
     <string name="notify_pending_alarm_body">点击打开应用，确认后手动创建到系统时钟</string>
 

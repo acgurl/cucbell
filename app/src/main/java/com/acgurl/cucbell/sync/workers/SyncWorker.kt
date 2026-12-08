@@ -40,6 +40,13 @@ class SyncWorker(
 
         val report = AppGraph.syncCoordinator.fullSync(activityContext = null)
         val settings = AppGraph.settingsRepository.current()
+        val syncFailureCount = runCatching {
+            AppGraph.reminderPersistence.update { state ->
+                state.copy(
+                    syncFailureCount = if (report.hasNetworkError) state.syncFailureCount + 1 else 0,
+                )
+            }.syncFailureCount
+        }.getOrDefault(0)
 
         // 课表变更 / 新学期：由本地提醒调度器按免打扰时段投递。
         catchingNonCancellation { AppGraph.campusReminderScheduler.handleSyncReport(report) }
@@ -60,6 +67,17 @@ class SyncWorker(
                     id = NOTICE_ID_RENEW,
                     title = applicationContext.getString(R.string.notify_renew_title),
                     text = applicationContext.getString(R.string.notify_renew_body),
+                )
+            } else if (report.hasNetworkError &&
+                (syncFailureCount == 3 || (syncFailureCount > 3 && syncFailureCount % 12 == 0))
+            ) {
+                postBackgroundNotice(
+                    id = NOTICE_ID_SYNC_FAILURE,
+                    title = applicationContext.getString(
+                        R.string.notify_sync_failure_title,
+                        syncFailureCount,
+                    ),
+                    text = applicationContext.getString(R.string.notify_sync_failure_body),
                 )
             } else if (report.newlyPendingAlarms > 0) {
                 postBackgroundNotice(
@@ -106,5 +124,6 @@ class SyncWorker(
     companion object {
         private const val NOTICE_ID_RENEW = 4101
         private const val NOTICE_ID_PENDING_ALARM = 4102
+        private const val NOTICE_ID_SYNC_FAILURE = 4103
     }
 }

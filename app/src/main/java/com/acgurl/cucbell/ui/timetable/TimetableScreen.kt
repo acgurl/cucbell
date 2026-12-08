@@ -56,6 +56,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -127,6 +129,21 @@ fun TimetableScreen(
             value = LocalTime.now()
             delay(60_000L)
         }
+    }
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+
+    // 回到当前周时自动滚到当前节次附近（上方留一行），避免每次手动下滑。
+    LaunchedEffect(state.selectedWeek, state.periods) {
+        if (state.selectedWeek != state.currentWeek) return@LaunchedEffect
+        val nowMinutes = now.hour * 60 + now.minute
+        val currentPeriod = state.periods.firstOrNull { period ->
+            period.periodIndex in 1..12 &&
+                minutesOf(period.startTime)?.let { nowMinutes >= it } == true &&
+                minutesOf(period.endTime)?.let { nowMinutes < it } == true
+        } ?: return@LaunchedEffect
+        val target = SLOT_HEIGHT * (currentPeriod.periodIndex - 2).coerceAtLeast(0)
+        scrollState.animateScrollTo(with(density) { target.toPx().toInt() })
     }
 
     val termStartDate = remember(state.semester?.termStart) {
@@ -437,7 +454,7 @@ fun TimetableScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(scrollState),
                     ) {
                         Row(
                             modifier = Modifier

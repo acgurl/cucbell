@@ -29,6 +29,7 @@ data class ReminderState(
     val lastTrafficNotifyAt: Long = 0L,
     val lastNoticeNotifyAt: Long = 0L,
     val lastCampusCheckAt: Long = 0L,
+    val syncFailureCount: Int = 0,
     val postedReminderKeys: List<String> = emptyList(),
 )
 

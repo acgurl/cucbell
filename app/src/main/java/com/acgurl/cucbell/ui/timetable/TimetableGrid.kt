@@ -278,6 +278,6 @@ internal fun DayColumn(
     }
 }
 
-private fun minutesOf(time: String): Int? =
+internal fun minutesOf(time: String): Int? =
     runCatching { LocalTime.parse(time) }.getOrNull()?.let { it.hour * 60 + it.minute }
 
