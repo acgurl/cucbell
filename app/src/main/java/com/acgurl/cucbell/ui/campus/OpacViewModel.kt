@@ -46,6 +46,10 @@ class OpacViewModel(application: Application) : AndroidViewModel(application) {
         val borrowLoaded: Boolean = false,
         val borrow: OpacBorrowPage? = null,
         val borrowError: String? = null,
+        val historyLoading: Boolean = false,
+        val historyLoaded: Boolean = false,
+        val history: OpacBorrowPage? = null,
+        val historyError: String? = null,
         val verificationRequired: Boolean = false,
         val verificationMessage: String? = null,
         val statusMessage: String? = null,
@@ -62,6 +66,8 @@ class OpacViewModel(application: Application) : AndroidViewModel(application) {
         data class Detail(val recCtrlId: String, val title: String?) : Pending
 
         data object Borrow : Pending
+
+        data object History : Pending
     }
 
     private val client = AppGraph.opacClient
@@ -163,6 +169,41 @@ class OpacViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadHistory() {
+        if (_uiState.value.historyLoading) return
+        pending = Pending.History
+        _uiState.update { it.copy(historyLoading = true, historyError = null) }
+        viewModelScope.launch {
+            try {
+                val page = client.borrowHistory()
+                pending = null
+                _uiState.update {
+                    it.copy(
+                        historyLoading = false,
+                        historyLoaded = true,
+                        history = page,
+                        historyError = null,
+                    )
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _uiState.update { it.copy(historyLoading = false) }
+                if (error is UpstreamException.OpacVerificationRequired) {
+                    pending = Pending.History
+                    askForVerification(error)
+                } else {
+                    pending = null
+                    _uiState.update {
+                        it.copy(
+                            historyLoaded = true,
+                            historyError = errorMessage(error, R.string.ui_opac_033),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun onVerified() {
         val action = pending
         pending = null
@@ -172,6 +213,7 @@ class OpacViewModel(application: Application) : AndroidViewModel(application) {
             is Pending.Search -> performSearch(action)
             is Pending.Detail -> performDetail(action)
             is Pending.Borrow -> loadBorrow()
+            is Pending.History -> loadHistory()
             null -> Unit
         }
     }

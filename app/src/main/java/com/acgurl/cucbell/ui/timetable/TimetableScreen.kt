@@ -37,10 +37,12 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,10 +59,13 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -73,6 +78,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.widget.Toast
+import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.ClassEventEntity
 import com.acgurl.cucbell.data.db.PeriodEntity
@@ -86,7 +93,10 @@ import com.acgurl.cucbell.ui.components.bellEntrance
 import com.acgurl.cucbell.ui.components.tabular
 import com.acgurl.cucbell.ui.theme.courseBlockTone
 import com.acgurl.cucbell.util.Dates
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal val SLOT_HEIGHT: Dp = 56.dp
 internal val AXIS_WIDTH: Dp = 38.dp
@@ -108,6 +118,16 @@ fun TimetableScreen(
     var selectedEvent by remember { mutableStateOf<ClassEventEntity?>(null) }
     var showAdjustments by remember { mutableStateOf(false) }
     var showWeekPicker by remember { mutableStateOf(false) }
+    var exportingIcs by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 当前时间线每分钟刷新一次；只在当前周渲染。
+    val now by produceState(initialValue = LocalTime.now()) {
+        while (true) {
+            value = LocalTime.now()
+            delay(60_000L)
+        }
+    }
 
     val termStartDate = remember(state.semester?.termStart) {
         state.semester?.termStart?.let { Dates.parse(it) }
@@ -202,6 +222,51 @@ fun TimetableScreen(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                        }
+                    }
+                    IconButton(
+                        enabled = !exportingIcs,
+                        onClick = {
+                            state.semester?.let { semester ->
+                                exportingIcs = true
+                                scope.launch {
+                                    try {
+                                        val events = AppGraph.database.classEventDao()
+                                            .getAllForTerm(semester.xnxqdm)
+                                        if (events.isEmpty()) {
+                                            Toast.makeText(
+                                                context,
+                                                R.string.timetable_share_empty,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                            return@launch
+                                        }
+                                        val file = writeTimetableIcs(context, semester, events)
+                                        shareTimetableIcs(context, file)
+                                    } catch (error: Throwable) {
+                                        if (error is kotlinx.coroutines.CancellationException) throw error
+                                        Toast.makeText(
+                                            context,
+                                            R.string.timetable_share_failed,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } finally {
+                                        exportingIcs = false
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        if (exportingIcs) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = stringResource(R.string.timetable_share),
+                            )
                         }
                     }
                     IconButton(onClick = { showAdjustments = true }) {
@@ -392,6 +457,8 @@ fun TimetableScreen(
                                     maxPeriod = maxPeriod,
                                     dayEvents = dayEvents,
                                     isToday = isTodayCol,
+                                    periods = periods,
+                                    now = if (isCurrentWeek) now else null,
                                     onSelectEvent = { selectedEvent = it },
                                     dayOfWeek = day,
                                     selectedWeek = state.selectedWeek,

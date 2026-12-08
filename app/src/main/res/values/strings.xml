@@ -89,6 +89,18 @@
 
     <!-- 设置页（M5） -->
     <string name="settings_title">设置</string>
+    <string name="timetable_share">分享课表 (.ics)</string>
+    <string name="opac_history_title">借阅历史</string>
+    <string name="opac_history_subtitle">包括已归还的借阅记录</string>
+    <string name="opac_history_loading">正在拉取借阅历史…</string>
+    <string name="opac_history_empty">暂无借阅历史</string>
+    <string name="opac_history_count">共 %1$d 条记录</string>
+    <string name="opac_history_load">查看历史</string>
+    <string name="opac_history_refresh">刷新历史</string>
+    <string name="timetable_share_chooser">导入日历或分享课表</string>
+    <string name="timetable_share_subject">轻传课表</string>
+    <string name="timetable_share_empty">当前学期还没有可导出的课程</string>
+    <string name="timetable_share_failed">课表导出失败</string>
     <string name="settings_campus_reminders_title">校园提醒</string>
     <string name="settings_timetable_change_title">课表变更提醒</string>
     <string name="settings_timetable_change_subtitle">调课、停课、补课与新学期更新时通知</string>

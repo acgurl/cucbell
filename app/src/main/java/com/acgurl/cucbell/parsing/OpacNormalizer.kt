@@ -158,6 +158,16 @@ object OpacNormalizer {
         return OpacBorrowPage(page = page, totalPages = totalPages, total = total, items = items)
     }
 
+    /** 逾期优先，其次按应还日期从近到远；无日期排最后。 */
+    fun sortBorrowItems(items: List<OpacBorrowItem>): List<OpacBorrowItem> =
+        items.sortedWith(
+            compareByDescending<OpacBorrowItem> { it.overdue }
+                .thenBy { dueSortKey(it.dueDate) },
+        )
+
+    private fun dueSortKey(raw: String?): String =
+        raw?.trim()?.replace('/', '-')?.take(10)?.takeIf { it.isNotBlank() } ?: "9999-99-99"
+
     /** 汇文 WAF 人机检测页（无 Cookie 时返回 200 HTML）。 */
     fun isWafHtml(html: String?): Boolean {
         if (html.isNullOrBlank()) return false

@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.LocalTime
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.acgurl.cucbell.R
@@ -119,6 +120,8 @@ internal fun DayColumn(
     onSelectEvent: (ClassEventEntity) -> Unit,
     dayOfWeek: Int,
     selectedWeek: Int,
+    periods: List<PeriodEntity> = emptyList(),
+    now: LocalTime? = null,
     modifier: Modifier = Modifier,
 ) {
     val totalHeight = SLOT_HEIGHT * maxPeriod
@@ -126,6 +129,22 @@ internal fun DayColumn(
         MaterialTheme.colorScheme.primary.copy(alpha = 0.045f)
     } else {
         androidx.compose.ui.graphics.Color.Transparent
+    }
+    val nowLineY = if (isToday && now != null) {
+        val nowMinutes = now.hour * 60 + now.minute
+        periods.firstOrNull { period ->
+            period.periodIndex in 1..maxPeriod &&
+                minutesOf(period.startTime)?.let { nowMinutes >= it } == true &&
+                minutesOf(period.endTime)?.let { nowMinutes < it } == true
+        }?.let { period ->
+            val start = minutesOf(period.startTime) ?: return@let null
+            val end = minutesOf(period.endTime) ?: return@let null
+            val fraction = ((nowMinutes - start).toFloat() / (end - start).coerceAtLeast(1))
+                .coerceIn(0f, 1f)
+            SLOT_HEIGHT * (period.periodIndex - 1) + SLOT_HEIGHT * fraction
+        }
+    } else {
+        null
     }
     Box(
         modifier = modifier
@@ -238,6 +257,27 @@ internal fun DayColumn(
                 }
             }
         }
+
+        // 今日当前时间线：只在今天这一列覆盖一条细线，帮助快速定位「现在上到哪一节」。
+        nowLineY?.let { y ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = y)
+                    .height(2.dp)
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = (-3).dp, y = y - 3.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error),
+            )
+        }
     }
 }
+
+private fun minutesOf(time: String): Int? =
+    runCatching { LocalTime.parse(time) }.getOrNull()?.let { it.hour * 60 + it.minute }
 

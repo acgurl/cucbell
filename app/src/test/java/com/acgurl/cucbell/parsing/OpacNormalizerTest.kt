@@ -167,4 +167,19 @@ class OpacNormalizerTest {
         assertEquals("A & B < C", OpacNormalizer.cleanHtml("A &amp; B &lt; C"))
         assertEquals("中传", OpacNormalizer.cleanHtml("&#x4e2d;&#20256;"))
     }
+
+    @Test
+    fun `borrow items sort overdue first then nearest due date`() {
+        val items = listOf(
+            OpacBorrowItem(title = "无日期"),
+            OpacBorrowItem(title = "晚到期", dueDate = "2026-12-20"),
+            OpacBorrowItem(title = "早到期", dueDate = "2026/12/10"),
+            OpacBorrowItem(title = "已逾期", dueDate = "2026-12-01", overdue = true),
+        )
+        val sorted = OpacNormalizer.sortBorrowItems(items)
+        assertEquals(
+            listOf("已逾期", "早到期", "晚到期", "无日期"),
+            sorted.map { it.title },
+        )
+    }
 }

@@ -153,7 +153,32 @@ class OpacClient(
         return OpacNormalizer.parseBorrowTrend(obj)
     }
 
-    suspend fun borrowInfo(pageNo: Int = 1, pageSize: Int = 10): OpacBorrowPage {
+    suspend fun borrowInfo(pageNo: Int = 1, pageSize: Int = 10): OpacBorrowPage =
+        borrowPage(
+            path = "/reader-borrowinfo.json",
+            refererPath = "/reader-borrowinfo.html",
+            label = "我的借阅",
+            pageNo = pageNo,
+            pageSize = pageSize,
+        )
+
+    /** 借阅历史（`/reader-history.json`，只读）。 */
+    suspend fun borrowHistory(pageNo: Int = 1, pageSize: Int = 10): OpacBorrowPage =
+        borrowPage(
+            path = "/reader-history.json",
+            refererPath = "/reader-history.html",
+            label = "借阅历史",
+            pageNo = pageNo,
+            pageSize = pageSize,
+        )
+
+    private suspend fun borrowPage(
+        path: String,
+        refererPath: String,
+        label: String,
+        pageNo: Int,
+        pageSize: Int,
+    ): OpacBorrowPage {
         val safePage = pageNo.coerceAtLeast(1)
         val safeSize = pageSize.coerceIn(1, 20)
         ensureReaderLogin()
@@ -162,15 +187,15 @@ class OpacClient(
             .add("pageSize", safeSize.toString())
             .build()
         val request = Request.Builder()
-            .url("$origin/reader-borrowinfo.json")
+            .url("$origin$path")
             .post(form)
             .header("Accept", "application/json, text/plain, */*")
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             .header("X-Requested-With", "XMLHttpRequest")
-            .header("Referer", "$origin/reader-borrowinfo.html")
+            .header("Referer", "$origin$refererPath")
             .build()
         val obj = try {
-            readJson(request, "我的借阅")
+            readJson(request, label)
         } catch (error: UpstreamException.OpacVerificationRequired) {
             readerVerified = false
             throw error

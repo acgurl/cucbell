@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -54,6 +55,7 @@ import com.acgurl.cucbell.parsing.OpacBookDetail
 import com.acgurl.cucbell.parsing.OpacBookSummary
 import com.acgurl.cucbell.parsing.OpacBorrowTrendPoint
 import com.acgurl.cucbell.parsing.OpacBorrowItem
+import com.acgurl.cucbell.parsing.OpacNormalizer
 import com.acgurl.cucbell.parsing.OpacHolding
 import com.acgurl.cucbell.ui.components.BellCard
 import com.acgurl.cucbell.ui.components.BellEmptyState
@@ -75,6 +77,7 @@ internal fun LazyListScope.opacItems(
     onSearch: () -> Unit,
     onLoadMore: () -> Unit,
     onLoadBorrow: () -> Unit,
+    onLoadHistory: () -> Unit,
     onOpenDetail: (String, String?) -> Unit,
     onClearStatus: () -> Unit,
 ) {
@@ -100,6 +103,13 @@ internal fun LazyListScope.opacItems(
         OpacBorrowCard(
             state = state,
             onLoadBorrow = onLoadBorrow,
+        )
+    }
+
+    item(key = "opac_history") {
+        OpacHistoryCard(
+            state = state,
+            onLoadHistory = onLoadHistory,
         )
     }
 
@@ -365,7 +375,102 @@ private fun OpacBorrowCard(
                 }
             }
 
-            val items = state.borrow?.items.orEmpty()
+            val items = OpacNormalizer.sortBorrowItems(state.borrow?.items.orEmpty())
+            if (items.isNotEmpty()) {
+                items.forEachIndexed { index, item ->
+                    OpacBorrowRow(item)
+                    if (index < items.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpacHistoryCard(
+    state: OpacViewModel.OpacUiState,
+    onLoadHistory: () -> Unit,
+) {
+    BellCard {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.History,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.opac_history_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = when {
+                            state.historyLoading -> stringResource(R.string.opac_history_loading)
+                            state.historyLoaded && state.history?.items?.isEmpty() == true ->
+                                stringResource(R.string.opac_history_empty)
+                            state.historyLoaded -> stringResource(
+                                R.string.opac_history_count,
+                                state.history?.total ?: 0,
+                            )
+                            else -> stringResource(R.string.opac_history_subtitle)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.historyLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else if (!state.historyLoaded) {
+                    OutlinedButton(
+                        onClick = onLoadHistory,
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                    ) {
+                        Text(stringResource(R.string.opac_history_load))
+                    }
+                } else {
+                    TextButton(onClick = onLoadHistory) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.opac_history_refresh))
+                    }
+                }
+            }
+
+            state.historyError?.let { error ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+
+            val items = state.history?.items.orEmpty()
             if (items.isNotEmpty()) {
                 items.forEachIndexed { index, item ->
                     OpacBorrowRow(item)

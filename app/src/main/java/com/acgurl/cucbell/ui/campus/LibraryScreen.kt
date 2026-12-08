@@ -248,6 +248,7 @@ fun LibraryScreen(
                         onSearch = opacViewModel::submitSearch,
                         onLoadMore = opacViewModel::loadMore,
                         onLoadBorrow = opacViewModel::loadBorrow,
+                        onLoadHistory = opacViewModel::loadHistory,
                         onOpenDetail = opacViewModel::openDetail,
                         onClearStatus = opacViewModel::clearStatusMessage,
                     )
