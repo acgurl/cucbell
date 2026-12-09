@@ -459,6 +459,21 @@ internal fun LibraryOverviewHeroCard(overview: LibraryOverview?) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                 )
             } else {
+                if (overview.seatAreas.isNotEmpty()) {
+                    // 分区域余座比总量更有用：先看哪层还有座，再决定去不去
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        overview.seatAreas.take(6).forEach { area ->
+                            BellPill(
+                                text = stringResource(R.string.ui_library_072, area.freeSeats, area.name),
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
                 overview.occupancy?.let { occ ->
                     if (overview.occupancyEstimatedFromSeats) {
                         RatioProgressBlock(

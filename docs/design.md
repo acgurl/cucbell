@@ -487,7 +487,8 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - 考试与借阅：`CampusReminderPlanner` 计算时点，`CampusReminderWorker` 由 WorkManager 单次任务投递；考试前一天 20:00 与开考前 1h，借阅到期前 3/1/0 天 09:00；去重 key 存 `ReminderState.postedReminderKeys`。
 - 校园卡/校园网：余额 <20 元、剩余流量 <10% 时提醒，分别 3/7 天冷却；22:00–08:00 免打扰。
 - 所有提醒均为系统通知，不写系统时钟；设置页分渠道逐项开关，支持仅 Wi-Fi 同步。
-- 课表 ICS：`TimetableIcs` 把整学期 `ClassEventEntity` 转 UTC `.ics`，经 FileProvider 分享；周课表今日列绘制当前时间线。
+- 课表 ICS：`TimetableIcs` 把整学期 `ClassEventEntity`（含已缓存考试）转 UTC `.ics`，经 FileProvider 分享；周课表今日列绘制当前时间线，左右滑动（横向超过 64dp）切换教学周。
+- 图书馆余座：座位页顶卡除总量外列出分区域余座（`LibrarySeatArea`，按余座降序，最多 6 条），数据来自同一次 `findRoomDuration` 请求，由 `parseSeatAreas` 解析；分区域与总量口径同时写入 `LibraryOverview`。
 - 桌面小组件：`CucBellWidgetProvider` 用 RemoteViews 展示今日/下一节与待办计数，点击深链课表/待办；今日课程结束后自动切换显示明日第一节课程。
 - 同步可观测性：连续 3 次网络型同步失败在 `background_sync` 静默渠道提醒一次（之后每 12 次一次），成功即清零；会话失效仍走原有续期横幅。
 - 周课表回到当前周时自动滚动到当前节次附近；今日列另有每分钟刷新的时间线。
@@ -659,6 +660,7 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - **提醒规划**：`CampusReminderPlanner` 覆盖夜间边界、汇文多种日期格式、借阅 3/1/0 天、考试前一天/开考前 1h、课表指纹稳定性；
 - **导出与成绩**：`TimetableIcs` 覆盖 UTC 时间换算、调课标记、非法时间跳过与 RFC 5545 转义；借阅排序覆盖逾期优先；挂科统计覆盖明确未通过与低于 60 分。
 - **成绩预估**：`LmsScoreCalculator` 覆盖剩余权重、所需平均分已达标为负、全部出分时无剩余项、无效权重与当前分数缺失；
+- **分区余座**：`LibraryNormalizer.parseSeatAreas` 覆盖楼层/区域名、余座排序、余座超出总量时的钳制、字段缺失跳过与空列表；
 - **提醒自检**：`ReminderDeliveryLog` 覆盖有界留存、中位/最长/迟到统计与提前触发不计负值；`UpcomingReminderPlanner` 覆盖排程窗口、各开关与过期/超窗口过滤；`ReminderHealth` 覆盖六类问题的触发条件；免打扰时段覆盖默认、跨零点、同日与空时段；考试并入 ICS 覆盖缺结束时间占位、缺开始时间跳过与排序；诊断日志覆盖脱敏、落盘、轮转与崩溃记录读取；`DiagnosticsReport` 覆盖二次脱敏。
 
 ### 11.2 Robolectric

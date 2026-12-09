@@ -25,11 +25,27 @@ data class LibraryRatio(
 }
 
 @Serializable
+data class LibrarySeatArea(
+    val name: String,
+    val floor: String? = null,
+    val freeSeats: Int,
+    val totalSeats: Int,
+    val hasPower: Boolean = false,
+    val hasWindow: Boolean = false,
+) {
+    val ratio: LibraryRatio?
+        get() = LibraryRatio(current = (totalSeats - freeSeats).coerceAtLeast(0), total = totalSeats)
+            .takeIf { totalSeats > 0 }
+}
+
+@Serializable
 data class LibraryOverview(
     val occupancy: LibraryRatio? = null,
     val seats: LibraryRatio? = null,
     val avgTemperature: String? = null,
     val occupancyEstimatedFromSeats: Boolean = false,
+    /** 各楼层 / 区域的实时余座；空列表表示上游没给分区域数据。 */
+    val seatAreas: List<LibrarySeatArea> = emptyList(),
 )
 
 @Serializable
@@ -510,6 +526,27 @@ object LibraryNormalizer {
             lockedSeats = lockedSeats,
             usedSeats = usedSeats,
         )
+    }
+
+    /** 逐区域解析 `findRoomDuration` 返回的余座：楼层、区域名、空闲数、电源与靠窗标记。 */
+    fun parseSeatAreas(dataObj: JsonObject?): List<LibrarySeatArea> {
+        val pageList = dataObj?.get("pageList") as? JsonArray ?: return emptyList()
+        return pageList.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val name = obj["name"].primitiveTextOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val total = obj["seatTotal"].primitiveIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            // 余座字段缺失时整行跳过：默认成 0 会把这个区域误报成「已满」
+            val free = (obj["seatFree"].primitiveIntOrNull() ?: return@mapNotNull null).coerceAtLeast(0)
+            LibrarySeatArea(
+                name = name,
+                floor = obj["floorName"].primitiveTextOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+                freeSeats = free.coerceAtMost(total),
+                totalSeats = total,
+                hasPower = obj["seatPower"].primitiveIntOrNull() == 1,
+                hasWindow = obj["seatWindows"].primitiveIntOrNull() == 1,
+            )
+        }.sortedByDescending { it.freeSeats }
     }
 
     fun parseDatabases(dataArray: JsonArray?): List<LibraryDatabase> {

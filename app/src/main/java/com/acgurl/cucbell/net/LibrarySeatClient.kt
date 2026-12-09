@@ -1,6 +1,7 @@
 package com.acgurl.cucbell.net
 
 import com.acgurl.cucbell.parsing.LibraryNormalizer
+import com.acgurl.cucbell.parsing.LibrarySeatArea
 import com.acgurl.cucbell.parsing.LibrarySeatRecords
 import com.acgurl.cucbell.parsing.LibrarySeatSummary
 import kotlinx.coroutines.CancellationException
@@ -86,8 +87,14 @@ class LibrarySeatClient(
         metaCache = null
     }
 
-    /** 查询当天（或系统开放首日）全馆座位区域的实时占用汇总。 */
-    suspend fun todaySeatSummary(): LibrarySeatSummary? {
+    /** 一次请求拿到的全馆座位快照：汇总口径用于首页估算在馆人数，分区域口径用于座位页。 */
+    data class SeatSnapshot(
+        val summary: LibrarySeatSummary,
+        val areas: List<LibrarySeatArea>,
+    )
+
+    /** 查询当天（或系统开放首日）全馆座位区域的实时占用汇总与分区域余座。 */
+    suspend fun todaySeatSnapshot(): SeatSnapshot? {
         val todayStr = LocalDate.now().toString()
         val meta = getOrFetchMeta(todayStr) ?: return null
         val targetDate = meta.dates.firstOrNull { it == todayStr } ?: meta.dates.first()
@@ -111,8 +118,15 @@ class LibrarySeatClient(
             body = body,
             label = "实时空座查询",
         )
-        return LibraryNormalizer.parseSeatAreasSummary(data)
+        val summary = LibraryNormalizer.parseSeatAreasSummary(data) ?: return null
+        return SeatSnapshot(
+            summary = summary,
+            areas = LibraryNormalizer.parseSeatAreas(data),
+        )
     }
+
+    /** 只要总量口径时的便捷入口（协议测试沿用）；内部仍走同一次查询。 */
+    suspend fun todaySeatSummary(): LibrarySeatSummary? = todaySeatSnapshot()?.summary
 
     private suspend fun getOrFetchMeta(todayStr: String): SeatMetaCache? {
         metaCache?.takeIf { it.localDate == todayStr }?.let { return it }

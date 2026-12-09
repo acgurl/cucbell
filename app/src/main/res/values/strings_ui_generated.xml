@@ -532,6 +532,7 @@
     <string name="ui_library_069">空间余量未知</string>
     <string name="ui_library_070">黑名单记录（共 %1$s 条）</string>
     <string name="ui_library_071">未命名空间</string>
+    <string name="ui_library_072">余 %1$s · %2$s</string>
 
     <!-- opac -->
     <string name="ui_opac_001">馆藏</string>
@@ -702,7 +703,7 @@
     <string name="ui_timetable_004">%1$s月</string>
     <string name="ui_timetable_005">本周有\u0020%1$s\u0020场考试 · 查看考场与座位</string>
     <string name="ui_timetable_006">本周暂无排课</string>
-    <string name="ui_timetable_007">可点击顶部周次切换其他教学周</string>
+    <string name="ui_timetable_007">可点击顶部周次或左右滑动切换教学周</string>
     <string name="ui_timetable_008">未排时间课程</string>
     <string name="ui_timetable_009">%1$s\u0020学时</string>
 

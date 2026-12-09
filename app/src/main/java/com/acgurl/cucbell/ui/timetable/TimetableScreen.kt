@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -456,7 +458,29 @@ fun TimetableScreen(
                     state.weekEvents.groupBy { it.weekday }
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // 左右滑动切周：与纵向滚动共用同一个手势区，横向超过 64dp 才翻页
+                        .pointerInput(state.selectedWeek, state.totalWeeks) {
+                            var dragTotal = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragTotal = 0f },
+                                onDragEnd = {
+                                    val threshold = 64.dp.toPx()
+                                    when {
+                                        dragTotal <= -threshold -> viewModel.nextWeek()
+                                        dragTotal >= threshold -> viewModel.previousWeek()
+                                    }
+                                    dragTotal = 0f
+                                },
+                                onDragCancel = { dragTotal = 0f },
+                            ) { change, dragAmount ->
+                                dragTotal += dragAmount
+                                change.consume()
+                            }
+                        },
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()

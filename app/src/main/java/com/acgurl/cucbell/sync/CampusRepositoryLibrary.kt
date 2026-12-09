@@ -80,14 +80,16 @@ internal suspend fun CampusRepository.refreshLibraryOverviewInternal(): LibraryO
         librarySeatClient != null &&
         cookieStore.hasSsoToken()
     ) {
-        val seatRatio = runCatching { librarySeatClient?.todaySeatSummary()?.toRatio() }
+        val seatSnapshot = runCatching { librarySeatClient?.todaySeatSnapshot() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull()
+        val seatRatio = seatSnapshot?.summary?.toRatio()
         if (seatRatio != null) {
             baseOverview.copy(
                 occupancy = seatRatio,
                 seats = seatRatio,
                 occupancyEstimatedFromSeats = true,
+                seatAreas = seatSnapshot.areas,
             )
         } else {
             baseOverview
