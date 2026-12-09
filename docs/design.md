@@ -67,13 +67,14 @@
 - 畅课待办同步与分级通知提醒；
 - 设置页（早八阈值、提前量、提醒档位、同步频率等）。
 
-**范围外（明确不做，v1.0）**：
+**范围外（明确不做）**：
 
-- API 账密直连登录与静默续期（二期可选项，见决策 D3 与附录 A 二期清单）；
-- 考试安排、成绩、图书馆、校园卡、邮箱、消息中心（上游有接口但不在 v1 范围）；
+- 对上游系统的任何写操作（仅只读调用）；必须写学校系统的操作一律带登录会话打开官方网页，由用户在学校页面完成；
 - 自建响铃页 / 前台响铃服务 / 精确闹钟权限（`SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM`）——明确不使用；
-- 桌面 Widget、iOS、鸿蒙原生（非安卓）；
-- 对上游系统的任何写操作（仅只读调用）。
+- 校内邮箱（上游接口已整理，尚未接入）、访客邀请、iOS、鸿蒙原生（非安卓）。
+
+> v1.18.0 / v1.19.0 起，考试安排、成绩与 GPA、图书馆、校园卡、消息中心与桌面小组件均已实现，
+> 不再属于范围外；`范围外` 清单只保留真正不做的部分。
 
 ### 1.4 关键决策记录（ADR 摘要）
 
@@ -499,6 +500,17 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - 不写系统时钟闹钟；不受 22:00–08:00 校园免打扰约束，否则早八课的 07:50 提醒会被吞掉。设置页可单独开关并调整提前量。
 - Worker 到点回查 Room：课程已删除、时间已过或提醒已关闭时不发；课表变更/学期切换后走同一重排。
 
+### 6.9 提醒与自检（v1.18.0）
+
+通知类提醒（课前实况、待办、考试、借阅、课表变更）全部是 WorkManager 延时任务，不持有精确闹钟权限，到点时刻可能被 Doze 或厂商省电策略推迟；而且系统拦掉后台任务时只会「不执行」，不会报错。v1.18.0 补上可观测性，原则是**先看得见，再决定要不要调整触发方式**：
+
+- **投递样本**：各调度器给任务写入 `planned_at`，Worker 到点时把「种类 / 计划时刻 / 实际时刻」记入 `ReminderState.reminderDeliveries`（最多保留 40 条，不记提醒正文）；记录失败不影响投递。`ReminderDeliveryLog.summarize` 给出中位、最长延迟与迟到（>2 分钟）次数。
+- **提醒链路自检**：`ReminderHealth`（纯函数）把「提醒为什么可能收不到」拆成通知权限、应用内总开关、实况通知授权、电池限制、后台同步陈旧（超过「同步间隔 × 2 + 30 分钟」没有后台成功记录）与尚未观察到后台同步六项，每项带一个跳转动作。电池与厂商后台设置页由 `BackgroundAccess` 打开：只跳转系统/厂商自己的页面（按品牌逐个尝试候选，全部失败退回应用详情页），**不申请 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`**，是否放开限制由用户决定。
+- **即将提醒**：`UpcomingReminderPlanner` 用与真实排程相同的规划器重算未来 7 天的通知类提醒（课前提醒只列未来 `CourseReminderScheduler.WINDOW_DAYS` 天，与实际排程一致），只读展示，不注册任务。
+- **诊断包**：`DiagnosticsLog` 把 `AppLog` 的 info/warn/error 落到应用私有目录的有上限文件（256KB，超限保留最新一半），并接管未捕获异常（保留最近 3 次崩溃，再交还原处理者）。`DiagnosticsReport` 组装版本、设备、设置、同步状态、提醒统计、日志尾部与崩溃记录，`DiagnosticsSanitizer` 抹掉会话凭据与长数字串；只通过系统分享面板导出，不含任何上报通道。
+- **入口**：设置页「提醒与自检」、首页「后台同步长时间未运行」横幅。
+- **小组件刷新**：课程开始/结束的 Worker 顺带调用 `CucBellWidgetProvider.refreshAll`，「正在上课 / 下一节」不再等系统 30 分钟定时。
+
 ---
 
 ## 7. 数据层设计
@@ -537,9 +549,12 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | `exam_reminders_enabled` | `true` | 考前 1 天 / 1 小时通知 |
 | `library_due_reminders_enabled` | `true` | 借阅到期前 3/1/0 天通知 |
 | `campus_notices_enabled` | `true` | 公告与消息新增通知 |
-| `card_low_balance_enabled` | `true` | 校园卡低余额提醒（阈值 20 元） |
-| `inet_traffic_alert_enabled` | `true` | 校园网流量不足提醒（阈值 10%） |
-| `quiet_hours_enabled` | `true` | 22:00–08:00 校园动态免打扰 |
+| `card_low_balance_enabled` | `true` | 校园卡低余额提醒（阈值见下一项，默认 20 元） |
+| `card_low_balance_yuan` | `20` | 低余额提醒阈值（5–200 元） |
+| `inet_traffic_alert_enabled` | `true` | 校园网流量不足提醒（阈值见下一项，默认 10%） |
+| `inet_traffic_alert_percent` | `10` | 流量不足阈值（5–50%） |
+| `quiet_hours_enabled` | `true` | 校园动态免打扰（时段见下两项，默认 22:00–08:00） |
+| `quiet_hours_start` / `quiet_hours_end` | `22` / `8` | 免打扰起止整点；两者相同表示时段为空 |
 | `dynamic_color` | `true` | M3 动态取色 |
 
 ---
@@ -552,6 +567,8 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 
 | 页面 | 内容要点 |
 |---|---|
+| ReminderCenter | 提醒链路自检（权限 / 实况 / 电池 / 后台陈旧，见 §6.9）、投递准时率、未来 7 天即将提醒、闹钟台账入口与诊断导出；顶栏可重新自检与立即同步 |
+| CampusWeb | 通用应用内 WebView：注入统一认证会话后打开学校官方页面（座位、空间、教室借用等写操作入口，见 §6.9 与 §9.2） |
 | BrandSplash | 品牌启动浮层（叠在导航内容之上）：第一帧与系统启动画面逐像素重合（品牌蓝底 + 整窗正中 288dp 的 logo），随后三枚笔尖旋转充当进度指示、标题淡入；判定完成后减速停稳，目标页在浮层下完成首帧，再交叉淡出 |
 | LoginScreen | 内嵌 WebView + 进度条 + 「建议勾选记住我」提示 + 会话过期横幅态 |
 | HomeScreen | 下一节课卡、明早闹钟状态卡（闹钟时刻 + 台账数 + 待写入横幅）、待办摘要卡、上次同步时间 + 立即同步 |
@@ -599,7 +616,9 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | `com.android.alarm.permission.SET_ALARM` | normal（自动授予） | 用户手动写入/清理系统时钟闹钟 |
 | `REQUEST_INSTALL_PACKAGES` | special（用户授权） | 应用内更新安装 APK |
 
-**明确不申请**：`SYSTEM_ALERT_WINDOW`（已移除，后台不自动写闹钟）、`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`、`RECEIVE_BOOT_COMPLETED`（系统闹钟与 WorkManager 自带重启恢复）、前台服务、电池优化豁免。
+**明确不申请**：`SYSTEM_ALERT_WINDOW`（已移除，后台不自动写闹钟）、`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（只跳转系统设置页，不弹授权框）、`RECEIVE_BOOT_COMPLETED`（系统闹钟与 WorkManager 自带重启恢复）、前台服务、电池优化豁免。
+
+**包可见性（`<queries>`）**：探测系统时钟的三条 intent；以及一组厂商系统管理器的包名（小米、荣耀、华为、vivo/iQOO、OPPO/realme、一加、三星），仅用于解析其「自启动 / 后台高耗电」设置页是否仍然存在，见 §6.9。
 
 ### 9.2 隐私声明（设置页内呈现）
 
@@ -639,6 +658,8 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - **协议分支测试**：MockWebServer 回放 403 三连（壳页→getAppConfig→changeAppRole）、401/`loginURL`、登录 HTML、`code != 0` 序列，验证 BkjwClient/LmsClient 判定与引擎 `bkjw.js`/`lms.js` 一致；
 - **提醒规划**：`CampusReminderPlanner` 覆盖夜间边界、汇文多种日期格式、借阅 3/1/0 天、考试前一天/开考前 1h、课表指纹稳定性；
 - **导出与成绩**：`TimetableIcs` 覆盖 UTC 时间换算、调课标记、非法时间跳过与 RFC 5545 转义；借阅排序覆盖逾期优先；挂科统计覆盖明确未通过与低于 60 分。
+- **成绩预估**：`LmsScoreCalculator` 覆盖剩余权重、所需平均分已达标为负、全部出分时无剩余项、无效权重与当前分数缺失；
+- **提醒自检**：`ReminderDeliveryLog` 覆盖有界留存、中位/最长/迟到统计与提前触发不计负值；`UpcomingReminderPlanner` 覆盖排程窗口、各开关与过期/超窗口过滤；`ReminderHealth` 覆盖六类问题的触发条件；免打扰时段覆盖默认、跨零点、同日与空时段；考试并入 ICS 覆盖缺结束时间占位、缺开始时间跳过与排序；诊断日志覆盖脱敏、落盘、轮转与崩溃记录读取；`DiagnosticsReport` 覆盖二次脱敏。
 
 ### 11.2 Robolectric
 

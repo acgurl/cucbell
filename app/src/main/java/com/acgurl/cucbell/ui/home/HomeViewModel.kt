@@ -16,6 +16,8 @@ import com.acgurl.cucbell.data.db.TodoEntity
 import com.acgurl.cucbell.net.UpstreamException
 import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.parsing.TodoUpload
+import com.acgurl.cucbell.reminder.ReminderHealth
+import com.acgurl.cucbell.reminder.ReminderHealthInput
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
 import com.acgurl.cucbell.sync.AcademicRepository
 import com.acgurl.cucbell.sync.CampusRepository
@@ -24,6 +26,8 @@ import com.acgurl.cucbell.ui.todos.openExternalUrl
 import com.acgurl.cucbell.util.Dates
 import com.acgurl.cucbell.util.catchingNonCancellation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -76,10 +80,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val hasSavedInetCredentials: Boolean = false,
         val academicSnapshot: AcademicRepository.AcademicSnapshot = AcademicRepository.AcademicSnapshot(),
         val upcomingExams: List<ExamItem> = emptyList(),
+        /** 后台同步已多少小时没有成功运行；为空表示后台运行正常（或尚未观察到异常）。 */
+        val backgroundStaleHours: Int? = null,
     )
 
     private val syncingState = MutableStateFlow(false)
     private val statusMessageState = MutableStateFlow<String?>(null)
+    private val backgroundStaleState = MutableStateFlow<Int?>(null)
     private val selectedTodoIdState = MutableStateFlow<Long?>(null)
     private val selectedTodoFallback = MutableStateFlow<TodoEntity?>(null)
     private val detailLoadState = MutableStateFlow<TodoDetailLoadState>(TodoDetailLoadState.Loading)
@@ -91,6 +98,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val fallback: TodoEntity?,
         val loadState: TodoDetailLoadState,
         val openingUploadId: Long?,
+        val backgroundStaleHours: Int?,
     )
 
     private val detailFlow = combine(
@@ -98,8 +106,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         selectedTodoFallback,
         detailLoadState,
         openingUploadIdState,
-    ) { selectedId, fallback, loadState, openingUploadId ->
-        DetailSnapshot(selectedId, fallback, loadState, openingUploadId)
+        backgroundStaleState,
+    ) { selectedId, fallback, loadState, openingUploadId, backgroundStaleHours ->
+        DetailSnapshot(selectedId, fallback, loadState, openingUploadId, backgroundStaleHours)
     }
 
     private val db = AppGraph.database
@@ -252,12 +261,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             hasSavedInetCredentials = meta.hasSavedInetCredentials,
             academicSnapshot = academicSnap,
             upcomingExams = upcomingExams,
+            backgroundStaleHours = detail.backgroundStaleHours,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
     )
+
+    init {
+        refreshBackgroundHealth()
+    }
+
+    /**
+     * 后台同步是否长时间没跑。系统拦掉后台任务时不会报错，只会「不执行」，
+     * 现有的连续失败计数对此无感，只能靠上次后台成功同步的时刻看出来。
+     */
+    fun refreshBackgroundHealth() {
+        viewModelScope.launch {
+            val state = AppGraph.reminderPersistence.load()
+            val settings = AppGraph.settingsRepository.current()
+            val loggedIn = withContext(Dispatchers.IO) {
+                AppGraph.cookieStore.ensureLoaded()
+                AppGraph.cookieStore.hasSsoToken()
+            }
+            val now = System.currentTimeMillis()
+            val input = ReminderHealthInput(
+                loggedIn = loggedIn,
+                notificationsEnabled = settings.notificationsEnabled,
+                notificationGranted = true,
+                liveUpdateSupported = false,
+                liveUpdateAllowed = false,
+                batteryUnrestricted = true,
+                syncIntervalHours = settings.syncIntervalHours,
+                lastBackgroundSyncAt = state.lastBackgroundSyncAt,
+            )
+            backgroundStaleState.value = if (ReminderHealth.backgroundStale(input, now)) {
+                (((now - state.lastBackgroundSyncAt) / 3_600_000L).coerceAtLeast(1L)).toInt()
+            } else {
+                null
+            }
+        }
+    }
 
     fun refresh(activityContext: Context?) {
         if (syncingState.value) return

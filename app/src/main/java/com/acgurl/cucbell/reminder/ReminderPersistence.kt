@@ -31,6 +31,13 @@ data class ReminderState(
     val lastCampusCheckAt: Long = 0L,
     val syncFailureCount: Int = 0,
     val postedReminderKeys: List<String> = emptyList(),
+    /** 最近的提醒投递样本（计划时刻 / 实际时刻），用于统计延迟，见 [ReminderDeliveryLog]。 */
+    val reminderDeliveries: List<ReminderDelivery> = emptyList(),
+    /**
+     * 最近一次由后台周期任务（SyncWorker，而非回前台或手动刷新）成功同步的时刻。
+     * 系统拦掉后台任务时不会报错，只会「不执行」，所以要靠这个时刻判断后台是否真的在跑。
+     */
+    val lastBackgroundSyncAt: Long = 0L,
 )
 
 private val Context.reminderDataStore: DataStore<Preferences> by preferencesDataStore(name = "cucbell_reminders")

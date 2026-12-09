@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,7 @@ import com.acgurl.cucbell.ui.components.tabular
 fun ClassroomsScreen(
     onBack: () -> Unit,
     onNeedsRenew: () -> Unit,
+    onOpenWeb: (url: String, title: String) -> Unit = { _, _ -> },
     viewModel: ClassroomsViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,6 +72,8 @@ fun ClassroomsScreen(
             listState.scrollToItem(0)
         }
     }
+    // 预约页标题要在点击回调外取到资源，回调里不能调用 stringResource
+    val reserveTitle = stringResource(R.string.campus_classroom_reserve_title)
 
     Scaffold(
         topBar = {
@@ -81,6 +85,14 @@ fun ClassroomsScreen(
                 ).joinToString(" · ").ifBlank { null },
                 onBack = onBack,
                 actions = {
+                    // 教室借用必须在学校页面提交，这里只带着登录会话打开发起页
+                    TextButton(
+                        onClick = {
+                            onOpenWeb(CampusLinks.CLASSROOM_RESERVE, reserveTitle)
+                        },
+                    ) {
+                        Text(stringResource(R.string.campus_open_classroom_reserve))
+                    }
                     BellRefreshAction(
                         refreshing = state.loading,
                         contentDescription = stringResource(R.string.ui_classrooms_001),

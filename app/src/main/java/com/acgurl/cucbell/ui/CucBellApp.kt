@@ -96,6 +96,7 @@ import com.acgurl.cucbell.ui.campus.ActivityScreen
 import com.acgurl.cucbell.ui.campus.ActivityWebScreen
 import com.acgurl.cucbell.ui.campus.CampusQrScreen
 import com.acgurl.cucbell.ui.campus.CampusScreen
+import com.acgurl.cucbell.ui.campus.CampusWebScreen
 import com.acgurl.cucbell.ui.campus.CardScreen
 import com.acgurl.cucbell.ui.campus.ClassroomsScreen
 import com.acgurl.cucbell.ui.campus.CoursesScreen
@@ -108,6 +109,7 @@ import com.acgurl.cucbell.ui.campus.NoticesScreen
 import com.acgurl.cucbell.ui.home.HomeScreen
 import com.acgurl.cucbell.ui.ledger.LedgerScreen
 import com.acgurl.cucbell.ui.login.LoginScreen
+import com.acgurl.cucbell.ui.reminders.ReminderCenterScreen
 import com.acgurl.cucbell.ui.settings.SettingsScreen
 import com.acgurl.cucbell.ui.splash.BrandSplash
 import com.acgurl.cucbell.sync.refreshOverviewIfStale
@@ -130,6 +132,7 @@ object Routes {
     const val CAMPUS = "campus"
     const val SETTINGS = "settings"
     const val LEDGER = "ledger"
+    const val REMINDER_CENTER = "reminder_center"
     const val CAMPUS_QR = "campus_qr"
     const val CAMPUS_CARD = "campus_card"
     const val CAMPUS_NET = "campus_net"
@@ -143,8 +146,13 @@ object Routes {
     const val CAMPUS_MESSAGES = "campus_messages"
     const val CAMPUS_ACTIVITY = "campus_activity"
     const val CAMPUS_ACTIVITY_WEB = "campus_activity_web/{activityId}"
+    const val CAMPUS_WEB = "campus_web/{encodedUrl}/{encodedTitle}"
 
     fun activityWeb(activityId: Long): String = "campus_activity_web/$activityId"
+
+    /** 通用校园网页：URL 与标题先 Uri 编码，避免路径与 query 里的斜杠、问号被当成导航分隔符。 */
+    fun campusWeb(url: String, title: String): String =
+        "campus_web/${android.net.Uri.encode(url)}/${android.net.Uri.encode(title)}"
 }
 
 private data class BottomTab(
@@ -342,6 +350,9 @@ fun CucBellApp(
                     onOpenAcademic = { navController.navigate(Routes.CAMPUS_ACADEMIC) { launchSingleTop = true } },
                     onOpenLibrary = { navController.navigate(Routes.CAMPUS_LIBRARY) { launchSingleTop = true } },
                     onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) { launchSingleTop = true } },
+                    onOpenReminderCenter = {
+                        navController.navigate(Routes.REMINDER_CENTER) { launchSingleTop = true }
+                    },
                     onNeedsRenew = navigateToLogin,
                 )
             }
@@ -388,12 +399,18 @@ fun CucBellApp(
             detail(Routes.CAMPUS_LIBRARY) {
                 LibraryScreen(
                     onBack = { navController.popBackStack() },
+                    onOpenWeb = { url, title ->
+                        navController.navigate(Routes.campusWeb(url, title)) { launchSingleTop = true }
+                    },
                 )
             }
             detail(Routes.CAMPUS_CLASSROOMS) {
                 ClassroomsScreen(
                     onBack = { navController.popBackStack() },
                     onNeedsRenew = navigateToLogin,
+                    onOpenWeb = { url, title ->
+                        navController.navigate(Routes.campusWeb(url, title)) { launchSingleTop = true }
+                    },
                 )
             }
             detail(Routes.CAMPUS_MESSAGES) {
@@ -424,6 +441,19 @@ fun CucBellApp(
             ) { entry ->
                 ActivityWebScreen(
                     activityId = entry.arguments?.getLong("activityId") ?: 0L,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            detail(
+                route = Routes.CAMPUS_WEB,
+                arguments = listOf(
+                    navArgument("encodedUrl") { type = NavType.StringType },
+                    navArgument("encodedTitle") { type = NavType.StringType },
+                ),
+            ) { entry ->
+                CampusWebScreen(
+                    url = android.net.Uri.decode(entry.arguments?.getString("encodedUrl").orEmpty()),
+                    title = android.net.Uri.decode(entry.arguments?.getString("encodedTitle").orEmpty()),
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -463,6 +493,15 @@ fun CucBellApp(
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onLoggedOut = navigateToLogin,
+                    onOpenReminderCenter = {
+                        navController.navigate(Routes.REMINDER_CENTER) { launchSingleTop = true }
+                    },
+                )
+            }
+            detail(Routes.REMINDER_CENTER) {
+                ReminderCenterScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenLedger = { navController.navigate(Routes.LEDGER) { launchSingleTop = true } },
                 )
             }
             detail(Routes.LEDGER) {

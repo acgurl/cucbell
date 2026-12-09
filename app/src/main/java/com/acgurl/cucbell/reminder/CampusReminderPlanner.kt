@@ -25,10 +25,32 @@ object CampusReminderPlanner {
         val body: String,
     )
 
-    /** 夜间免打扰：22:00–08:00（Asia/Shanghai）。 */
-    fun isQuietHour(nowEpochMillis: Long, zone: ZoneId = CUC_ZONE): Boolean {
-        val hour = Instant.ofEpochMilli(nowEpochMillis).atZone(zone).hour
-        return hour >= 22 || hour < 8
+    const val DEFAULT_QUIET_START_HOUR = 22
+    const val DEFAULT_QUIET_END_HOUR = 8
+
+    /** 夜间免打扰：默认 22:00–08:00（Asia/Shanghai）。 */
+    fun isQuietHour(nowEpochMillis: Long, zone: ZoneId = CUC_ZONE): Boolean =
+        isQuietHour(nowEpochMillis, DEFAULT_QUIET_START_HOUR, DEFAULT_QUIET_END_HOUR, zone)
+
+    /** 自定义免打扰时段（整点），与设置页的「夜间免打扰」起止时间一致。 */
+    fun isQuietHour(
+        nowEpochMillis: Long,
+        startHour: Int,
+        endHour: Int,
+        zone: ZoneId = CUC_ZONE,
+    ): Boolean = isQuietHourOfDay(Instant.ofEpochMilli(nowEpochMillis).atZone(zone).hour, startHour, endHour)
+
+    /**
+     * 整点判定的纯逻辑：起止相同视为空时段；起点大于终点表示跨零点（如 22 → 8）；
+     * 含起点、不含终点。
+     */
+    internal fun isQuietHourOfDay(hour: Int, startHour: Int, endHour: Int): Boolean {
+        if (startHour == endHour) return false
+        return if (startHour > endHour) {
+            hour >= startHour || hour < endHour
+        } else {
+            hour >= startHour && hour < endHour
+        }
     }
 
     /** 支持 `2026-12-15`、`2026/12/15`、`2026-12-15 10:20:30` 等汇文日期格式。 */

@@ -106,6 +106,7 @@ class TodoReminderScheduler(
             val input = Data.Builder()
                 .putLong(TodoReminderWorker.KEY_TODO_ID, plan.todoId)
                 .putInt(TodoReminderWorker.KEY_OFFSET_HOURS, plan.offsetHours)
+                .putLong(ReminderDeliveryLog.PLANNED_AT_KEY, nowEpoch + plan.delayMillis)
                 .build()
             val request = OneTimeWorkRequestBuilder<TodoReminderWorker>()
                 .setInitialDelay(plan.delayMillis, TimeUnit.MILLISECONDS)

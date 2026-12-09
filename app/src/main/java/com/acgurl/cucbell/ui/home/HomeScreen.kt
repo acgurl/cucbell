@@ -111,6 +111,7 @@ fun HomeScreen(
     onOpenAcademic: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenClassrooms: () -> Unit = {},
+    onOpenReminderCenter: () -> Unit = {},
     onNeedsRenew: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(),
@@ -208,6 +209,17 @@ fun HomeScreen(
                             actionLabel = stringResource(R.string.home_renew_action),
                             isError = true,
                             onAction = onNeedsRenew,
+                        )
+                    }
+                }
+
+                state.backgroundStaleHours?.let { staleHours ->
+                    item(key = "background_stale_banner", contentType = "banner") {
+                        BannerCard(
+                            message = stringResource(R.string.home_background_stale_banner, staleHours),
+                            actionLabel = stringResource(R.string.home_background_stale_action),
+                            isError = false,
+                            onAction = onOpenReminderCenter,
                         )
                     }
                 }
@@ -548,6 +560,30 @@ internal fun HeroClassCard(
                         },
                         style = MaterialTheme.typography.titleLarge,
                     )
+                }
+
+                // 考试周没有课时，先把最近一场考试顶上来，别让首页只显示「好好休息」
+                val nearestExam = state.upcomingExams.firstOrNull()
+                if (nearestExam != null && state.todayEvents.isEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = listOfNotNull(
+                                stringResource(R.string.ui_home_053, nearestExam.courseName),
+                                nearestExam.date?.takeLast(5),
+                                nearestExam.startTime,
+                                nearestExam.room?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                 }
 
                 val tomorrow = state.tomorrowFirstClass

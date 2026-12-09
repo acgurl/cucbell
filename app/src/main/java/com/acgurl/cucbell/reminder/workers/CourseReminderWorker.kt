@@ -7,6 +7,9 @@ import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.reminder.CourseLiveNotificationFormatter
 import com.acgurl.cucbell.reminder.CourseLiveNotificationManager
 import com.acgurl.cucbell.reminder.CourseReminderStage
+import com.acgurl.cucbell.reminder.ReminderDeliveryLog
+import com.acgurl.cucbell.reminder.recordDelivery
+import com.acgurl.cucbell.widget.CucBellWidgetProvider
 
 /**
  * 课程实况提醒 WorkManager Worker。
@@ -43,8 +46,15 @@ class CourseReminderWorker(
         val endAt = CourseLiveNotificationFormatter.endEpoch(event)
         if (startAt == null || endAt == null || endAt <= now) {
             CourseLiveNotificationManager.cancel(applicationContext, eventId)
+            CucBellWidgetProvider.refreshAll(applicationContext)
             return Result.success()
         }
+
+        // 记下计划时刻与实际到点时刻的差，供「提醒与自检」统计延迟
+        AppGraph.reminderPersistence.recordDelivery(
+            ReminderDeliveryLog.KIND_COURSE,
+            inputData.getLong(ReminderDeliveryLog.PLANNED_AT_KEY, 0L),
+        )
 
         when (stage) {
             CourseReminderStage.LEAD -> {
@@ -65,6 +75,11 @@ class CourseReminderWorker(
             CourseReminderStage.END -> {
                 CourseLiveNotificationManager.cancel(applicationContext, eventId)
             }
+        }
+        // 上课 / 下课正是小组件在「正在上课」与「下一节」之间切换的时刻，顺带刷新，
+        // 不用等系统 30 分钟一次的定时更新
+        if (stage != CourseReminderStage.LEAD) {
+            CucBellWidgetProvider.refreshAll(applicationContext)
         }
         return Result.success()
     }

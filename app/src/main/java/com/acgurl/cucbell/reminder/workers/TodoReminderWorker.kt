@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.acgurl.cucbell.AppGraph
+import com.acgurl.cucbell.reminder.ReminderDeliveryLog
 import com.acgurl.cucbell.reminder.TodoLiveNotificationManager
+import com.acgurl.cucbell.reminder.recordDelivery
 
 /**
  * 待办提醒 WorkManager Worker（设计 §6.6）：
@@ -29,6 +31,10 @@ class TodoReminderWorker(
         val endEpoch = todo.endAtEpoch ?: return Result.success()
         if (endEpoch <= now) return Result.success()
 
+        AppGraph.reminderPersistence.recordDelivery(
+            ReminderDeliveryLog.KIND_TODO,
+            inputData.getLong(ReminderDeliveryLog.PLANNED_AT_KEY, 0L),
+        )
         TodoLiveNotificationManager.postTodoReminder(
             context = applicationContext,
             todo = todo,

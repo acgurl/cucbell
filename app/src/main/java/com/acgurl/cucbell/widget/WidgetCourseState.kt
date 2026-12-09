@@ -1,6 +1,7 @@
 package com.acgurl.cucbell.widget
 
 import com.acgurl.cucbell.data.db.ClassEventEntity
+import com.acgurl.cucbell.parsing.ExamItem
 import java.time.LocalTime
 
 /**
@@ -70,4 +71,14 @@ object WidgetCourseState {
             isTomorrow = tomorrowFirst != null,
         )
     }
+
+    /**
+     * 没有可聚焦的课程时（今天没课，或今天的课都上完了），取最近一场还没开始的考试，
+     * 让考试周的小组件显示「最近考试」而不是一直停在「好好休息」。
+     * 没有明确开考时间的考试不参与，避免小组件上出现编造的时刻。
+     */
+    fun nearestExam(exams: List<ExamItem>, nowEpoch: Long): ExamItem? =
+        exams
+            .filter { (it.startAtEpoch ?: return@filter false) > nowEpoch }
+            .minByOrNull { it.startAtEpoch ?: Long.MAX_VALUE }
 }

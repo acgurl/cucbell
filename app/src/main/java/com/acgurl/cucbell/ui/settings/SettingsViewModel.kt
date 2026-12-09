@@ -296,15 +296,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setCardLowBalanceYuan(yuan: Int) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setCardLowBalanceYuan(yuan)
+        }
+    }
+
     fun setInetTrafficAlertEnabled(enabled: Boolean) {
         viewModelScope.launch {
             AppGraph.settingsRepository.setInetTrafficAlertEnabled(enabled)
         }
     }
 
+    fun setInetTrafficAlertPercent(percent: Int) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setInetTrafficAlertPercent(percent)
+        }
+    }
+
     fun setQuietHoursEnabled(enabled: Boolean) {
         viewModelScope.launch {
             AppGraph.settingsRepository.setQuietHoursEnabled(enabled)
+        }
+    }
+
+    fun setQuietHours(startHour: Int, endHour: Int) {
+        viewModelScope.launch {
+            AppGraph.settingsRepository.setQuietHours(startHour, endHour)
         }
     }
 

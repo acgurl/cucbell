@@ -2,6 +2,7 @@ package com.acgurl.cucbell.util
 
 import com.acgurl.cucbell.data.db.ClassEventEntity
 import com.acgurl.cucbell.data.db.SemesterEntity
+import com.acgurl.cucbell.parsing.ExamItem
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -23,7 +24,14 @@ object TimetableIcs {
     private val STAMP_FORMAT: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
-    fun build(semester: SemesterEntity?, events: List<ClassEventEntity>): String {
+    /** 考试缺结束时间时的占位时长。 */
+    private const val DEFAULT_EXAM_SECONDS = 2L * 60L * 60L
+
+    fun build(
+        semester: SemesterEntity?,
+        events: List<ClassEventEntity>,
+        exams: List<ExamItem> = emptyList(),
+    ): String {
         val now = STAMP_FORMAT.format(Instant.now())
         val calendarName = semester?.name?.takeIf { it.isNotBlank() } ?: semester?.xnxqdm ?: "课表"
         val lines = mutableListOf(
@@ -50,6 +58,33 @@ object TimetableIcs {
                     lines += "LOCATION:${escape(it)}"
                 }
                 lines += "DESCRIPTION:${escape(eventDescription(event))}"
+                lines += "END:VEVENT"
+            }
+        // 考试接在课程后面：导入日历后，考场和座位号与课程在同一张表里
+        exams
+            .mapNotNull { exam -> exam.startAtEpoch?.let { Instant.ofEpochMilli(it) to exam } }
+            .sortedBy { (start, _) -> start }
+            .forEach { (start, exam) ->
+                // 上游没给考试时长时按 2 小时占位，至少保证日历里是一段可见的块
+                val end = exam.endAtEpoch
+                    ?.let { Instant.ofEpochMilli(it) }
+                    ?.takeIf { it.isAfter(start) }
+                    ?: start.plusSeconds(DEFAULT_EXAM_SECONDS)
+                lines += "BEGIN:VEVENT"
+                lines += "UID:${escape("exam-${exam.id}@cucbell")}"
+                lines += "DTSTAMP:$now"
+                lines += "DTSTART:${UTC_FORMAT.format(start)}"
+                lines += "DTEND:${UTC_FORMAT.format(end)}"
+                lines += "SUMMARY:${escape("考试：${exam.courseName}")}"
+                exam.room?.takeIf { it.isNotBlank() }?.let {
+                    lines += "LOCATION:${escape(it)}"
+                }
+                val description = listOfNotNull(
+                    exam.seatNumber?.takeIf { it.isNotBlank() }?.let { "座位 $it" },
+                    exam.examType?.takeIf { it.isNotBlank() },
+                    "由轻传（CUC Lite）导出",
+                ).joinToString(" · ")
+                lines += "DESCRIPTION:${escape(description)}"
                 lines += "END:VEVENT"
             }
         lines += "END:VCALENDAR"

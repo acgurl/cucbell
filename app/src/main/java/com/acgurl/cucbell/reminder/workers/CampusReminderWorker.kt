@@ -14,6 +14,8 @@ import com.acgurl.cucbell.AppGraph
 import com.acgurl.cucbell.BellApplication
 import com.acgurl.cucbell.MainActivity
 import com.acgurl.cucbell.R
+import com.acgurl.cucbell.reminder.ReminderDeliveryLog
+import com.acgurl.cucbell.reminder.recordDelivery
 import com.acgurl.cucbell.util.AppLog
 
 /**
@@ -54,6 +56,15 @@ class CampusReminderWorker(
         }
         val dedup = inputData.getString(KEY_DEDUP)?.takeIf { it.isNotBlank() }
         val notificationId = (dedup ?: "$title|$body").hashCode() and 0x7fffffff
+        val deliveryKind = when (kind) {
+            KIND_EXAM -> ReminderDeliveryLog.KIND_EXAM
+            KIND_LIBRARY -> ReminderDeliveryLog.KIND_LIBRARY
+            else -> ReminderDeliveryLog.KIND_TIMETABLE
+        }
+        AppGraph.reminderPersistence.recordDelivery(
+            deliveryKind,
+            inputData.getLong(ReminderDeliveryLog.PLANNED_AT_KEY, 0L),
+        )
         if (postNotification(title, body, channel, tab, notificationId)) {
             dedup?.let { key ->
                 AppGraph.reminderPersistence.update { state ->

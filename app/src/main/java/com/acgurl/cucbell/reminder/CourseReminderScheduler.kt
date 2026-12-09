@@ -74,6 +74,7 @@ class CourseReminderScheduler(
                     Data.Builder()
                         .putLong(CourseReminderWorker.KEY_EVENT_ID, task.eventId)
                         .putString(CourseReminderWorker.KEY_STAGE, task.stage.wireValue)
+                        .putLong(ReminderDeliveryLog.PLANNED_AT_KEY, task.triggerAtEpoch)
                         .build(),
                 )
                 .addTag(TAG_COURSE)

@@ -97,6 +97,10 @@ private val WINDOW_OPTIONS = listOf(7, 14)
 private val REMINDER_OFFSET_OPTIONS = listOf(48, 24, 12, 1)
 private val SYNC_INTERVAL_OPTIONS = listOf(3, 6, 12)
 private val COURSE_LEAD_OPTIONS = listOf(5, 10, 15, 20, 30)
+private val LOW_BALANCE_OPTIONS = listOf(10, 20, 30, 50)
+private val TRAFFIC_PERCENT_OPTIONS = listOf(5, 10, 20, 30)
+private val QUIET_START_OPTIONS = listOf(20, 21, 22, 23, 0)
+private val QUIET_END_OPTIONS = listOf(6, 7, 8, 9, 10)
 
 /**
  * 设置页（视觉层级重构版）：
@@ -106,6 +110,7 @@ private val COURSE_LEAD_OPTIONS = listOf(5, 10, 15, 20, 30)
 @Composable
 fun SettingsScreen(
     onLoggedOut: () -> Unit,
+    onOpenReminderCenter: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(),
 ) {
@@ -502,10 +507,53 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. 校园提醒
+            // 4. 提醒与自检入口：即将提醒、准时率、后台限制与诊断导出
+            item(key = "reminder_center_entry", contentType = "settings_entry") {
+                BellCard(
+                    onClick = onOpenReminderCenter,
+                    modifier = Modifier.bellEntrance(index = 3, key = "settings_reminder_center"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.reminder_center_entry_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = stringResource(R.string.reminder_center_entry_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.reminder_center_title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // 5. 校园提醒
             item(key = "campus_reminder_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 3, key = "settings_campus_reminders"),
+                    modifier = Modifier.bellEntrance(index = 4, key = "settings_campus_reminders"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(
@@ -549,35 +597,127 @@ fun SettingsScreen(
                             SwitchSettingRow(
                                 icon = Icons.Default.CreditCard,
                                 title = stringResource(R.string.settings_card_balance_title),
-                                subtitle = stringResource(R.string.settings_card_balance_subtitle),
+                                subtitle = stringResource(
+                                    R.string.settings_card_balance_subtitle,
+                                    settings.cardLowBalanceYuan,
+                                ),
                                 checked = settings.cardLowBalanceEnabled,
                                 onCheckedChange = viewModel::setCardLowBalanceEnabled,
                             )
+                            if (settings.cardLowBalanceEnabled) {
+                                SettingDivider()
+                                ChipSelectorSetting(
+                                    title = stringResource(R.string.settings_card_threshold_title),
+                                    summary = stringResource(
+                                        R.string.settings_card_threshold_summary,
+                                        settings.cardLowBalanceYuan,
+                                    ),
+                                ) {
+                                    for (yuan in LOW_BALANCE_OPTIONS) {
+                                        FilterChip(
+                                            selected = settings.cardLowBalanceYuan == yuan,
+                                            onClick = { viewModel.setCardLowBalanceYuan(yuan) },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.settings_card_threshold_option,
+                                                        yuan,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                             SettingDivider()
                             SwitchSettingRow(
                                 icon = Icons.Default.Wifi,
                                 title = stringResource(R.string.settings_inet_traffic_title),
-                                subtitle = stringResource(R.string.settings_inet_traffic_subtitle),
+                                subtitle = stringResource(
+                                    R.string.settings_inet_traffic_subtitle,
+                                    settings.inetTrafficAlertPercent,
+                                ),
                                 checked = settings.inetTrafficAlertEnabled,
                                 onCheckedChange = viewModel::setInetTrafficAlertEnabled,
                             )
+                            if (settings.inetTrafficAlertEnabled) {
+                                SettingDivider()
+                                ChipSelectorSetting(
+                                    title = stringResource(R.string.settings_inet_threshold_title),
+                                    summary = stringResource(
+                                        R.string.settings_inet_threshold_summary,
+                                        settings.inetTrafficAlertPercent,
+                                    ),
+                                ) {
+                                    for (percent in TRAFFIC_PERCENT_OPTIONS) {
+                                        FilterChip(
+                                            selected = settings.inetTrafficAlertPercent == percent,
+                                            onClick = { viewModel.setInetTrafficAlertPercent(percent) },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.settings_inet_threshold_option,
+                                                        percent,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                             SettingDivider()
                             SwitchSettingRow(
                                 icon = Icons.Default.Bedtime,
                                 title = stringResource(R.string.settings_quiet_hours_title),
-                                subtitle = stringResource(R.string.settings_quiet_hours_subtitle),
+                                subtitle = stringResource(
+                                    R.string.settings_quiet_hours_subtitle,
+                                    settings.quietHoursStart,
+                                    settings.quietHoursEnd,
+                                ),
                                 checked = settings.quietHoursEnabled,
                                 onCheckedChange = viewModel::setQuietHoursEnabled,
                             )
+                            if (settings.quietHoursEnabled) {
+                                SettingDivider()
+                                ChipSelectorSetting(
+                                    title = stringResource(R.string.settings_quiet_range_title),
+                                    summary = stringResource(
+                                        R.string.settings_quiet_range_summary,
+                                        settings.quietHoursStart,
+                                        settings.quietHoursEnd,
+                                    ),
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        QuietHourChips(
+                                            label = stringResource(R.string.settings_quiet_start_label),
+                                            options = QUIET_START_OPTIONS,
+                                            selected = settings.quietHoursStart,
+                                            onSelect = { hour ->
+                                                viewModel.setQuietHours(hour, settings.quietHoursEnd)
+                                            },
+                                        )
+                                        QuietHourChips(
+                                            label = stringResource(R.string.settings_quiet_end_label),
+                                            options = QUIET_END_OPTIONS,
+                                            selected = settings.quietHoursEnd,
+                                            onSelect = { hour ->
+                                                viewModel.setQuietHours(settings.quietHoursStart, hour)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 5. 同步与外观
+            // 6. 同步与外观
             item(key = "sync_appearance_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 4, key = "settings_sync"),
+                    modifier = Modifier.bellEntrance(index = 5, key = "settings_sync"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(title = stringResource(R.string.ui_settings_031))
@@ -625,10 +765,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. 隐私与关于
+            // 7. 隐私与关于
             item(key = "privacy_about_section", contentType = "settings_group") {
                 Column(
-                    modifier = Modifier.bellEntrance(index = 5, key = "settings_privacy"),
+                    modifier = Modifier.bellEntrance(index = 6, key = "settings_privacy"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BellSectionHeader(title = stringResource(R.string.ui_settings_036))
@@ -787,7 +927,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .bellEntrance(index = 6, key = "settings_logout"),
+                        .bellEntrance(index = 7, key = "settings_logout"),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -1059,6 +1199,46 @@ private fun formatByteSize(bytes: Long): String = when {
     bytes >= 1_000L ->
         String.format(Locale.US, "%.0f KB", bytes / 1_000.0)
     else -> "$bytes B"
+}
+
+/**
+ * 免打扰起止各一行候选：前面一个小标签（开始 / 结束），后面是整点候选。
+ */
+@Composable
+private fun QuietHourChips(
+    label: String,
+    options: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(32.dp),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (hour in options) {
+                FilterChip(
+                    selected = selected == hour,
+                    onClick = { onSelect(hour) },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.settings_quiet_hour_option, hour),
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                        )
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

@@ -3,6 +3,8 @@ package com.acgurl.cucbell.ui.campus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +43,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +60,7 @@ import com.acgurl.cucbell.parsing.LmsBulletin
 import com.acgurl.cucbell.parsing.LmsCourse
 import com.acgurl.cucbell.parsing.LmsCourseDetail
 import com.acgurl.cucbell.parsing.LmsModule
+import com.acgurl.cucbell.parsing.LmsScoreCalculator
 import com.acgurl.cucbell.parsing.LmsScoreGroup
 import com.acgurl.cucbell.parsing.LmsScoreItem
 import com.acgurl.cucbell.parsing.formatCompletionRate
@@ -445,7 +451,91 @@ private fun CourseScoresTab(detail: LmsCourseDetail) {
     detail.scoreGroups.forEach { group ->
         ScoreGroupCard(group = group)
     }
+
+    // 平铺成绩项缺失时用分组里的项估算；两者都没有就整张预估卡不出现
+    val forecastItems = detail.scoreItems.ifEmpty { detail.scoreGroups.flatMap { it.items } }
+    ScoreForecastCard(items = forecastItems, currentScore = score?.totalScore)
 }
+
+/**
+ * 成绩预估卡：还剩多少权重没出分、想拿目标分剩余项平均要考多少。
+ * 目标分数是本地选择，不写回任何上游。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScoreForecastCard(items: List<LmsScoreItem>, currentScore: Double?) {
+    var target by remember { mutableStateOf(DEFAULT_TARGET_SCORE) }
+    val forecast = remember(items, currentScore, target) {
+        LmsScoreCalculator.forecast(items, currentScore, target)
+    } ?: return
+
+    BellCard {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.ui_courses_032),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                BellPill(
+                    text = stringResource(R.string.ui_courses_033, formatScorePercentage(forecast.remainingWeightPercent) ?: "0"),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in TARGET_SCORE_OPTIONS) {
+                    FilterChip(
+                        selected = target == option,
+                        onClick = { target = option },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.ui_courses_038, formatScoreValue(option) ?: "0"),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        },
+                    )
+                }
+            }
+
+            Text(
+                text = when {
+                    forecast.targetReached -> stringResource(R.string.ui_courses_035)
+                    forecast.requiredAveragePercent == null -> stringResource(
+                        R.string.ui_courses_036,
+                        formatScoreValue(forecast.maxReachableScore) ?: "--",
+                    )
+                    forecast.maxReachable -> stringResource(
+                        R.string.ui_courses_034,
+                        formatScoreValue(target) ?: "--",
+                        formatScoreValue(forecast.requiredAveragePercent) ?: "--",
+                    )
+                    else -> stringResource(
+                        R.string.ui_courses_037,
+                        formatScoreValue(forecast.maxReachableScore) ?: "--",
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (forecast.targetReached || forecast.maxReachable) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+            )
+        }
+    }
+}
+
+private const val DEFAULT_TARGET_SCORE = 90.0
+private val TARGET_SCORE_OPTIONS = listOf(60.0, 75.0, 85.0, 90.0)
 
 @Composable
 private fun ScoreItemListCard(title: String, items: List<LmsScoreItem>) {

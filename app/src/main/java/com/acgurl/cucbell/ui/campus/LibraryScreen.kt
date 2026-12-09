@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,6 +87,7 @@ import com.acgurl.cucbell.util.Dates
 @Composable
 fun LibraryScreen(
     onBack: () -> Unit,
+    onOpenWeb: (url: String, title: String) -> Unit = { _, _ -> },
     viewModel: LibraryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -267,6 +269,34 @@ fun LibraryScreen(
                                 ) {
                                     Text(text = label, maxLines = 1)
                                 }
+                            }
+                        }
+                    }
+                    item(key = "seat_reserve_entry") {
+                        val (reserveUrl, reserveTitle) = if (state.seatBoardTab == SeatBoardTab.SPACE) {
+                            CampusLinks.SPACE_RESERVE to stringResource(R.string.campus_space_reserve_title)
+                        } else {
+                            CampusLinks.SEAT_RESERVE to stringResource(R.string.campus_seat_reserve_title)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.campus_web_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { onOpenWeb(reserveUrl, reserveTitle) }) {
+                                Text(
+                                    text = if (state.seatBoardTab == SeatBoardTab.SPACE) {
+                                        stringResource(R.string.campus_open_space_reserve)
+                                    } else {
+                                        stringResource(R.string.campus_open_seat_reserve)
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                     }

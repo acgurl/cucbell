@@ -44,6 +44,12 @@ class SyncWorker(
             AppGraph.reminderPersistence.update { state ->
                 state.copy(
                     syncFailureCount = if (report.hasNetworkError) state.syncFailureCount + 1 else 0,
+                    // 只有后台任务真的跑成功一次，才能证明系统没有把后台掐掉
+                    lastBackgroundSyncAt = if (report.timetableOk || report.todosOk) {
+                        System.currentTimeMillis()
+                    } else {
+                        state.lastBackgroundSyncAt
+                    },
                 )
             }.syncFailureCount
         }.getOrDefault(0)

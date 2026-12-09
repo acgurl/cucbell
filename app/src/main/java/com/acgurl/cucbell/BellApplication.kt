@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.acgurl.cucbell.util.AppLog
 
 /**
  * 应用入口：注册通知渠道（设计 §8.3），初始化服务图并保障周期同步任务已注册。
@@ -19,6 +20,11 @@ class BellApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.initialize(this)
+        // 诊断日志越早接管越好：启动过程中的警告与后续的未捕获异常都要留痕
+        AppGraph.diagnosticsLog.let { diagnostics ->
+            AppLog.sink = diagnostics
+            diagnostics.installCrashHandler()
+        }
         registerNotificationChannels()
         appScope.launch {
             AppGraph.syncScheduler.ensureScheduled(forceUpdate = false)

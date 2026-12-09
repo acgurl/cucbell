@@ -258,7 +258,13 @@ fun TimetableScreen(
                                             ).show()
                                             return@launch
                                         }
-                                        val file = writeTimetableIcs(context, semester, events)
+                                        // 考试只带当前学期已缓存的那一场次，切换到别的学期看过也不混进来
+                                        AppGraph.academicRepository.ensureLoaded()
+                                        val exams = AppGraph.academicRepository.snapshot.value.examSnapshot
+                                            ?.takeIf { it.termCode == semester.xnxqdm }
+                                            ?.exams
+                                            .orEmpty()
+                                        val file = writeTimetableIcs(context, semester, events, exams)
                                         shareTimetableIcs(context, file)
                                     } catch (error: Throwable) {
                                         if (error is kotlinx.coroutines.CancellationException) throw error

@@ -230,6 +230,13 @@
     <string name="ui_courses_029">课程列表：%1$s</string>
     <string name="ui_courses_030">未找到可用的浏览器打开课程主页</string>
     <string name="ui_courses_031">加载课程详情失败</string>
+    <string name="ui_courses_032">成绩预估</string>
+    <string name="ui_courses_033">还剩 %1$s 权重未出分</string>
+    <string name="ui_courses_034">想拿 %1$s 分，剩余项平均需 %2$s 分</string>
+    <string name="ui_courses_035">已达目标分，剩余项正常发挥即可</string>
+    <string name="ui_courses_036">剩余项全部满分也只到 %1$s 分，目标不可达</string>
+    <string name="ui_courses_037">按当前权重推算，最高可达 %1$s 分</string>
+    <string name="ui_courses_038">%1$s 分</string>
 
     <!-- exams -->
     <string name="ui_exams_001">本科教务考试安排</string>
@@ -316,6 +323,7 @@
     <string name="ui_home_050">已弹出高优先级倒计时提醒（可在设置页开启系统实况通知权限）</string>
     <string name="ui_home_051">已弹出高优先级倒计时提醒</string>
     <string name="ui_home_052">加载待办详情失败</string>
+    <string name="ui_home_053">最近考试：%1$s</string>
 
     <!-- inet -->
     <string name="ui_inet_001">校园网会话已过期，当前展示上次缓存</string>

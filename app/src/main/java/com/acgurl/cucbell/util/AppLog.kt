@@ -13,12 +13,21 @@ object AppLog {
 
     private const val TAG_PREFIX = "CucBell."
 
+    /**
+     * 诊断落盘出口：由 BellApplication 启动时装入；为空（如单测）时只走 logcat。
+     * 这里收到的是原文，脱敏由落盘一侧负责。
+     */
+    @Volatile
+    var sink: AppLogSink? = null
+
     fun i(tag: String, message: String) {
+        sink?.log("I", tag, message, null)
         if (!BuildConfig.DEBUG) return
         runCatching { Log.i("$TAG_PREFIX$tag", message) }
     }
 
     fun w(tag: String, message: String, error: Throwable? = null) {
+        sink?.log("W", tag, message, error)
         runCatching {
             if (error != null && BuildConfig.DEBUG) {
                 Log.w("$TAG_PREFIX$tag", message, error)
@@ -29,6 +38,7 @@ object AppLog {
     }
 
     fun e(tag: String, message: String, error: Throwable? = null) {
+        sink?.log("E", tag, message, error)
         runCatching {
             if (error != null && BuildConfig.DEBUG) {
                 Log.e("$TAG_PREFIX$tag", message, error)

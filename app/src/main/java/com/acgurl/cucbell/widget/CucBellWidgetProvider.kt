@@ -74,7 +74,20 @@ class CucBellWidgetProvider : AppWidgetProvider() {
             val overdueTodos = todos.count { it.endAtEpoch != null && it.endAtEpoch <= nowEpoch }
 
             val focus = WidgetCourseState.resolve(events, tomorrowEvents, nowMinutes)
+            // 考试周没有课：退回最近一场考试，而不是一直停在「好好休息」
+            val nextExam = if (focus.event == null) {
+                runCatching {
+                    AppGraph.academicRepository.ensureLoaded()
+                    WidgetCourseState.nearestExam(
+                        AppGraph.academicRepository.snapshot.value.examSnapshot?.exams.orEmpty(),
+                        nowEpoch,
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
             val focusLabel = when {
+                nextExam != null -> context.getString(R.string.widget_exam)
                 focus.event == null -> if (events.isNotEmpty()) {
                     context.getString(R.string.widget_day_done)
                 } else {
@@ -84,12 +97,16 @@ class CucBellWidgetProvider : AppWidgetProvider() {
                 focus.isTomorrow -> context.getString(R.string.widget_tomorrow)
                 else -> context.getString(R.string.widget_next)
             }
-            val classText = focus.event?.displayName ?: focusLabel
+            val classText = focus.event?.displayName ?: nextExam?.courseName ?: focusLabel
             val metaText = focus.event?.let { event ->
                 val start = event.startTime.take(5)
                 val end = event.endTime.take(5)
                 val room = event.room?.takeIf { it.isNotBlank() }
                 if (room != null) "$start–$end · $room" else "$start–$end"
+            } ?: nextExam?.let { exam ->
+                val start = exam.startAtEpoch ?: return@let null
+                listOfNotNull(Dates.formatLocalDateTime(start), exam.room?.takeIf { it.isNotBlank() })
+                    .joinToString(" · ")
             } ?: context.getString(R.string.widget_rest)
 
             val displayDate = if (focus.isTomorrow) tomorrow else today

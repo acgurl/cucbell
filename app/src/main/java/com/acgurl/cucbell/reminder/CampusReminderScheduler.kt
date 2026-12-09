@@ -93,8 +93,8 @@ class CampusReminderScheduler(
         val settings = settingsRepository.current()
         if (!settings.notificationsEnabled || !settings.timetableChangeEnabled) return
         val now = System.currentTimeMillis()
-        val at = if (settings.quietHoursEnabled && CampusReminderPlanner.isQuietHour(now)) {
-            nextMorning(now)
+        val at = if (settings.quietHoursEnabled && settings.isQuietNow(now)) {
+            nextMorning(now, settings.quietHoursEnd)
         } else {
             now
         }
@@ -143,7 +143,7 @@ class CampusReminderScheduler(
         val seen = state.seenNoticeIds.toSet()
         val newIds = ids.filterNot(seen::contains)
         if (newIds.isEmpty()) return
-        if (settings.quietHoursEnabled && CampusReminderPlanner.isQuietHour(now)) return
+        if (settings.quietHoursEnabled && settings.isQuietNow(now)) return
         val newest = notices.firstOrNull { it.id in newIds }
         val count = newIds.size
         val title = if (count == 1) "校园公告有 1 条新内容" else "校园公告有 $count 条新内容"
@@ -175,7 +175,7 @@ class CampusReminderScheduler(
             }
             return
         }
-        if (settings.quietHoursEnabled && CampusReminderPlanner.isQuietHour(now)) return
+        if (settings.quietHoursEnabled && settings.isQuietNow(now)) return
         val unreadApps = apps.filter { (it.unexpiredUnread ?: it.unread ?: 0) > 0 }
             .mapNotNull { it.name?.takeIf(String::isNotBlank) }
             .take(3)
@@ -193,13 +193,13 @@ class CampusReminderScheduler(
 
     private suspend fun evaluateCard(settings: AppSettings, now: Long) {
         val account = campusRepository.snapshot.value.cardAccount ?: return
-        if (account.balance >= LOW_BALANCE_YUAN) return
+        if (account.balance >= settings.cardLowBalanceYuan) return
         val state = persistence.load()
         if (now - state.lastLowBalanceNotifyAt < LOW_BALANCE_COOLDOWN_MILLIS) return
-        if (settings.quietHoursEnabled && CampusReminderPlanner.isQuietHour(now)) return
+        if (settings.quietHoursEnabled && settings.isQuietNow(now)) return
         postNow(
             title = "校园卡余额偏低",
-            body = "当前余额 ¥${CardNormalizer.formatYuan(account.balance)}，建议及时充值",
+            body = "当前余额 ¥${CardNormalizer.formatYuan(account.balance)}，低于你设置的 ${settings.cardLowBalanceYuan} 元，建议及时充值",
             channel = BellApplication.CHANNEL_CAMPUS,
             tab = MainActivity.TAB_CAMPUS_CARD,
         )
@@ -216,15 +216,15 @@ class CampusReminderScheduler(
             .sumOf { it.totalTrafficBytes ?: 0L }
         if (total <= 0L || remaining < 0L) return
         val percent = remaining * 100.0 / total
-        if (percent > TRAFFIC_THRESHOLD_PERCENT) return
+        if (percent > settings.inetTrafficAlertPercent) return
         val state = persistence.load()
         if (now - state.lastTrafficNotifyAt < TRAFFIC_COOLDOWN_MILLIS) return
-        if (settings.quietHoursEnabled && CampusReminderPlanner.isQuietHour(now)) return
+        if (settings.quietHoursEnabled && settings.isQuietNow(now)) return
         val display = home.account.availableTraffic?.takeIf { it.isNotBlank() }
             ?: "${percent.toInt()}%"
         postNow(
             title = "校园网流量不足",
-            body = "剩余流量 $display（约 ${percent.toInt()}%），请留意套餐余量",
+            body = "剩余流量 $display（约 ${percent.toInt()}%，已低于你设置的 ${settings.inetTrafficAlertPercent}%），请留意套餐余量",
             channel = BellApplication.CHANNEL_CAMPUS,
             tab = MainActivity.TAB_CAMPUS_NET,
         )
@@ -300,6 +300,7 @@ class CampusReminderScheduler(
             .putString(CampusReminderWorker.KEY_TITLE, moment.title)
             .putString(CampusReminderWorker.KEY_BODY, moment.body)
             .putString(CampusReminderWorker.KEY_DEDUP, moment.key)
+            .putLong(ReminderDeliveryLog.PLANNED_AT_KEY, moment.atEpochMillis)
             .build()
         val request = OneTimeWorkRequestBuilder<CampusReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
@@ -315,6 +316,7 @@ class CampusReminderScheduler(
             .putString(CampusReminderWorker.KEY_KIND, CampusReminderWorker.KIND_TIMETABLE)
             .putString(CampusReminderWorker.KEY_TITLE, title)
             .putString(CampusReminderWorker.KEY_BODY, body)
+            .putLong(ReminderDeliveryLog.PLANNED_AT_KEY, atEpochMillis)
             .build()
         val request = OneTimeWorkRequestBuilder<CampusReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
@@ -354,19 +356,22 @@ class CampusReminderScheduler(
             .onFailure { AppLog.w("CampusReminder", "发送校园提醒失败", it) }
     }
 
-    private fun nextMorning(now: Long): Long {
+    /** 免打扰时段按用户设置判定（设置页可调，默认 22:00–08:00）。 */
+    private fun AppSettings.isQuietNow(now: Long): Boolean =
+        CampusReminderPlanner.isQuietHour(now, quietHoursStart, quietHoursEnd)
+
+    private fun nextMorning(now: Long, endHour: Int): Long {
         val zone = ZoneId.of("Asia/Shanghai")
         val current = Instant.ofEpochMilli(now).atZone(zone)
-        val date = current.toLocalDate().plusDays(if (current.hour < 8) 0 else 1)
-        return LocalDateTime.of(date, LocalTime.of(8, 0))
+        // 还没到当天结束点就顺延到今天的结束点，否则是明天的结束点
+        val date = current.toLocalDate().plusDays(if (current.hour < endHour) 0 else 1)
+        return LocalDateTime.of(date, LocalTime.of(endHour.coerceIn(0, 23), 0))
             .atZone(zone).toInstant().toEpochMilli()
     }
 
     companion object {
         private const val HEARTBEAT_THROTTLE_MILLIS = 30L * 60_000L
-        private const val LOW_BALANCE_YUAN = 20.0
         private const val LOW_BALANCE_COOLDOWN_MILLIS = 3L * 24 * 60 * 60_000L
-        private const val TRAFFIC_THRESHOLD_PERCENT = 10.0
         private const val TRAFFIC_COOLDOWN_MILLIS = 7L * 24 * 60 * 60_000L
         private const val MAX_SEEN_NOTICES = 200
         private const val TAG_EXAM = "reminder_exam"

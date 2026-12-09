@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import com.acgurl.cucbell.R
 import com.acgurl.cucbell.data.db.ClassEventEntity
 import com.acgurl.cucbell.data.db.SemesterEntity
+import com.acgurl.cucbell.parsing.ExamItem
 import com.acgurl.cucbell.util.TimetableIcs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,16 +15,17 @@ import java.io.File
 
 private const val EXPORT_DIR = "exports"
 
-/** 把整学期课程事件写入缓存目录，返回可分享的 `.ics` 文件。 */
+/** 把整学期课程事件与考试写入缓存目录，返回可分享的 `.ics` 文件。 */
 suspend fun writeTimetableIcs(
     context: Context,
     semester: SemesterEntity,
     events: List<ClassEventEntity>,
+    exams: List<ExamItem> = emptyList(),
 ): File = withContext(Dispatchers.IO) {
     val dir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
     val safeTerm = semester.xnxqdm.replace(Regex("[^A-Za-z0-9._-]"), "_")
     val file = File(dir, "cucbell-timetable-$safeTerm.ics")
-    file.writeText(TimetableIcs.build(semester, events), Charsets.UTF_8)
+    file.writeText(TimetableIcs.build(semester, events, exams), Charsets.UTF_8)
     file
 }
 

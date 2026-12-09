@@ -43,7 +43,9 @@ import com.acgurl.cucbell.sync.SyncScheduler
 import com.acgurl.cucbell.sync.TodoDetailRepository
 import com.acgurl.cucbell.update.UpdateClient
 import com.acgurl.cucbell.update.UpdateDownloader
+import com.acgurl.cucbell.util.DiagnosticsLog
 import okhttp3.Cookie
+import java.io.File
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 
@@ -114,6 +116,8 @@ object AppGraph {
     lateinit var syncScheduler: SyncScheduler
         private set
     lateinit var reminderPersistence: ReminderPersistence
+        private set
+    lateinit var diagnosticsLog: DiagnosticsLog
         private set
     lateinit var campusReminderScheduler: CampusReminderScheduler
         private set
@@ -235,6 +239,7 @@ object AppGraph {
                 settingsRepository = settingsRepository,
             )
             reminderPersistence = ReminderPersistence(appContext)
+            diagnosticsLog = DiagnosticsLog(File(appContext.filesDir, "diagnostics"))
             campusReminderScheduler = CampusReminderScheduler(
                 context = appContext,
                 settingsRepository = settingsRepository,

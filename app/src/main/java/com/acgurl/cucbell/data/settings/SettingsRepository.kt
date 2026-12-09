@@ -45,8 +45,12 @@ data class AppSettings(
     val libraryDueRemindersEnabled: Boolean = true,
     val campusNoticesEnabled: Boolean = true,
     val cardLowBalanceEnabled: Boolean = true,
+    val cardLowBalanceYuan: Int = 20,
     val inetTrafficAlertEnabled: Boolean = true,
+    val inetTrafficAlertPercent: Int = 10,
     val quietHoursEnabled: Boolean = true,
+    val quietHoursStart: Int = 22,
+    val quietHoursEnd: Int = 8,
     val dynamicColor: Boolean = true,
 )
 
@@ -134,12 +138,30 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_CARD_LOW_BALANCE_ENABLED] = enabled }
     }
 
+    /** 低余额提醒阈值（元），范围与设置页候选项一致。 */
+    suspend fun setCardLowBalanceYuan(yuan: Int) {
+        dataStore.edit { it[KEY_CARD_LOW_BALANCE_YUAN] = yuan.coerceIn(5, 200) }
+    }
+
     suspend fun setInetTrafficAlertEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_INET_TRAFFIC_ALERT_ENABLED] = enabled }
     }
 
+    /** 流量不足提醒阈值（剩余百分比）。 */
+    suspend fun setInetTrafficAlertPercent(percent: Int) {
+        dataStore.edit { it[KEY_INET_TRAFFIC_ALERT_PERCENT] = percent.coerceIn(5, 50) }
+    }
+
     suspend fun setQuietHoursEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_QUIET_HOURS_ENABLED] = enabled }
+    }
+
+    /** 免打扰时段（整点）。起止相同表示时段为空，相当于不屏蔽任何时刻。 */
+    suspend fun setQuietHours(startHour: Int, endHour: Int) {
+        dataStore.edit {
+            it[KEY_QUIET_HOURS_START] = startHour.coerceIn(0, 23)
+            it[KEY_QUIET_HOURS_END] = endHour.coerceIn(0, 23)
+        }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
@@ -188,8 +210,12 @@ class SettingsRepository(context: Context) {
             libraryDueRemindersEnabled = this[KEY_LIBRARY_DUE_REMINDERS_ENABLED] ?: true,
             campusNoticesEnabled = this[KEY_CAMPUS_NOTICES_ENABLED] ?: true,
             cardLowBalanceEnabled = this[KEY_CARD_LOW_BALANCE_ENABLED] ?: true,
+            cardLowBalanceYuan = (this[KEY_CARD_LOW_BALANCE_YUAN] ?: 20).coerceIn(5, 200),
             inetTrafficAlertEnabled = this[KEY_INET_TRAFFIC_ALERT_ENABLED] ?: true,
+            inetTrafficAlertPercent = (this[KEY_INET_TRAFFIC_ALERT_PERCENT] ?: 10).coerceIn(5, 50),
             quietHoursEnabled = this[KEY_QUIET_HOURS_ENABLED] ?: true,
+            quietHoursStart = (this[KEY_QUIET_HOURS_START] ?: 22).coerceIn(0, 23),
+            quietHoursEnd = (this[KEY_QUIET_HOURS_END] ?: 8).coerceIn(0, 23),
             dynamicColor = this[KEY_DYNAMIC_COLOR] ?: true,
         )
     }
@@ -212,8 +238,12 @@ class SettingsRepository(context: Context) {
         private val KEY_LIBRARY_DUE_REMINDERS_ENABLED = booleanPreferencesKey("library_due_reminders_enabled")
         private val KEY_CAMPUS_NOTICES_ENABLED = booleanPreferencesKey("campus_notices_enabled")
         private val KEY_CARD_LOW_BALANCE_ENABLED = booleanPreferencesKey("card_low_balance_enabled")
+        private val KEY_CARD_LOW_BALANCE_YUAN = intPreferencesKey("card_low_balance_yuan")
         private val KEY_INET_TRAFFIC_ALERT_ENABLED = booleanPreferencesKey("inet_traffic_alert_enabled")
+        private val KEY_INET_TRAFFIC_ALERT_PERCENT = intPreferencesKey("inet_traffic_alert_percent")
         private val KEY_QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
+        private val KEY_QUIET_HOURS_START = intPreferencesKey("quiet_hours_start")
+        private val KEY_QUIET_HOURS_END = intPreferencesKey("quiet_hours_end")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val KEY_TODO_REMINDER_FINGERPRINT = stringPreferencesKey("todo_reminder_fingerprint")
         private val KEY_TODO_REMINDER_RESCHEDULED_AT = longPreferencesKey("todo_reminder_rescheduled_at")
