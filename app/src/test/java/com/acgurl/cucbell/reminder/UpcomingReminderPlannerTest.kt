@@ -79,6 +79,8 @@ class UpcomingReminderPlannerTest {
         courseLeadMinutes = 10,
         todoOffsetsHours = todoOffsets,
         examRemindersEnabled = examEnabled,
+        // 显式固定校区时区：CI runner 是 UTC，课程事件的本地时刻会整体平移，排序断言必须与设备时区无关
+        zoneId = shanghai,
     )
 
     @Test
