@@ -2,6 +2,7 @@ package com.acgurl.cucbell.net
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -490,4 +491,79 @@ data class RawProgramCourseRow(
     @SerialName("XNXQ") val termCode: String? = null,
     @SerialName("XNXQ_DISPLAY") val termDisplay: String? = null,
     @SerialName("KKDWDM_DISPLAY") val departmentDisplay: String? = null,
+)
+
+/* ── 校内邮箱（Coremail JS6，只读） ── */
+
+/** mbox:getAllFolders 的单个文件夹（id/parent/system/counts 均为上游可空字段） */
+@Serializable
+data class RawMailFolder(
+    val id: JsonPrimitive? = null,
+    val name: String? = null,
+    val parent: JsonPrimitive? = null,
+    val flags: RawMailFolderFlags? = null,
+    val stats: RawMailFolderStats? = null,
+)
+
+@Serializable
+data class RawMailFolderFlags(
+    val system: JsonPrimitive? = null,
+)
+
+@Serializable
+data class RawMailFolderStats(
+    @SerialName("messageCount") val messageCount: JsonPrimitive? = null,
+    @SerialName("unreadMessageCount") val unreadMessageCount: JsonPrimitive? = null,
+    @SerialName("messageSize") val messageSize: JsonPrimitive? = null,
+)
+
+/** mbox:listMessages 的邮件摘要（from/to/日期保留 JsonElement，兼容字符串、对象与数组） */
+@Serializable
+data class RawMailMessage(
+    val id: JsonPrimitive? = null,
+    val fid: JsonPrimitive? = null,
+    val subject: JsonPrimitive? = null,
+    val from: JsonElement? = null,
+    val to: JsonElement? = null,
+    @SerialName("sentDate") val sentDate: JsonElement? = null,
+    @SerialName("receivedDate") val receivedDate: JsonElement? = null,
+    val flags: RawMailMessageFlags? = null,
+    val priority: JsonPrimitive? = null,
+    val size: JsonPrimitive? = null,
+)
+
+@Serializable
+data class RawMailMessageFlags(
+    val read: JsonPrimitive? = null,
+    val attached: JsonPrimitive? = null,
+    @SerialName("inlineAttached") val inlineAttached: JsonPrimitive? = null,
+    val flagged: JsonPrimitive? = null,
+)
+
+/** mbox:readMessage 的邮件详情（正文与附件在归一化层逐项容错） */
+@Serializable
+data class RawMailDetail(
+    val id: JsonPrimitive? = null,
+    val fid: JsonPrimitive? = null,
+    val subject: JsonPrimitive? = null,
+    val from: JsonElement? = null,
+    val to: JsonElement? = null,
+    val cc: JsonElement? = null,
+    @SerialName("sentDate") val sentDate: JsonElement? = null,
+    @SerialName("receivedDate") val receivedDate: JsonElement? = null,
+    val priority: JsonPrimitive? = null,
+    val text: JsonElement? = null,
+    val html: JsonElement? = null,
+    val attachments: JsonElement? = null,
+)
+
+@Serializable
+data class RawMailAttachment(
+    val id: JsonPrimitive? = null,
+    val filename: String? = null,
+    val name: String? = null,
+    @SerialName("contentType") val contentType: String? = null,
+    @SerialName("estimateSize") val estimateSize: JsonPrimitive? = null,
+    @SerialName("contentLength") val contentLength: JsonPrimitive? = null,
+    val inlined: JsonPrimitive? = null,
 )

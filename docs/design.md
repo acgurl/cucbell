@@ -65,16 +65,18 @@
 - 教务课表同步（含调停补课）与周课表展示；
 - 早八闹钟规划、写入系统时钟、清理与台账管理；
 - 畅课待办同步与分级通知提醒；
+- 校内邮箱只读（v1.21.0：文件夹未读数、收件列表与详情，短信 2FA 在应用内完成）；
 - 设置页（早八阈值、提前量、提醒档位、同步频率等）。
 
 **范围外（明确不做）**：
 
 - 对上游系统的任何写操作（仅只读调用）；必须写学校系统的操作一律带登录会话打开官方网页，由用户在学校页面完成；
 - 自建响铃页 / 前台响铃服务 / 精确闹钟权限（`SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM`）——明确不使用；
-- 校内邮箱（上游接口已整理，尚未接入）、访客邀请、iOS、鸿蒙原生（非安卓）。
+- 访客邀请、iOS、鸿蒙原生（非安卓）。
 
-> v1.18.0 / v1.19.0 起，考试安排、成绩与 GPA、图书馆、校园卡、消息中心与桌面小组件均已实现，
-> 不再属于范围外；`范围外` 清单只保留真正不做的部分。
+> v1.18.0 / v1.19.0 起，考试安排、成绩与 GPA、图书馆、校园卡、消息中心与桌面小组件均已实现；
+> v1.21.0 起校内邮箱（网易企业邮 Coremail JS6）只读接入也已实现，不再属于范围外；
+> `范围外` 清单只保留真正不做的部分。
 
 ### 1.4 关键决策记录（ADR 摘要）
 
@@ -160,10 +162,12 @@ com.acgurl.cucbell/
 │   ├── UpstreamHttp.kt          # OkHttp 封装：Chrome UA、20s 超时、登录态探测（isSsoUrl/isLoginHtml 同构翻译）
 │   ├── BkjwClient.kt            # 教务客户端：POST .do 表单接口 + 403 角色初始化三连 + 壳页学号/APPID 正则提取
 │   ├── LmsClient.kt             # 畅课客户端：/api/* JSON 接口 + 登录探测
+│   ├── MailClient.kt            # 校内邮箱：apps 单点跳转 + 短信 2FA + Coremail JS6 只读 RPC
 │   └── SessionGuard.kt          # ssoAlive 探测（不存 cookie、看 Location ticket）+ 失效标记（§4.4）
 ├── parsing/                     # 归一化纯函数（对照引擎 normalize/ 翻译，golden test 覆盖）
 │   ├── TimetableNormalizer.kt   # schedule/term/period/adjustment：SKZC 位串展开、单双周、调停补归一
-│   └── LmsNormalizer.kt        # 待办归一（endTime UTC → Instant）
+│   ├── LmsNormalizer.kt        # 待办归一（endTime UTC → Instant）
+│   └── MailNormalizer.kt       # 邮箱文件夹/摘要/详情/附件归一（可空字段 + 单条跳过）
 ├── sync/
 │   ├── SyncCoordinator.kt       # 同步编排（来源独立、部分成功）
 │   ├── TimetableIngestor.kt     # 解析产物 → class_events 落库（日期换算）
@@ -198,6 +202,7 @@ com.acgurl.cucbell/
 │  UpstreamHttp（Chrome UA / 20s 超时 / 登录态探测）          │
 │  BkjwClient（教务 .do 接口 + 403 角色初始化）                │
 │  LmsClient（畅课 /api 接口）                                │
+│  MailClient（校内邮箱单点 + 短信 2FA + JS6 只读 RPC）        │
 │  SessionGuard（ssoAlive 探测 + 续期引导）                  │
 │  parsing/（归一化纯函数，golden test 对照引擎输出）           │
 └────────────────────────┬────────────────────────────┘
@@ -376,6 +381,17 @@ LmsClient `GET https://courses.cuc.edu.cn/api/todos`（登录探测：先行 GET
 4. 教师姓名展示差异：引擎 CLI 输出强制脱敏（`武**`），App 自用不脱敏——golden test 比对时跳过该字段，属有意差异。
 
 > 至此「轻量可靠」的两个支柱：① 无运行时、无进程、启动零延迟；② 全部协议逻辑是对参照实现的同构翻译且有 golden test 锁行为。
+
+### 5.6 校内邮箱只读（v1.21.0，Coremail JS6）
+
+上游规范见 `upstream-api.md` §十一。邮箱域名在 `*.cuc.edu.cn` 之外，但仍是**手机直发、无中转、只读**：App 复用 CookieStore 的 CookieJar 能力吸收 `*.qiye.163.com` 会话，不把邮箱域混入教务登录的三域导入清单。
+
+1. **单点登录**：`MailClient` 先 `GET https://apps.cuc.edu.cn/api/sso/go/mail/`，由 OkHttp 跟随 CAS 302 链；落地 `mail*.qiye.163.com` 时从落地 URL、HTML 内联或 `Coremail.sid` Cookie 提取 `sid` 与邮箱原点。
+2. **短信 2FA（分支 B）**：落地 `entry.qiye.163.com/static/login/sms/...` 时抛 `MailTwoFactorRequired`，UI 收集 6 位验证码；发送走 `send_code.jsp`（返回 `0/2/1`），提交走 `POST /login/mobileLogin{challenge.search}`（`pass_2fa` 在强制验证时为空，否则 `"0"`）。验证码只用于本次登录，不落盘、不写日志。
+3. **JS6 RPC**：`POST {mailOrigin}/js6/s?sid=&func=`，`Content-Type/Accept: text/x-json`；只调用 `mbox:getAllFolders`、`mbox:listMessages`、`mbox:readMessage`。读信固定 `markRead=false`，客户端不提供标记已读、发送、删除或改文件夹的请求。
+4. **分页与归一化**：`listMessages` 的 `start` 为 0 基、`limit` 单页条数、`total` 在响应顶层；归一化器对文件夹统计、地址、日期、布尔标记、正文与附件全部可空，列表单条失败跳过。
+5. **会话失效**：HTTP `401/403` 或 JSON `code` 为 `FA_INVALID_SESSION` / `FA_UNAUTHORIZED` / `FA_SECURITY` → `SessionExpired`，客户端自动重做一次单点登录；仍失败则由 UI 横幅引导续期统一认证。
+6. **附件边界**：附件元数据只展示，不在 App 内下载或渲染；点击只在应用内 CampusWebScreen 打开邮箱官方网页（该页额外放行 `*.qiye.163.com`），由用户在学校/邮箱页面自行处理。
 
 ---
 
@@ -569,7 +585,8 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | 页面 | 内容要点 |
 |---|---|
 | ReminderCenter | 提醒链路自检（权限 / 实况 / 电池 / 后台陈旧，见 §6.9）、投递准时率、未来 7 天即将提醒、闹钟台账入口与诊断导出；顶栏可重新自检与立即同步 |
-| CampusWeb | 通用应用内 WebView：注入统一认证会话后打开学校官方页面（座位、空间、教室借用等写操作入口，见 §6.9 与 §9.2） |
+| CampusWeb | 通用应用内 WebView：注入统一认证会话后打开学校官方页面（座位、空间、教室借用等写操作入口，见 §6.9 与 §9.2）；校内邮箱网页额外放行 `*.qiye.163.com` |
+| MailScreen | 校内邮箱（Coremail JS6）：文件夹未读数 → 收件分页列表 → 详情 BottomSheet；短信 2FA 在应用内完成，详情只读，附件只在邮箱网页打开 |
 | BrandSplash | 品牌启动浮层（叠在导航内容之上）：第一帧与系统启动画面逐像素重合（品牌蓝底 + 整窗正中 288dp 的 logo），随后三枚笔尖旋转充当进度指示、标题淡入；判定完成后减速停稳，目标页在浮层下完成首帧，再交叉淡出 |
 | LoginScreen | 内嵌 WebView + 进度条 + 「建议勾选记住我」提示 + 会话过期横幅态 |
 | HomeScreen | 下一节课卡、明早闹钟状态卡（闹钟时刻 + 台账数 + 待写入横幅）、待办摘要卡、上次同步时间 + 立即同步 |
@@ -623,9 +640,9 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 
 ### 9.2 隐私声明（设置页内呈现）
 
-- 应用不上传任何数据至第三方服务器；上游（`*.cuc.edu.cn`）请求全部由 App 内 OkHttp 直发，无任何中转；
-- 会话 Cookie（三域）由 CookieStore 加密保存于应用私有沙箱（Android Keystore AES-256-GCM + DataStore 文件），卸载即清除；
-- 对上游仅执行只读查询；自用场景下教师/学号等字段直接展示（无脱敏，见 §5.5 有意差异说明）。
+- 应用不向自建服务或分析平台上传任何数据；学校上游（`*.cuc.edu.cn`）与学校指定的校内邮箱（`*.qiye.163.com`）请求全部由 App 内 OkHttp 直发，无任何中转；
+- 会话 Cookie（统一认证与各站，含校内邮箱）由 CookieStore 加密保存于应用私有沙箱（Android Keystore AES-256-GCM + DataStore 文件），卸载即清除；短信验证码只在本次登录内存中使用，不落盘；
+- 对上游仅执行只读查询；校内邮箱读信固定 `markRead=false`，不调用发送、删除、标记已读等写接口；自用场景下教师/学号等字段直接展示（无脱敏，见 §5.5 有意差异说明）。
 
 ---
 
@@ -643,6 +660,9 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 | 用户手动改动系统闹钟 | 无法感知 | 台账定位为「参考账本」，首页展示实际写入时刻，帮助用户对账 |
 | 学期切换 | dqxnxq 变化 | 全量重同步 + 重建窗口 |
 | 待办 end_time 格式异常 | 多格式解析失败 | 跳过该条 + `w` 日志 |
+| 邮箱单点/JS6 会话过期 | 401/403 / `FA_INVALID_SESSION` / `FA_UNAUTHORIZED` / `FA_SECURITY` | 客户端自动重做一次单点登录；仍失败则由 UI 横幅引导续期 |
+| 邮箱短信 2FA | 落地 `entry.qiye.163.com/static/login/sms/...` | 应用内输入验证码（`send_code.jsp` / `mobileLogin`），不进入任何邮箱写接口 |
+| 邮箱字段漂移/单条异常 | 可空解析 + 单条失败 | 跳过该条，不阻塞文件夹、列表与详情 |
 
 ---
 
@@ -662,6 +682,7 @@ housekeeping：triggerAt 已过 48h 的记录置 expired（纯记账，不产生
 - **成绩预估**：`LmsScoreCalculator` 覆盖剩余权重、所需平均分已达标为负、全部出分时无剩余项、无效权重与当前分数缺失；
 - **分区余座**：`LibraryNormalizer.parseSeatAreas` 覆盖楼层/区域名、余座排序、余座超出总量时的钳制、字段缺失跳过与空列表；
 - **提醒自检**：`ReminderDeliveryLog` 覆盖有界留存、中位/最长/迟到统计与提前触发不计负值；`UpcomingReminderPlanner` 覆盖排程窗口、各开关与过期/超窗口过滤；`ReminderHealth` 覆盖六类问题的触发条件；免打扰时段覆盖默认、跨零点、同日与空时段；考试并入 ICS 覆盖缺结束时间占位、缺开始时间跳过与排序；诊断日志覆盖脱敏、落盘、轮转与崩溃记录读取；`DiagnosticsReport` 覆盖二次脱敏。
+- **校内邮箱**：`MailClientMockWebServerTest` 用 MockWebServer 回放单点落地、正常/缺字段归一化、0 基分页参数、HTTP 401 与 `FA_INVALID_SESSION`、短信 2FA（发送 + 提交 + 会话缓存）；日期断言显式传 `Asia/Shanghai`，不依赖 runner 时区；测试夹具只用 `example.test` 占位地址与占位号。
 
 ### 11.2 Robolectric
 
@@ -697,6 +718,9 @@ DataStore 读写、Room DAO 迁移、WorkManager 任务注册唯一性。
 
 依赖关系：M1 → M2 →（M3 ∥ M4）→ M5。M3（闹钟引擎）不依赖网络层，可与 M1 并行开发。
 
+> v1.20.0 完成图书馆分区域余座与课表滑动切周；v1.21.0 完成校内邮箱只读接入
+> （版本码 38），上游 13 个系统里的邮箱整块补齐。
+
 ---
 
 ## 13. 风险登记册
@@ -729,6 +753,9 @@ App 直接调用上游接口（协议/归一化按 cuc_api 参照实现翻译，
 | 整学期课表（含调停补修正） | `cxxszhxqkb.do` + `jc.do`/`cxjcs.do` | `timetable.js loadSchedule/periods` |
 | 调停补历史（UI 展示） | `xsdkkc.do` | `timetable.js adjustments` |
 | 畅课待办 | `GET courses.cuc.edu.cn/api/todos` | `lms.js todos` |
+| 校内邮箱单点登录 | `GET apps.cuc.edu.cn/api/sso/go/mail/`（跟随 CAS 302 至 `mail*.qiye.163.com`） | `mail-auth.js` |
+| 校内邮箱短信 2FA（仅分支 B） | `GET entry.qiye.163.com/login/sms/send_code.jsp`、`POST entry.qiye.163.com/login/mobileLogin…` | `mail-auth.js` |
+| 校内邮箱只读 RPC | `POST {mailOrigin}/js6/s?sid=&func=mbox:getAllFolders\|listMessages\|readMessage`（读信 `markRead=false`） | `mail.js` / `normalize/mail.js` |
 | 融合门户行政待办（只读分区，不进提醒） | `POST i.cuc.edu.cn/execCardMethod/{cardWid}/CUS_CARD_CUC_TODOTASK`（主卡 + 列表卡） | `portal.js execCard` / `normalizePortalAdminTodo` |
 | 书目年度借阅趋势 | `GET lib.cuc.edu.cn/bookBorrow.json?bookid=…` | `library-opac.js borrowTrend` |
 | 图书馆空间预约（可预约空间 + 本人记录） | `GET rc.cuc.edu.cn/spa/static/api/book/getVenueList\|getRoomTypeList\|getOpenDateList`、`POST …/book/getRoomList` 与 `…/user/*` | `library-space.js` |

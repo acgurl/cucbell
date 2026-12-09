@@ -33,8 +33,17 @@ object CucWebViewPolicy {
         }
     }
 
-    /** 处理主框架导航；返回 true 表示应用已接管，WebView 不再自行加载。 */
-    fun handleNavigation(webView: WebView, url: String?): Boolean {
+    /**
+     * 处理主框架导航；返回 true 表示应用已接管，WebView 不再自行加载。
+     *
+     * [extraAllowedDomains] 供校内邮箱等「上游不在 *.cuc.edu.cn」的官方页面使用：
+     * 只放行调用方显式列出的根域及其子域，其余仍交给系统浏览器。
+     */
+    fun handleNavigation(
+        webView: WebView,
+        url: String?,
+        extraAllowedDomains: Set<String> = emptySet(),
+    ): Boolean {
         if (url.isNullOrBlank()) return false
         // 统一认证回跳 URL 的 query 可能带未编码的 `{}`（如活动平台 login?params={}），
         // java.net.URI 会直接抛异常并让学校域名被误判为外部链接；Android Uri 解析更宽松。
@@ -49,7 +58,7 @@ object CucWebViewPolicy {
         }
 
         val host = uri.host?.lowercase()
-        if (host == CUC_ROOT_DOMAIN || host?.endsWith(".$CUC_ROOT_DOMAIN") == true) {
+        if (isCucHost(host) || isExtraAllowedHost(host, extraAllowedDomains)) {
             val upgraded = UpstreamHttp.upgradeCucCleartextUrl(url)
             if (upgraded != null && upgraded != url) {
                 webView.loadUrl(upgraded)
@@ -65,6 +74,14 @@ object CucWebViewPolicy {
     fun isCucHost(host: String?): Boolean {
         val normalized = host?.lowercase() ?: return false
         return normalized == CUC_ROOT_DOMAIN || normalized.endsWith(".$CUC_ROOT_DOMAIN")
+    }
+
+    private fun isExtraAllowedHost(host: String?, domains: Set<String>): Boolean {
+        val normalized = host?.lowercase() ?: return false
+        return domains.any { domain ->
+            val root = domain.lowercase().removePrefix(".")
+            normalized == root || normalized.endsWith(".$root")
+        }
     }
 
     private fun openExternally(context: Context, url: String) {

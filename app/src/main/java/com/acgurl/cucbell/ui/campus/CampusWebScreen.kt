@@ -69,6 +69,17 @@ fun CampusWebScreen(
     var canGoBack by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
+    val initialHost = remember(url) {
+        runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
+    }
+    // 校内邮箱的官方网页在 *.qiye.163.com；只对邮箱页放行该根域，其余外部链接仍交系统浏览器。
+    val extraAllowedDomains = remember(initialHost) {
+        if (initialHost == "qiye.163.com" || initialHost?.endsWith(".qiye.163.com") == true) {
+            setOf("qiye.163.com")
+        } else {
+            emptySet()
+        }
+    }
 
     LaunchedEffect(url) {
         withContext(Dispatchers.IO) {
@@ -216,7 +227,11 @@ fun CampusWebScreen(
                                             request: WebResourceRequest,
                                         ): Boolean {
                                             if (!request.isForMainFrame) return false
-                                            return CucWebViewPolicy.handleNavigation(view, request.url.toString())
+                                            return CucWebViewPolicy.handleNavigation(
+                                                view,
+                                                request.url.toString(),
+                                                extraAllowedDomains,
+                                            )
                                         }
 
                                         override fun onPageFinished(view: WebView, url: String?) {

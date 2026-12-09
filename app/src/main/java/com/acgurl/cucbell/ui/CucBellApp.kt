@@ -104,6 +104,7 @@ import com.acgurl.cucbell.ui.campus.ExamsScreen
 import com.acgurl.cucbell.ui.campus.InetScreen
 import com.acgurl.cucbell.ui.campus.InetWebLoginScreen
 import com.acgurl.cucbell.ui.campus.LibraryScreen
+import com.acgurl.cucbell.ui.campus.MailScreen
 import com.acgurl.cucbell.ui.campus.MessagesScreen
 import com.acgurl.cucbell.ui.campus.NoticesScreen
 import com.acgurl.cucbell.ui.home.HomeScreen
@@ -144,6 +145,7 @@ object Routes {
     const val CAMPUS_CLASSROOMS = "campus_classrooms"
     const val CAMPUS_COURSES = "campus_courses"
     const val CAMPUS_MESSAGES = "campus_messages"
+    const val CAMPUS_MAIL = "campus_mail"
     const val CAMPUS_ACTIVITY = "campus_activity"
     const val CAMPUS_ACTIVITY_WEB = "campus_activity_web/{activityId}"
     const val CAMPUS_WEB = "campus_web/{encodedUrl}/{encodedTitle}"
@@ -380,6 +382,7 @@ fun CucBellApp(
                     onOpenClassrooms = { navController.navigate(Routes.CAMPUS_CLASSROOMS) },
                     onOpenCourses = { navController.navigate(Routes.CAMPUS_COURSES) },
                     onOpenMessages = { navController.navigate(Routes.CAMPUS_MESSAGES) },
+                    onOpenMail = { navController.navigate(Routes.CAMPUS_MAIL) { launchSingleTop = true } },
                     onOpenActivity = { navController.navigate(Routes.CAMPUS_ACTIVITY) { launchSingleTop = true } },
                     onNeedsRenew = navigateToLogin,
                 )
@@ -422,6 +425,15 @@ fun CucBellApp(
             detail(Routes.CAMPUS_COURSES) {
                 CoursesScreen(
                     onBack = { navController.popBackStack() },
+                    onNeedsRenew = navigateToLogin,
+                )
+            }
+            detail(Routes.CAMPUS_MAIL) {
+                MailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenWeb = { url, title ->
+                        navController.navigate(Routes.campusWeb(url, title)) { launchSingleTop = true }
+                    },
                     onNeedsRenew = navigateToLogin,
                 )
             }

@@ -619,6 +619,13 @@
 | `mbox:listMessages` | `{ fid, order: "date", desc: true, returnTotal: true, topFirst: true, start, limit, filter?: { flags: { read: false } } }` | 邮件摘要数组（`total` 在响应顶层）：`id`, `fid`, `subject`, `from`, `to`, `sentDate`, `receivedDate`, `flags`（`read`, `attached`, `inlineAttached`, `flagged`）, `priority`, `size` |
 | `mbox:readMessage` | `{ id, mode: "both", markRead: false, autoName: true, returnImageInfo: true }` | 邮件详情对象：`fid`, `subject`, `from`, `to`, `cc`, `sentDate`, `receivedDate`, `priority`, `text.content`, `html.content`, `attachments[]`（`id`, `filename`/`name`, `contentType`, `estimateSize`/`contentLength`, `inlined`） |
 
+### 11.3 本项目 Android 实现（只读）
+
+- **源头**：[MailClient.kt](../app/src/main/java/com/acgurl/cucbell/net/MailClient.kt)、[MailNormalizer.kt](../app/src/main/java/com/acgurl/cucbell/parsing/MailNormalizer.kt)、[MailScreen.kt](../app/src/main/java/com/acgurl/cucbell/ui/campus/MailScreen.kt)。
+- **登录**：`GET apps.cuc.edu.cn/api/sso/go/mail/` 跟随 CAS 重定向，落地 `mail*.qiye.163.com` 后提取 `sid` 与邮箱原点；落地 `entry.qiye.163.com/static/login/sms/...` 时由 UI 完成短信验证码发送与提交。
+- **只读红线**：仅调用 `mbox:getAllFolders` / `listMessages` / `readMessage`，读信固定 `markRead=false`；不提供发送、删除、标记已读或改文件夹接口；附件不在 App 内下载，只在邮箱官方网页查看。
+- **失败分级**：HTTP 401/403 或 `code` 为 `FA_INVALID_SESSION` / `FA_UNAUTHORIZED` / `FA_SECURITY` → 会话过期；其余 `code` → 业务失败；字段缺失与单条异常跳过。
+
 ---
 
 ## 十二、i.cuc 融合门户、校园公告与消息中心

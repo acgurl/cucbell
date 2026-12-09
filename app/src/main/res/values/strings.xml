@@ -361,4 +361,47 @@
     <string name="activity_web_reload">重新加载</string>
     <string name="activity_web_loading">页面加载中…</string>
     <string name="activity_web_failed">页面加载失败，请检查网络后重试</string>
+
+    <!-- 校内邮箱（v1.21.0，只读） -->
+    <string name="mail_title">校内邮箱</string>
+    <string name="mail_subtitle">网易企业邮 · 只读</string>
+    <string name="mail_entry_title">校内邮箱</string>
+    <string name="mail_entry_subtitle">网易企业邮 · 文件夹未读数与收件列表（只读）</string>
+    <string name="mail_refresh">刷新邮箱</string>
+    <string name="mail_empty_title">这里还没有邮件</string>
+    <string name="mail_empty_subtitle">下拉刷新可重新拉取文件夹与收件列表</string>
+    <string name="mail_error_unknown">邮箱请求失败，请稍后重试</string>
+    <string name="mail_error_retry">重试</string>
+    <string name="mail_error_dismiss">关闭提示</string>
+    <string name="mail_folder_unread">未读 %1$d</string>
+    <string name="mail_load_more">加载更多（已加载 %1$d / %2$d）</string>
+    <string name="mail_detail_title">邮件详情</string>
+    <string name="mail_detail_loading">正在读取邮件…</string>
+    <string name="mail_detail_load_failed">读取邮件失败</string>
+    <string name="mail_detail_retry">重试读取</string>
+    <string name="mail_detail_no_subject">（无主题）</string>
+    <string name="mail_detail_no_body">这封邮件没有可显示的纯文本正文，可在邮箱网页中查看完整内容。</string>
+    <string name="mail_detail_attachment">附件</string>
+    <string name="mail_detail_to">收件人：%1$s</string>
+    <string name="mail_detail_cc">抄送：%1$s</string>
+    <string name="mail_detail_open_web">在邮箱网页中打开</string>
+    <string name="mail_unknown_sender">未知发件人</string>
+    <string name="mail_flag_important">重要</string>
+    <string name="mail_attachment_open_web">在邮箱网页中查看附件</string>
+    <string name="mail_2fa_title">需要短信二次验证</string>
+    <string name="mail_2fa_body">网易企业邮要求短信验证后才能进入，验证码将发送至 %1$s</string>
+    <string name="mail_2fa_body_unknown">网易企业邮要求短信验证后才能进入，请发送验证码到你的安全手机</string>
+    <string name="mail_2fa_send">发送验证码</string>
+    <string name="mail_2fa_resend">重新发送验证码</string>
+    <string name="mail_2fa_code_label">6 位验证码</string>
+    <string name="mail_2fa_submit">完成验证</string>
+    <string name="mail_2fa_sent">验证码已发送，请查收短信</string>
+    <string name="mail_2fa_too_frequent">发送过于频繁，请稍后再试</string>
+    <string name="mail_2fa_send_failed">验证码发送失败，请稍后重试</string>
+    <string name="mail_2fa_expired">验证会话已过期，正在重新获取</string>
+    <string name="mail_2fa_invalid_code">请输入 6 位数字验证码</string>
+    <string name="mail_2fa_wrong_code">验证码错误，请重新输入</string>
+    <string name="mail_2fa_verifying">正在验证…</string>
+    <string name="mail_2fa_privacy">验证码只用于本次网易企业邮登录，不会保存到本机</string>
+    <string name="mail_web_title">邮箱网页</string>
 </resources>
